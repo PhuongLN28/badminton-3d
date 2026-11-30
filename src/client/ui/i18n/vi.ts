@@ -55,6 +55,60 @@ export const VI = {
     timingEarly: 'SỚM',
     timingLate: 'MUỘN',
   },
+  menu: {
+    title: 'Cầu Lông 3D',
+    local: '2 người 1 máy',
+    pointsLabel: 'Điểm mỗi ván',
+    gamesLabel: 'Số ván',
+    points5: '5 điểm',
+    points11: '11 điểm',
+    points21: '21 điểm',
+    games1: '1 ván',
+    games3: '3 ván (thắng 2)',
+    controlsP1: 'P1: A D chạy · W nhảy · J K L đánh',
+    controlsP2: 'P2: ← → chạy · ↑ nhảy · , . / đánh',
+  },
+  hud: {
+    p1: 'P1',
+    p2: 'P2',
+    // {n} = game number (1-based).
+    game: 'Ván {n}',
+    gamesWonHint: 'Số ván thắng',
+    serverHint: 'Đang giao cầu',
+  },
+  // Rally end popup text per reason code, per GAME_SPEC §7.2 (FORFEIT is the online walkover, Phase 7).
+  rallyReasons: {
+    IN: 'ĐIỂM!',
+    OUT: 'CẦU RA NGOÀI',
+    NET: 'CHẠM LƯỚI',
+    SERVE_SHORT: 'GIAO CẦU NGẮN',
+    SERVE_FAULT: 'LỖI GIAO CẦU',
+    SERVE_TOO_HIGH: 'GIAO CẦU QUÁ CAO',
+    DOUBLE_HIT: 'CHẠM CẦU 2 LẦN',
+    REACH_OVER: 'ĐÁNH QUA LƯỚI',
+    FORFEIT: 'BỎ CUỘC',
+  },
+  banner: {
+    // {n} = game number (1-based).
+    intro: 'VÁN {n}',
+    serveHintP1: 'J giao cao · L giao thấp',
+    serveHintP2: ', giao cao · / giao thấp',
+    // {P} = winner label, {n} = game number, {score} = "a–b" (P1 first).
+    gameEnd: '{P} thắng ván {n} ({score})',
+  },
+  pause: {
+    title: 'TẠM DỪNG',
+    resume: 'Tiếp tục',
+    restart: 'Chơi lại',
+    toMenu: 'Về menu',
+  },
+  result: {
+    title: 'KẾT QUẢ',
+    // {P} = winner label.
+    winner: '{P} THẮNG!',
+    rematch: 'Chơi lại',
+    toMenu: 'Về menu',
+  },
   shuttleLab: {
     title: 'Bắn thử quả cầu',
     presetLabel: 'Mẫu quỹ đạo',
