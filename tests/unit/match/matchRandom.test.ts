@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import type { SimEvent } from '@shared/types';
 import { createRandomInputs, hashString, stateDigest, type InputPair } from './matchTestUtils';
@@ -14,6 +14,10 @@ const SEED_A = 777;
 const SEED_B = 778;
 /** Ticks simulated by P4-U15 (ticks). */
 const DETERMINISM_TICKS = 8000;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** Whether every coordinate of the sim is a finite number. */
 function allFinite(sim: MatchSim): boolean {
@@ -54,6 +58,10 @@ function runRandomMatch(
 
 describe('trận ngẫu nhiên dài', () => {
   it('P4-U14 input ngẫu nhiên có seed, 20 000 tick: không exception, điểm không giảm, tổng điểm = số pha cầu đã kết thúc, số sự kiện score khớp rallyEnd', () => {
+    // stepMatch swallows an exception with a warning, so the test must see zero warnings of any kind.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Rally ends counted from the events (per player), reset when a new game or a new match starts.
+    const winsThisGame: [number, number] = [0, 0];
     let rallyEnds = 0;
     let gameEnds = 0;
     let matchEnds = 0;
@@ -69,6 +77,21 @@ describe('trận ngẫu nhiên dài', () => {
     const sim = runRandomMatch(LONG_MATCH_SEED, LONG_INPUT_SEED, LONG_TICKS, (match, events) => {
       const { state } = match;
       expect(allFinite(match)).toBe(true);
+      if (state.phase === 'MATCH_INTRO') {
+        winsThisGame[0] = 0;
+        winsThisGame[1] = 0;
+      }
+      for (const ev of events) {
+        if (ev.type === 'score' && ev.scores[0] + ev.scores[1] === 0) {
+          winsThisGame[0] = 0;
+          winsThisGame[1] = 0;
+        } else if (ev.type === 'rallyEnd') {
+          winsThisGame[ev.winner] += 1;
+        }
+      }
+      // The points of each player equal the rally ends that player won, counted independently of the state.
+      expect(state.score[0]).toBe(winsThisGame[0]);
+      expect(state.score[1]).toBe(winsThisGame[1]);
       // Within one game the points never decrease; a rematch or a new game restarts the counting.
       if (state.gameNumber === previousGame && state.score[0] + state.score[1] > 0) {
         expect(state.score[0]).toBeGreaterThanOrEqual(previousScore[0]);
@@ -99,6 +122,7 @@ describe('trận ngẫu nhiên dài', () => {
       `P4-U14: ${LONG_TICKS} ticks in ${elapsedMs.toFixed(0)} ms, rallyEnd ${rallyEnds}, gameEnd ${gameEnds}, matchEnd ${matchEnds}, score ${scoreEvents} (+${scoreResetEvents} resets), phases ${[...phasesSeen].join(',')}`,
     );
 
+    expect(warn).toHaveBeenCalledTimes(0);
     expect(sim.state.rally.tick).toBeGreaterThan(0);
     // Every rally end gives exactly one score event; a new game adds one reset event (D-035).
     expect(scoreEvents).toBe(rallyEnds);
@@ -123,6 +147,7 @@ function recordRun(matchSeed: number, inputSeed: number): { events: string; dige
 
 describe('tất định cấp trận', () => {
   it('P4-U15 cùng seed và cùng input: chuỗi sự kiện và state cuối giống hệt; khác seed thì khác', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const first = recordRun(SEED_A, LONG_INPUT_SEED);
     const second = recordRun(SEED_A, LONG_INPUT_SEED);
     expect(first.events.length).toBeGreaterThan(1000);
@@ -135,5 +160,6 @@ describe('tất định cấp trận', () => {
     const other = recordRun(SEED_B, LONG_INPUT_SEED);
     expect(other.events).not.toBe(first.events);
     expect(hashString(other.events)).not.toBe(hashString(first.events));
+    expect(warn).toHaveBeenCalledTimes(0);
   }, 30000);
 });

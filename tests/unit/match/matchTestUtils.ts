@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, type MockInstance } from 'vitest';
 import { createRng } from '@shared/math/rng';
 import { createMatchSim } from '@shared/match/matchSim';
 import { drawFirstServer } from '@shared/rules/serve';
@@ -216,4 +216,19 @@ export function stepUntilSwingReady(sim: MatchSim, player: PlayerIndex): void {
     sim.step(IDLE_PAIR);
   }
   expect(sim.state.rally.swings[player].phase).toBe('READY');
+}
+
+/** Warnings the sim logs when it swallows a failure; the refusals that tests provoke on purpose are not among them. */
+const FAILURE_WARNING = /^(stepMatch|servePhase|rallySim):/;
+
+/** The failure warnings recorded by a `console.warn` spy. */
+export function failureWarnings(warn: MockInstance): string[] {
+  return warn.mock.calls
+    .map((args) => String(args[0]))
+    .filter((message) => FAILURE_WARNING.test(message));
+}
+
+/** Fail when the sim swallowed an exception (`stepMatch: step failed`, `servePhase`, `rallySim`) during the test. */
+export function expectNoFailureWarnings(warn: MockInstance): void {
+  expect(failureWarnings(warn)).toEqual([]);
 }

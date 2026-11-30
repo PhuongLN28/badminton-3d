@@ -26,6 +26,7 @@ import {
   IDLE_PAIR,
   SEED_P1_SERVES,
   copyEvents,
+  expectNoFailureWarnings,
   holdPair,
   mutable,
   ofType,
@@ -54,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  expectNoFailureWarnings(warn);
   vi.restoreAllMocks();
 });
 
