@@ -1,5 +1,8 @@
 import type {
   HitboxSpec,
+  MatchConfig,
+  PointsToWin,
+  ScoringPreset,
   ShotParams,
   ShotType,
   SwingKind,
@@ -576,3 +579,69 @@ export const HITBOX_COLOR_ACTIVE = 0x22c55e;
 
 /** Segment count of the hitbox debug wireframe sphere (count), per GAME_SPEC §13.1. */
 export const HITBOX_WIRE_SEGMENTS = 16;
+
+// ---------------------------------------------------------------------------
+// Phase 4: rules, match flow, HUD
+// ---------------------------------------------------------------------------
+
+/** Duration of the MATCH_INTRO phase (s), per GAME_SPEC §7.4; 180 ticks at 120 Hz and speed 1, see D-036. */
+export const MATCH_INTRO_S = 1.5;
+
+/** Duration of the SERVE_SETUP phase while players stand at the serve spots (s), per GAME_SPEC §7.4; 96 ticks at 120 Hz, see D-029. */
+export const SERVE_SETUP_S = 0.8;
+
+/** Duration of the POINT_END phase after a rally ends (s), per GAME_SPEC §7.4; 180 ticks at 120 Hz. */
+export const POINT_END_S = 1.5;
+
+/** Duration of the GAME_END phase after a game is won (s), per GAME_SPEC §7.4; 360 ticks at 120 Hz. */
+export const GAME_END_S = 3.0;
+
+/** Delay between pressing a serve button and the automatic racket contact (s), per GAME_SPEC §7.3; 18 ticks at 120 Hz, see D-027. */
+export const SERVE_WINDUP = 0.15;
+
+/** Highest legal shuttle contact height of a serve (m), per GAME_SPEC §7.2 and DECISIONS D-004. */
+export const SERVE_MAX_CONTACT_Y = 1.15;
+
+/** Distance of the server from the net at SERVE_SETUP (m), per GAME_SPEC §7.3; 0.6 m behind the short service line, see D-029. */
+export const SERVER_X = 2.6;
+
+/** Distance of the receiver from the net at SERVE_SETUP (m), per GAME_SPEC §7.3. */
+export const RECEIVER_X = 3.0;
+
+/** Closest distance from the net the server may stand during AWAIT_SERVE (m), per GAME_SPEC §7.3. */
+export const SERVER_MIN_ABS_X = SHORT_SERVICE_LINE;
+
+/** Farthest distance from the net the server may stand during AWAIT_SERVE (m), per GAME_SPEC §7.3. */
+export const SERVER_MAX_ABS_X = COURT_HALF_LENGTH;
+
+/** Timing grade given to every serve contact (dimensionless), serve contact is automatic so the grade is fixed, see D-027. */
+export const SERVE_TIMING_GRADE: TimingGrade = 'PERFECT';
+
+/** Minimum point lead needed to win a game (points), per GAME_SPEC §7.1. */
+export const SCORE_WIN_BY = 2;
+
+/** Scoring presets keyed by points to win: target (points), minimum lead (points), cap where the first to reach wins (points), per GAME_SPEC §7.1. */
+export const SCORING_PRESETS: Readonly<Record<PointsToWin, ScoringPreset>> = {
+  5: { pointsToWin: 5, winBy: SCORE_WIN_BY, cap: 7 },
+  11: { pointsToWin: 11, winBy: SCORE_WIN_BY, cap: 15 },
+  21: { pointsToWin: 21, winBy: SCORE_WIN_BY, cap: 30 },
+};
+
+/** Probability that P1 serves first in a match draw (dimensionless, 0..1), per GAME_SPEC §7.1 and DECISIONS D-037. */
+export const FIRST_SERVER_P1_PROBABILITY = 0.5;
+
+/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed), per GAME_SPEC §1 and §7.1. */
+export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
+  mode: 'local',
+  difficulty: 'normal',
+  pointsToWin: 11,
+  gamesToWin: 1,
+  gameSpeed: DEFAULT_GAME_SPEED,
+  seed: DEFAULT_RNG_SEED,
+};
+
+/** Display duration of the rally end reason popup on the HUD (s), per GAME_SPEC §11. */
+export const RALLY_POPUP_DURATION_S = 1.4;
+
+/** Display duration of the phase banner such as game number or serve hint on the HUD (s), per GAME_SPEC §11. */
+export const PHASE_BANNER_DURATION_S = 1.5;

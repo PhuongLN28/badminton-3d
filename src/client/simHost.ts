@@ -191,6 +191,9 @@ export function createSimHost(seed: number = DEFAULT_RNG_SEED): SimHost {
         shuttle: toShuttleSnapshot(rally.shuttle),
         score: { points: [0, 0], games: [0, 0] },
         server: 0,
+        pausedFrom: null,
+        matchWinner: null,
+        gameNumber: 1,
         lastEvents: [...history],
       };
     },

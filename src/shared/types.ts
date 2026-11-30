@@ -225,12 +225,37 @@ export type SimEvent =
       shot: 'HIGH_SERVE' | 'LOW_SERVE';
     };
 
+/** Points needed to win a game (points), per GAME_SPEC §7.1: quick, default and BWF presets. */
+export type PointsToWin = 5 | 11 | 21;
+
+/** Games needed to win a match (games), per GAME_SPEC §7.1: single game or best of three. */
+export type GamesToWin = 1 | 2;
+
+/** Service court the server stands in and serves from, per GAME_SPEC §7.3 (used by the 3D mode, Phase 8a). */
+export type ServiceCourt = 'right' | 'left';
+
+/** Game scoring preset, per GAME_SPEC §7.1. */
+export interface ScoringPreset {
+  /** Points needed to win a game when the lead is large enough (points). */
+  pointsToWin: number;
+  /** Minimum point lead needed to win a game (points). */
+  winBy: number;
+  /** Score where the first player to reach it wins regardless of the lead (points). */
+  cap: number;
+}
+
+/** Complete scoring rules of a match: one game preset plus the games needed to win, per GAME_SPEC §7.1. */
+export interface ScoringRules extends ScoringPreset {
+  /** Games needed to win the match (games). */
+  gamesToWin: GamesToWin;
+}
+
 /** Match rules and mode configuration, per GAME_SPEC §1 & §7.1. */
 export interface MatchConfig {
   mode: GameMode;
   difficulty: DifficultyPreset;
-  pointsToWin: 5 | 11 | 21;
-  gamesToWin: 1 | 2;
+  pointsToWin: PointsToWin;
+  gamesToWin: GamesToWin;
   gameSpeed: number;
   seed: number;
 }
@@ -271,6 +296,12 @@ export interface TestSnapshot {
   shuttle: ShuttleSnapshot;
   score: ScoreSnapshot;
   server: PlayerIndex;
+  /** Phase the match was in before it was paused, or null when not paused. */
+  pausedFrom: MatchPhase | null;
+  /** Winner of the match once MATCH_END is reached, otherwise null. */
+  matchWinner: PlayerIndex | null;
+  /** Number of the game in progress, starting at 1 (games). */
+  gameNumber: number;
   lastEvents: SimEvent[];
 }
 
