@@ -21,15 +21,16 @@ export interface Hud {
   setVisible(visible: boolean): void;
   /** Write the scoreboard; DOM is touched only for values that changed. */
   update(view: HudView): void;
-  /** Show the Vietnamese text of a rally end reason for `RALLY_POPUP_DURATION_S` of `tick` time. */
+  /** Show the Vietnamese text of a rally end reason for `RALLY_POPUP_DURATION_S` of game time (counted by `tick`). */
   showRallyEnd(winner: PlayerIndex, reason: RallyEndReason): void;
   /** Hide the rally end popup now. */
   hideRallyEnd(): void;
   /** Show banner text, or hide the banner when `null`. */
   setBanner(text: string | null): void;
   /**
-   * Advance the popup hide timer; call once per rendered frame. Time is counted here, never with timers.
-   * @param dtS Frame duration (s).
+   * Advance the popup hide timer by game time: call once per simulation step, never while the match is paused,
+   * so the popup lasts as long as the game runs, not as long as the clock does. No timers are used.
+   * @param dtS Duration of the simulation step (s).
    */
   tick(dtS: number): void;
   /** Remove the HUD element. */

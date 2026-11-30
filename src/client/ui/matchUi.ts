@@ -54,9 +54,9 @@ export interface MatchUi {
   /** Feed the events of a step; `rallyEnd` shows the reason popup, `gameEnd` feeds the banner. */
   onEvents(events: readonly SimEvent[]): void;
   /**
-   * Advance the rally popup hide timer; call once per rendered frame, next to the shot popup update.
-   * Without it the popup still disappears when the next point starts.
-   * @param dtS Frame duration (s).
+   * Advance the rally popup hide timer by game time: call once per simulation step (not per rendered frame),
+   * so the popup waits while the match is paused. Without it the popup still disappears when the next point starts.
+   * @param dtS Duration of the simulation step (s).
    */
   update(dtS: number): void;
   /** Remove every UI element. */

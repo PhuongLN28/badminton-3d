@@ -32,6 +32,8 @@ export interface ShuttleLabCallbacks {
 export interface ShuttleLabGuiHandle {
   isVisible(): boolean;
   setVisible(visible: boolean): void;
+  /** Show the real auto-return flag in the checkbox (a refused toggle falls back to it); fires no callback. */
+  setAutoReturn(enabled: boolean): void;
   launchCurrentPreset(): void;
   dispose(): void;
 }
@@ -272,6 +274,12 @@ export function createShuttleLabGui(
     setVisible: (nextVisible: boolean) => {
       visible = nextVisible;
       gui.show(nextVisible);
+    },
+    setAutoReturn: (enabled: boolean) => {
+      if (state.autoReturn !== enabled) {
+        state.autoReturn = enabled;
+        autoReturnCtrl.updateDisplay();
+      }
     },
     launchCurrentPreset,
     dispose: () => {

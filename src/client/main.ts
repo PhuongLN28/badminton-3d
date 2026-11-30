@@ -137,24 +137,16 @@ function bootstrap(): void {
       });
     },
     onReverseVelocity: () => {
-      if (shuttle.state !== 'flying') {
-        return;
+      if (host.reverseShuttle()) {
+        debugDraw.updatePredictedLanding(computePredictedLanding(shuttle, rally.physicsCfg));
       }
-      const prev = host.prevShuttle;
-      shuttle.vel.x = -shuttle.vel.x + 0;
-      shuttle.vel.y = -shuttle.vel.y + 0;
-      shuttle.vel.z = -shuttle.vel.z + 0;
-      prev.vel.x = -prev.vel.x + 0;
-      prev.vel.y = -prev.vel.y + 0;
-      prev.vel.z = -prev.vel.z + 0;
-      debugDraw.updatePredictedLanding(computePredictedLanding(shuttle, rally.physicsCfg));
     },
     onClearTrail: () => {
       shuttleTrail.clear();
       debugDraw.clearTrajectory();
     },
     onToggleAutoReturn: (enabled) => {
-      rally.autoReturnEnabled = enabled;
+      host.setAutoReturn(enabled);
     },
     onChangeGameSpeed: (speed) => {
       host.setGameSpeed(Number.isFinite(speed) && speed > 0 ? speed : DEFAULT_GAME_SPEED);
@@ -250,6 +242,7 @@ function bootstrap(): void {
         debugDraw.recordFlightStep(shuttle.pos, flightElapsedS);
       }
       bridge.ui.onEvents(events);
+      bridge.ui.update(stepDtS); // the rally popup runs on game time, so it waits while paused
       refreshMatch();
     },
     onRender: (alpha, stats) => {
@@ -288,7 +281,8 @@ function bootstrap(): void {
       sideCamera.update(interpShuttlePos, shuttle.state === 'flying', cameraDtS);
       hitboxDebug.update(rally);
       shotPopup.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
-      bridge.ui.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
+      // The panel mirrors the real flag: a toggle refused outside MENU, or a new match, resets the checkbox.
+      shuttleLabGui.setAutoReturn(rally.autoReturnEnabled);
 
       arena.renderer.render(arena.scene, sideCamera.camera);
 

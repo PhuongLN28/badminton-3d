@@ -62,8 +62,8 @@ export interface SimHost {
   /** Set the game speed multiplier (dimensionless). */
   setGameSpeed(speed: number): void;
   /**
-   * Start a match with `cfg`. A `cfg.seed` wins; otherwise the test seed (after `setSeed`) or a fresh random seed
-   * is used (D-037). Clears the event history and restores default physics.
+   * Start a match with `cfg`. A `cfg.seed` wins for this match; otherwise the test seed (after `setSeed`) or a fresh
+   * random seed is used (D-037). Clears the event history and restores default physics.
    * @returns `true` when the match intro began.
    */
   startMatch(cfg?: Readonly<Partial<MatchConfig>>): boolean;
@@ -73,11 +73,14 @@ export interface SimHost {
   resume(): boolean;
   /** Pause a running match or resume a paused one. */
   togglePause(): boolean;
-  /** Pause menu "Chơi lại": restart with a new seed. */
+  /**
+   * Pause menu "Chơi lại": restart the match. The seed is the test seed if one was set, else the seed explicitly
+   * given to the latest `startMatch`, else a new random one.
+   */
   restart(): boolean;
   /** Pause menu or result screen "Về menu". */
   quitToMenu(): boolean;
-  /** Result screen "Chơi lại": new match with a new seed. */
+  /** Result screen "Chơi lại": new match; the seed follows the same rule as `restart`. */
   rematch(): boolean;
   /** Test hook: make the shuttle land at `x` (m) on the next RALLY step. */
   forceLanding(x: number): boolean;
@@ -95,6 +98,10 @@ export interface SimHost {
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
   /** MENU sandbox: teleport `player` to `x` (m) at rest on the ground. */
   setPlayerX(player: PlayerIndex, x: number): boolean;
+  /** MENU sandbox (debug lab): flip the velocity of the flying shuttle; `false` (nothing changed) otherwise or outside MENU. */
+  reverseShuttle(): boolean;
+  /** MENU sandbox (debug lab): switch the temporary bounce off the player boxes; `false` (nothing changed) outside MENU. */
+  setAutoReturn(enabled: boolean): boolean;
   /** MENU sandbox: reseed the timing-noise RNG; the seed is also used by the next matches (test use). */
   setSeed(seed: number): boolean;
   /** Stored events (the latest `MAX_STORED_EVENTS`) with `tick >= sinceTick`. */
@@ -146,8 +153,14 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
   ];
   // Seed given through the `setSeed` hook; once set, every match uses it so tests stay deterministic.
   let testSeed: number | null = null;
+  // Seed explicitly passed to the latest `startMatch`; restart and rematch replay it. Null for a match started
+  // without one (the main menu), which draws a new random seed every time.
+  let startedSeed: number | null = null;
 
-  const nextSeed = (): number => testSeed ?? randomSeed();
+  /** Seed of a match started without an explicit seed. */
+  const freshSeed = (): number => testSeed ?? randomSeed();
+  /** Seed of a restart or rematch. */
+  const repeatSeed = (): number => testSeed ?? startedSeed ?? randomSeed();
 
   /** Make the previous-tick copies equal to the present state, so the next frame does not blend across a jump. */
   const syncPrev = (): void => {
@@ -217,15 +230,22 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     },
 
     startMatch(next) {
-      return startNewMatch(() => match.startMatch({ ...next, seed: next?.seed ?? nextSeed() }));
+      const explicitSeed = next?.seed ?? null;
+      const ok = startNewMatch(() =>
+        match.startMatch({ ...next, seed: explicitSeed ?? freshSeed() }),
+      );
+      if (ok) {
+        startedSeed = explicitSeed;
+      }
+      return ok;
     },
 
     pause: () => control(match.pause()),
     resume: () => control(match.resume()),
     togglePause: () => control(match.togglePause()),
-    restart: () => startNewMatch(() => match.restart({ seed: nextSeed() })),
+    restart: () => startNewMatch(() => match.restart({ seed: repeatSeed() })),
     quitToMenu: () => control(match.quitToMenu()),
-    rematch: () => startNewMatch(() => match.rematch({ seed: nextSeed() })),
+    rematch: () => startNewMatch(() => match.rematch({ seed: repeatSeed() })),
     forceLanding: (x) => match.forceLanding(x),
 
     spawnShuttle(p, v, physics) {
@@ -253,6 +273,34 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       target.frame.jump = input.jump ?? false;
       target.frame.swing = input.swing ?? null;
       target.frame.aim = input.aim ?? 0;
+    },
+
+    reverseShuttle() {
+      const shuttle = rally.shuttle;
+      if (!inSandbox()) {
+        console.warn(`simHost: reverseShuttle ignored in phase ${match.state.phase}, it only works in MENU`);
+        return false;
+      }
+      if (shuttle.state !== 'flying') {
+        return false;
+      }
+      // `+ 0` turns -0 into 0 so a resting component stays a clean zero.
+      shuttle.vel.x = -shuttle.vel.x + 0;
+      shuttle.vel.y = -shuttle.vel.y + 0;
+      shuttle.vel.z = -shuttle.vel.z + 0;
+      prevShuttle.vel.x = -prevShuttle.vel.x + 0;
+      prevShuttle.vel.y = -prevShuttle.vel.y + 0;
+      prevShuttle.vel.z = -prevShuttle.vel.z + 0;
+      return true;
+    },
+
+    setAutoReturn(enabled) {
+      if (!inSandbox()) {
+        console.warn(`simHost: setAutoReturn ignored in phase ${match.state.phase}, it only works in MENU`);
+        return false;
+      }
+      rally.autoReturnEnabled = enabled;
+      return true;
     },
 
     setPlayerX: (player, x) => control(match.setPlayerX(player, x)),
