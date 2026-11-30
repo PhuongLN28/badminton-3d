@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DT } from '@shared/config';
+import {
+  DT,
+  JUMP_SMASH_SPEED_MULT,
+  SHOT_PARAMS,
+  SMASH_MIN_CONTACT_Y,
+  TIMING_PARAMS,
+} from '@shared/config';
 import {
   createRallyState,
   resetRallyForServe,
@@ -29,6 +35,7 @@ const REST: Vec3 = { x: 0, y: 0, z: 0 };
 const IDLE: InputFrame = { moveX: 0, jump: false, swing: null, aim: 0 };
 const POWER: InputFrame = { moveX: 0, jump: false, swing: 'power', aim: 0 };
 const JUMP: InputFrame = { moveX: 0, jump: true, swing: null, aim: 0 };
+const JUMP_P1: readonly [InputFrame, InputFrame] = [JUMP, IDLE];
 const IDLE_PAIR: readonly [InputFrame, InputFrame] = [IDLE, IDLE];
 const POWER_P1: readonly [InputFrame, InputFrame] = [POWER, IDLE];
 const JUMP_PAIR: readonly [InputFrame, InputFrame] = [JUMP, JUMP];
@@ -316,5 +323,85 @@ describe('rallySim hit on the landing tick (D-038, debt of Phase 3)', () => {
     expect(run.lands).toHaveLength(1);
     expect((run.lands[0] as LandEvent).tick).toBe(run.landCall);
     expect(run.atLanding.shuttleState).toBe('grounded');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// airborne = !grounded through stepRally (debt of Phase 3: P3-U18 only covered resolveShot)
+// ---------------------------------------------------------------------------
+
+/** Ticks from the swing press to the shuttle entering the hitbox in the smash scenarios (ticks); ACTIVE centers on the entry. */
+const SMASH_LEAD_TICKS = PRESS_LEAD_TICKS;
+
+/**
+ * P1 smashes (`power`, overhead) a shuttle dropped from rest above the hitbox, standing or after a jump
+ * pressed on the first call. A dry run finds the first call at which the shuttle sits inside the moving
+ * overhead hitbox; the press goes `PRESS_LEAD_TICKS` earlier so the contact lands near the ACTIVE center
+ * (PERFECT) in both cases.
+ */
+function runSmash(jump: boolean): { hit: HitEvent; groundedAtHit: boolean; playerYAtHit: number } {
+  const dry = createRallyState(1);
+  spawnRallyShuttle(dry, DROP_POINT, REST);
+  let entryCall = 0;
+  for (let call = 1; call <= SCENARIO_TICKS && entryCall === 0; call += 1) {
+    stepRally(dry, jump && call === 1 ? JUMP_P1 : IDLE_PAIR);
+    const p = dry.players[0];
+    const center = { x: p.x + 0.2, y: p.y + 2.3, z: 0 };
+    if (distance(dry.shuttle.pos, center) <= P1_OVERHEAD_RADIUS && dry.shuttle.vel.y < 0) {
+      entryCall = call;
+    }
+  }
+  expect(entryCall).toBeGreaterThan(SMASH_LEAD_TICKS);
+
+  const s = createRallyState(1);
+  spawnRallyShuttle(s, DROP_POINT, REST);
+  const hits: HitEvent[] = [];
+  const lands: LandEvent[] = [];
+  let groundedAtHit = true;
+  let playerYAtHit = 0;
+  for (let call = 1; call <= entryCall + 1; call += 1) {
+    let inputs = jump && call === 1 ? JUMP_P1 : IDLE_PAIR;
+    if (call === entryCall - SMASH_LEAD_TICKS) {
+      inputs = POWER_P1;
+    }
+    const events = stepRally(s, inputs);
+    collect(events, hits, lands);
+    if (events.some((ev) => ev.type === 'hit')) {
+      groundedAtHit = s.players[0].grounded;
+      playerYAtHit = s.players[0].y;
+    }
+  }
+  expect(hits).toHaveLength(1);
+  return { hit: hits[0] as HitEvent, groundedAtHit, playerYAtHit };
+}
+
+describe('rallySim airborne flag of the hitter', () => {
+  it('smash nhảy qua stepRally nhanh hơn smash đứng đúng JUMP_SMASH_SPEED_MULT (airborne = !grounded)', () => {
+    const standing = runSmash(false);
+    const jumping = runSmash(true);
+
+    for (const run of [standing, jumping]) {
+      expect(run.hit.shot).toBe('SMASH');
+      expect(run.hit.swing).toBe('overhead');
+      expect(run.hit.timing).toBe('PERFECT');
+      expect(run.hit.contact.y).toBeGreaterThanOrEqual(SMASH_MIN_CONTACT_Y);
+    }
+    expect(standing.groundedAtHit).toBe(true);
+    expect(standing.playerYAtHit).toBe(0);
+    expect(jumping.groundedAtHit).toBe(false);
+    expect(jumping.playerYAtHit).toBeGreaterThan(0.3);
+    expect(jumping.hit.contact.y).toBeGreaterThan(standing.hit.contact.y);
+
+    const speed = (hit: HitEvent): number => Math.hypot(hit.v0.x, hit.v0.y, hit.v0.z);
+    const smashParams = SHOT_PARAMS.SMASH;
+    if (smashParams.solveMode !== 'FIXED_SPEED') {
+      throw new Error('SMASH has a fixed speed in the shot table');
+    }
+    const expectedStanding = smashParams.speed * TIMING_PARAMS.PERFECT.speedFactor;
+    expect(speed(standing.hit)).toBeCloseTo(expectedStanding, 9);
+    expect(speed(jumping.hit)).toBeCloseTo(expectedStanding * JUMP_SMASH_SPEED_MULT, 9);
+    expect(speed(jumping.hit) / speed(standing.hit)).toBeCloseTo(JUMP_SMASH_SPEED_MULT, 9);
+    // The jump also steepens the dive: the contact is higher, so the smash points down more.
+    expect(jumping.hit.v0.y / speed(jumping.hit)).toBeLessThan(standing.hit.v0.y / speed(standing.hit));
   });
 });
