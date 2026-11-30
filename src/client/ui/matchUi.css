@@ -1,0 +1,320 @@
+/*
+ * Match UI: menu, HUD, pause menu, result screen (Phase 4).
+ * Stacking order: HUD 10, menu 12, shot popup 15 (styles.css), pause/result 18,
+ * debug overlay 20 and lil-gui 25 (styles.css) stay on top of everything here.
+ */
+
+.match-ui {
+  --p1-color: #257de0;
+  --p2-color: #f47230;
+  --panel-bg: rgba(15, 23, 42, 0.88);
+  --panel-border: rgba(148, 163, 184, 0.28);
+  --accent: #38bdf8;
+  --muted: #94a3b8;
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  color: #f8fafc;
+}
+
+/* `display` rules below would otherwise override the `hidden` attribute. */
+.match-ui [hidden] {
+  display: none !important;
+}
+
+/* ---- Buttons and panels ---- */
+
+.match-menu,
+.match-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* Menu leaves the practice court usable and clickable around the panel. */
+.match-menu {
+  z-index: 12;
+}
+
+.match-overlay {
+  z-index: 18;
+  background: rgba(2, 6, 23, 0.55);
+  pointer-events: auto;
+}
+
+.match-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(92vw, 420px);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 22px 24px;
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.match-title {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #f8fafc;
+}
+
+.match-btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: rgba(51, 65, 85, 0.7);
+  color: #f8fafc;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.match-btn:hover {
+  filter: brightness(1.2);
+}
+
+.match-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.match-btn--primary {
+  border-color: transparent;
+  background: #0284c7;
+  font-size: 18px;
+}
+
+.match-btn--choice {
+  flex: 1;
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.match-btn--choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgba(2, 132, 199, 0.55);
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-caption {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.menu-row {
+  display: flex;
+  gap: 8px;
+}
+
+.match-hint {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---- HUD ---- */
+
+.match-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.hud-board {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: stretch;
+  max-width: 96vw;
+  transform: translateX(-50%);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+  padding: 6px 14px;
+  border-top: 3px solid var(--side-color);
+}
+
+.hud-side--p1 {
+  --side-color: var(--p1-color);
+}
+
+.hud-side--p2 {
+  --side-color: var(--p2-color);
+  flex-direction: row-reverse;
+}
+
+.hud-name {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--side-color);
+}
+
+.hud-slot {
+  display: inline-flex;
+  width: 14px;
+}
+
+.hud-server {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+.hud-games {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.2);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.hud-score {
+  min-width: 1.4ch;
+  margin-inline: auto;
+  text-align: center;
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.hud-center {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: rgba(2, 6, 23, 0.4);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.hud-rally {
+  position: absolute;
+  top: 36%;
+  left: 50%;
+  max-width: 94vw;
+  padding: 8px 28px;
+  transform: translateX(-50%);
+  border: 2px solid var(--winner-color, var(--accent));
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  text-align: center;
+  white-space: nowrap;
+  font-size: clamp(26px, 5vw, 54px);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.hud-rally[data-winner='0'] {
+  --winner-color: var(--p1-color);
+}
+
+.hud-rally[data-winner='1'] {
+  --winner-color: var(--p2-color);
+}
+
+.hud-rally--pop {
+  animation: hud-pop 0.2s ease-out;
+}
+
+.hud-banner {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  max-width: 94vw;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+  font-size: clamp(20px, 3.4vw, 38px);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes hud-pop {
+  from {
+    transform: translateX(-50%) scale(0.8);
+  }
+
+  to {
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* ---- Result screen ---- */
+
+.result-winner {
+  text-align: center;
+  font-size: clamp(30px, 5vw, 46px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.result-winner[data-winner='0'] {
+  color: var(--p1-color);
+}
+
+.result-winner[data-winner='1'] {
+  color: var(--p2-color);
+}
+
+.result-score {
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-rally--pop {
+    animation: none;
+  }
+}
