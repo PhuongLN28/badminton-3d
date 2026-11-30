@@ -28,6 +28,9 @@ export {
   type RallyState,
 } from './rallyState';
 
+/** The `land` event of a shuttle step. */
+type LandEvent = Extract<SimEvent, { type: 'land' }>;
+
 /** Entry fraction larger than any valid one in [0, 1], used as "no hit yet" (dimensionless). */
 const NO_HIT_FRACTION = 2;
 
@@ -93,21 +96,26 @@ function considerHit(s: RallyState, player: PlayerIndex, bestFraction: number): 
   return fraction;
 }
 
-/** Solve and apply the hit of `player` at `s.bestContact`; the shuttle leaves with the new velocity. */
+/**
+ * Solve and apply the hit of `player` at `s.bestContact`; the shuttle leaves with the new velocity and
+ * is `flying` again, also when it had just landed this tick (D-038).
+ *
+ * @returns `true` when the shuttle was launched, `false` when the shot could not be resolved (hit ignored).
+ */
 function applyHit(
   s: RallyState,
   player: PlayerIndex,
   fraction: number,
   tickNo: number,
   dtS: number,
-): void {
+): boolean {
   const swing = s.swings[player];
   const hitter = s.players[player];
   const kind = swing.kind;
   const button = swing.button;
   swing.hasHit = true;
   if (kind === null || button === null) {
-    return;
+    return false;
   }
 
   const contactTimeS = (activeElapsedTicks(swing, s.ticks) + fraction) * dtS;
@@ -132,10 +140,13 @@ function applyHit(
     shuttle.vel.y = outcome.v0.y;
     shuttle.vel.z = outcome.v0.z;
     sanitizeAndClampShuttle(shuttle, s.physicsCfg);
+    shuttle.state = 'flying';
     s.lastHitter = player;
     s.events.push(buildHitEvent(tickNo, player, ctx, outcome, timingOffsetS(contactTimeS)));
+    return true;
   } catch (error) {
     console.warn('rallySim: shot resolution failed, hit ignored', error);
+    return false;
   }
 }
 
@@ -143,8 +154,11 @@ function applyHit(
  * Advance the rally by one tick. Order within a tick:
  * 1. swings advance and new presses start (swing event);
  * 2. players move (half speed while swinging);
- * 3. the shuttle steps (netHit and land events; a landing releases the double-hit lock);
- * 4. racket hits are tested, earliest contact first, P1 on a tie (hit event);
+ * 3. the shuttle steps (netHit event); a landing is held back for step 4;
+ * 4. racket hits are tested while `hitsEnabled`, earliest contact first, P1 on a tie (hit event), on the
+ *    step `prevPos -> pos` also on the tick the shuttle lands (D-038). A hit on the landing tick sets the
+ *    shuttle flying again and the held back `land` is dropped; without a hit it is emitted and releases
+ *    the double-hit lock;
  * 5. the temporary player-box bounce runs when enabled and nobody hit;
  * 6. the shuttle nose turns toward its velocity.
  * Allocates only when a swing starts or a hit is resolved. Never throws.
@@ -170,33 +184,34 @@ export function stepRally(
   updatePlayer(s, 1, inputs[1], stepS);
 
   const shuttle = s.shuttle;
+  let landEvent: LandEvent | null = null;
   if (shuttle.state === 'flying') {
     const result = stepShuttle(shuttle, stepS, s.physicsCfg, s.shuttleScratch, tickNo);
     if (result.netHitEvent !== null) {
       out.push(result.netHitEvent);
     }
-    if (result.landEvent !== null) {
-      out.push(result.landEvent);
-      s.lastHitter = null;
-    }
+    landEvent = result.landEvent;
   }
 
-  if (shuttle.state === 'flying') {
-    let bestFraction = NO_HIT_FRACTION;
+  let bestFraction = NO_HIT_FRACTION;
+  if (s.hitsEnabled && (shuttle.state === 'flying' || landEvent !== null)) {
     let bestPlayer: PlayerIndex = 0;
-    if (s.hitsEnabled) {
-      bestFraction = considerHit(s, 0, NO_HIT_FRACTION);
-      const fractionOfP2 = considerHit(s, 1, bestFraction);
-      if (fractionOfP2 < bestFraction) {
-        bestFraction = fractionOfP2;
-        bestPlayer = 1;
-      }
+    bestFraction = considerHit(s, 0, NO_HIT_FRACTION);
+    const fractionOfP2 = considerHit(s, 1, bestFraction);
+    if (fractionOfP2 < bestFraction) {
+      bestFraction = fractionOfP2;
+      bestPlayer = 1;
     }
-    if (bestFraction < NO_HIT_FRACTION) {
-      applyHit(s, bestPlayer, bestFraction, tickNo, stepS);
-    } else if (s.autoReturnEnabled) {
-      resolvePlayerBoxAutoReturn(s.shuttleScratch.prevPos, shuttle, s.players);
+    if (bestFraction < NO_HIT_FRACTION && applyHit(s, bestPlayer, bestFraction, tickNo, stepS)) {
+      landEvent = null;
     }
+  }
+  if (bestFraction >= NO_HIT_FRACTION && s.autoReturnEnabled && shuttle.state === 'flying') {
+    resolvePlayerBoxAutoReturn(s.shuttleScratch.prevPos, shuttle, s.players);
+  }
+  if (landEvent !== null) {
+    out.push(landEvent);
+    s.lastHitter = null;
   }
 
   if (shuttle.state === 'flying') {

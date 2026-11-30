@@ -166,3 +166,155 @@ describe('resetRallyForServe', () => {
     expect(swings[0].phase).toBe('WINDUP');
   });
 });
+
+// ---------------------------------------------------------------------------
+// D-038: racket hit on the tick the shuttle lands
+// ---------------------------------------------------------------------------
+
+/** Release point of the shuttle in the landing scenario: above the underhand hitbox center of P1 (m). */
+const LANDING_START: Vec3 = { x: -2.1, y: 1.8, z: 0 };
+/** Release velocity of the landing scenario: straight down, so one tick moves the shuttle about 0.14 m (m/s). */
+const LANDING_VELOCITY: Vec3 = { x: 0, y: -20, z: 0 };
+/** Underhand hitbox of the default P1: center (-2.1, 0.6), radius 0.55, so it reaches down to y = 0.05 m. */
+const UNDERHAND_LOWEST_Y = 0.05;
+/** Ticks from the press to the first ACTIVE tick (ticks): the 0.05 s wind-up at 120 Hz. */
+const WINDUP_TICKS = 6;
+/** Ticks simulated after the release, long enough for a lifted shuttle to come down again (ticks). */
+const LANDING_SCENARIO_TICKS = 600;
+const HIGH_P1: readonly [InputFrame, InputFrame] = [
+  { moveX: 0, jump: false, swing: 'high', aim: 0 },
+  IDLE,
+];
+
+interface LandingRun {
+  /** Call at which the undisturbed shuttle lands (call number). */
+  landCall: number;
+  /** Shuttle height before the landing step (m); inside the racket reach when above `UNDERHAND_LOWEST_Y`. */
+  heightBeforeLandingM: number;
+  hits: HitEvent[];
+  lands: LandEvent[];
+  swings: SimEvent[];
+  /** Sim after call `landCall` (state of the landing tick). */
+  atLanding: {
+    shuttleState: string;
+    lastHitter: number | null;
+    swingPhase: string;
+    swingElapsed: number;
+    vel: Vec3;
+    pos: Vec3;
+  };
+}
+
+/**
+ * A shuttle falls fast onto the floor beside P1. A dry run finds the landing call; then P1 presses a
+ * button `WINDUP_TICKS` earlier, so ACTIVE starts exactly on the landing call, when the shuttle was already
+ * inside the underhand hitbox at the start of that tick.
+ */
+function runLandingScenario(options: { swing: boolean; hitsEnabled: boolean }): LandingRun {
+  const dry = createRallyState(1);
+  spawnRallyShuttle(dry, LANDING_START, LANDING_VELOCITY);
+  let landCall = 0;
+  for (let call = 1; call <= LANDING_SCENARIO_TICKS && landCall === 0; call += 1) {
+    if (stepRally(dry, IDLE_PAIR).some((ev) => ev.type === 'land')) {
+      landCall = call;
+    }
+  }
+  const heightBeforeLandingM = dry.shuttleScratch.prevPos.y;
+
+  const s = createRallyState(1);
+  s.hitsEnabled = options.hitsEnabled;
+  spawnRallyShuttle(s, LANDING_START, LANDING_VELOCITY);
+  const hits: HitEvent[] = [];
+  const lands: LandEvent[] = [];
+  const swings: SimEvent[] = [];
+  let atLanding: LandingRun['atLanding'] | null = null;
+  for (let call = 1; call <= LANDING_SCENARIO_TICKS; call += 1) {
+    const press = options.swing && call === landCall - WINDUP_TICKS;
+    const events = stepRally(s, press ? HIGH_P1 : IDLE_PAIR);
+    collect(events, hits, lands);
+    for (const ev of events) {
+      if (ev.type === 'swing') {
+        swings.push(ev);
+      }
+    }
+    if (call === landCall) {
+      atLanding = {
+        shuttleState: s.shuttle.state,
+        lastHitter: s.lastHitter,
+        swingPhase: s.swings[0].phase,
+        swingElapsed: s.swings[0].elapsedTicks,
+        vel: { ...s.shuttle.vel },
+        pos: { ...s.shuttle.pos },
+      };
+    }
+  }
+  if (atLanding === null) {
+    throw new Error('The landing scenario never reached the landing call');
+  }
+  return { landCall, heightBeforeLandingM, hits, lands, swings, atLanding };
+}
+
+describe('rallySim hit on the landing tick (D-038, debt of Phase 3)', () => {
+  it('hồi quy D-038: vợt ACTIVE chạm cầu đúng tick cầu chạm sàn thì có 1 hit và không có land tick đó', () => {
+    const run = runLandingScenario({ swing: true, hitsEnabled: true });
+
+    // Preconditions: the swing starts early enough, and the shuttle was already inside the underhand
+    // hitbox (y > 0.05 m above the sphere bottom) at the start of the landing tick.
+    expect(run.landCall).toBeGreaterThan(WINDUP_TICKS);
+    expect(run.heightBeforeLandingM).toBeGreaterThan(UNDERHAND_LOWEST_Y);
+    expect(run.swings).toHaveLength(1);
+    expect(run.swings[0]).toMatchObject({
+      type: 'swing',
+      player: 0,
+      kind: 'underhand',
+      button: 'high',
+      tick: run.landCall - WINDUP_TICKS,
+    });
+    expect(run.atLanding.swingPhase).toBe('ACTIVE');
+    expect(run.atLanding.swingElapsed).toBe(WINDUP_TICKS);
+
+    // The racket hits on the landing tick, so no `land` is reported on it.
+    expect(run.hits).toHaveLength(1);
+    const hit = run.hits[0] as HitEvent;
+    expect(hit.tick).toBe(run.landCall);
+    expect(hit.hitter).toBe(0);
+    expect(hit.swing).toBe('underhand');
+    expect(hit.shot).toBe('LIFT');
+    expect(hit.contact.x).toBeCloseTo(LANDING_START.x, 6);
+    expect(hit.contact.y).toBeCloseTo(run.heightBeforeLandingM, 9);
+    expect(run.lands.some((land) => land.tick === run.landCall)).toBe(false);
+
+    // The shuttle leaves the floor again with the lift velocity and the double-hit lock is set.
+    expect(run.atLanding.shuttleState).toBe('flying');
+    expect(run.atLanding.lastHitter).toBe(0);
+    expect(run.atLanding.vel).toEqual(hit.v0);
+    expect(run.atLanding.vel.x).toBeGreaterThan(0);
+    expect(run.atLanding.vel.y).toBeGreaterThan(0);
+    expect(run.atLanding.pos.y).toBeGreaterThan(0);
+
+    // It comes down once more later: exactly one land, after the hit.
+    expect(run.lands).toHaveLength(1);
+    expect((run.lands[0] as LandEvent).tick).toBeGreaterThan(run.landCall);
+  });
+
+  it('đối chứng D-038: không vung thì cầu chạm sàn đúng 1 land ở tick đó, không hit', () => {
+    const run = runLandingScenario({ swing: false, hitsEnabled: true });
+    expect(run.hits).toHaveLength(0);
+    expect(run.lands).toHaveLength(1);
+    const land = run.lands[0] as LandEvent;
+    expect(land.tick).toBe(run.landCall);
+    expect(land.x).toBeCloseTo(LANDING_START.x, 6);
+    expect(run.atLanding.shuttleState).toBe('grounded');
+    expect(run.atLanding.pos.y).toBe(0);
+    expect(run.atLanding.lastHitter).toBeNull();
+  });
+
+  it('đối chứng D-038: hitsEnabled = false thì vung đúng lúc vẫn chỉ có land, không hit', () => {
+    const run = runLandingScenario({ swing: true, hitsEnabled: false });
+    expect(run.atLanding.swingPhase).toBe('ACTIVE');
+    expect(run.hits).toHaveLength(0);
+    expect(run.lands).toHaveLength(1);
+    expect((run.lands[0] as LandEvent).tick).toBe(run.landCall);
+    expect(run.atLanding.shuttleState).toBe('grounded');
+  });
+});
