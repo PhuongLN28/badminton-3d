@@ -4,7 +4,8 @@ import { copyQuatOut, quatIdentity, slerpQuatOut } from '@shared/math/quat';
 import { copyOut, length, lerpOut, vec3 } from '@shared/math/vec3';
 import { simulateFlight } from '@shared/physics/flight';
 import type { PhysicsConfig, ShuttleState } from '@shared/physics/shuttle';
-import type { PlayerIndex, Quat, ReadonlyVec3, Vec3 } from '@shared/types';
+import type { Quat, ReadonlyVec3, Vec3 } from '@shared/types';
+import { attachGlobalInput, createMatchBridge, wireTestHooks } from './appWiring';
 import { KeyboardInputController, attachKeyboardListeners } from './input/keyboard';
 import { GameLoop } from './loop';
 import { createSideCamera } from './render/camera';
@@ -15,7 +16,6 @@ import { createArenaScene } from './render/scene';
 import { createShuttleMesh } from './render/shuttleMesh';
 import { createShuttleTrail } from './render/trail';
 import { createSimHost } from './simHost';
-import { installTestHooks } from './testHooks';
 import {
   createDebugOverlay,
   type DebugOverlayData,
@@ -49,6 +49,7 @@ function bootstrap(): void {
   const debugEnabled = params.get('debug') === '1';
 
   const host = createSimHost();
+  const match = host.match.state;
   const rally = host.rally;
   const shuttle = rally.shuttle;
   let flightElapsedS = 0;
@@ -99,20 +100,33 @@ function bootstrap(): void {
     sideCamera.update(shuttle.pos, true, 1.0);
   };
 
+  /** Launch a shuttle in the MENU sandbox (D-025); other phases ignore the request. */
   const launchShuttle = (
     p0: ReadonlyVec3,
     v0: ReadonlyVec3,
     cfg?: Readonly<Partial<PhysicsConfig>>,
   ): void => {
-    host.spawnShuttle(p0, v0, cfg);
-    snapShuttleVisuals();
+    if (host.spawnShuttle(p0, v0, cfg)) {
+      snapShuttleVisuals();
+    }
   };
 
-  /** Temporary practice toss (ROADMAP Phase 3 item 8): the shuttle rises from the hand of `player`. */
-  const launchToss = (player: PlayerIndex): void => {
-    host.toss(player);
-    snapShuttleVisuals();
+  /** Practice toss in the MENU sandbox: the shuttle rises from the hand of `player`. */
+  const launchToss = (player: 0 | 1): void => {
+    if (host.toss(player)) {
+      snapShuttleVisuals();
+    }
   };
+
+  /** Drop the old flight visuals; used when players and shuttle jump to a new place. */
+  const resetFlightVisuals = (): void => {
+    flightElapsedS = 0;
+    shuttleTrail.clear();
+    debugDraw.clearTrajectory();
+  };
+
+  const bridge = createMatchBridge(host, container, resetFlightVisuals);
+  const refreshMatch = bridge.refresh;
 
   const shuttleLabGui = createShuttleLabGui(debugEnabled, {
     onLaunch: (req) => {
@@ -143,7 +157,7 @@ function bootstrap(): void {
       rally.autoReturnEnabled = enabled;
     },
     onChangeGameSpeed: (speed) => {
-      host.gameSpeed = Number.isFinite(speed) && speed > 0 ? speed : DEFAULT_GAME_SPEED;
+      host.setGameSpeed(Number.isFinite(speed) && speed > 0 ? speed : DEFAULT_GAME_SPEED);
     },
     onChangeCameraMode: (mode) => {
       sideCamera.setMode(mode);
@@ -162,23 +176,22 @@ function bootstrap(): void {
   };
   window.addEventListener('resize', onResize);
 
-  const onKeyDownExtras = (event: KeyboardEvent): void => {
-    if (event.code === 'F3') {
+  const detachGlobalInput = attachGlobalInput({
+    onToggleDebug: () => {
       const visible = debugOverlay.isVisible();
       shuttleLabGui.setVisible(visible);
       debugDraw.setDebugVisible(visible);
       hitboxDebug.setVisible(visible);
-    } else if (
-      event.code === 'KeyT' &&
-      !event.repeat &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey
-    ) {
-      launchToss(0);
-    }
-  };
-  window.addEventListener('keydown', onKeyDownExtras);
+    },
+    onTogglePause: () => {
+      host.togglePause();
+      refreshMatch();
+    },
+    onTabHidden: () => {
+      host.pause();
+      refreshMatch();
+    },
+  });
 
   const interpShuttlePos: Vec3 = vec3(0, 0, 0);
   const interpShuttleQuat: Quat = quatIdentity();
@@ -190,7 +203,7 @@ function bootstrap(): void {
   };
   const overlayData: DebugOverlayData = {
     tick: 0,
-    phase: 'RALLY',
+    phase: match.phase,
     stats: {
       fps: 0,
       lastStepMs: 0,
@@ -205,10 +218,16 @@ function bootstrap(): void {
   let lastRenderNowMs = 0;
 
   const loop = new GameLoop({
-    onStep: (dtS = DT) => {
-      const stepDtS = dtS * host.gameSpeed;
+    // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
+    autoPauseOnHide: false,
+    onStep: () => {
+      const frames = keyboard.consumeFrames();
+      if (match.phase === 'PAUSED') {
+        return; // nothing moves while paused; the keys read above are dropped, not queued
+      }
+      const stepDtS = match.stepDtS;
       const wasFlying = shuttle.state === 'flying';
-      const events = host.step(stepDtS, keyboard.consumeFrames());
+      const events = host.step(frames);
 
       let flightRestarted = false;
       let landed = false;
@@ -230,6 +249,8 @@ function bootstrap(): void {
         shuttleTrail.recordSample(shuttle.pos, flightElapsedS);
         debugDraw.recordFlightStep(shuttle.pos, flightElapsedS);
       }
+      bridge.ui.onEvents(events);
+      refreshMatch();
     },
     onRender: (alpha, stats) => {
       const prevPlayers = host.prevPlayers;
@@ -249,14 +270,16 @@ function bootstrap(): void {
         0,
       );
 
-      if (shuttle.state === 'flying') {
+      const held = match.shuttleHeld;
+      if (shuttle.state === 'flying' || held) {
         lerpOut(host.prevShuttle.pos, shuttle.pos, alpha, interpShuttlePos);
         slerpQuatOut(host.prevShuttle.quat, shuttle.quat, alpha, interpShuttleQuat);
       } else {
         copyOut(shuttle.pos, interpShuttlePos);
         copyQuatOut(shuttle.quat, interpShuttleQuat);
       }
-      shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttle.state !== 'idle');
+      const shuttleVisible = shuttle.state !== 'idle' || held;
+      shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
 
       const nowMs = performance.now();
       const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
@@ -265,10 +288,12 @@ function bootstrap(): void {
       sideCamera.update(interpShuttlePos, shuttle.state === 'flying', cameraDtS);
       hitboxDebug.update(rally);
       shotPopup.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
+      bridge.ui.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
 
       arena.renderer.render(arena.scene, sideCamera.camera);
 
       overlayData.tick = rally.tick;
+      overlayData.phase = match.phase;
       overlayData.stats = stats;
       overlayData.p1.x = p1Curr.x;
       overlayData.p1.y = p1Curr.y;
@@ -282,17 +307,12 @@ function bootstrap(): void {
     },
   });
 
-  installTestHooks({
-    getSnapshot: () => host.snapshot(),
-    getEvents: (sinceTick) => host.getEvents(sinceTick),
-    pause: () => loop.pause(),
-    resume: () => loop.resume(),
-    step: (ticks: number) => loop.stepManual(ticks),
-    setSeed: (seed: number) => host.setSeed(seed),
-    spawnShuttle: (p, v) => launchShuttle(p, v),
-    tossShuttle: launchToss,
-    setPlayerX: (player, x) => host.setPlayerX(player, x),
-    setInput: (player, input, ticks) => host.setInput(player, input, ticks),
+  wireTestHooks({
+    host,
+    loop,
+    launchShuttle: (p, v) => launchShuttle(p, v),
+    launchToss,
+    afterControl: refreshMatch,
   });
 
   window.addEventListener(
@@ -301,9 +321,10 @@ function bootstrap(): void {
       loop.stop();
       detachKeyboard();
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeyDownExtras);
+      detachGlobalInput();
       shuttleLabGui.dispose();
       shotPopup.dispose();
+      bridge.ui.dispose();
       debugOverlay.dispose();
       hitboxDebug.dispose();
       debugDraw.dispose();

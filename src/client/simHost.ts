@@ -1,13 +1,6 @@
-import { DEFAULT_GAME_SPEED, DEFAULT_RNG_SEED, MAX_STORED_EVENTS } from '@shared/config';
-import {
-  createRallyState,
-  setRallyPlayerX,
-  setRallySeed,
-  spawnRallyShuttle,
-  stepRally,
-  tossPracticeShuttle,
-  type RallyState,
-} from '@shared/match/rallySim';
+import { DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
+import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
+import type { RallyState } from '@shared/match/rallySim';
 import {
   DEFAULT_PHYSICS_CONFIG,
   copyShuttleState,
@@ -24,6 +17,8 @@ import {
 } from '@shared/player/playerSim';
 import type {
   InputFrame,
+  MatchConfig,
+  MatchPhase,
   PlayerIndex,
   ReadonlyVec3,
   SimEvent,
@@ -37,41 +32,71 @@ interface InputOverride {
 }
 
 /**
- * Client-side owner of the Phase 3 simulation: the rally state, the previous-tick copies used for
- * render interpolation, the scripted-input overrides, the event history and the game speed.
- * Holds no game rules; every rule lives in `@shared/match/rallySim`.
+ * Whether entering `phase` can teleport the players and the shuttle (new match, back to the menu, next serve).
+ * Render code must not interpolate across such a jump and should drop the trail of the old flight.
+ */
+export function isTeleportPhase(phase: MatchPhase): boolean {
+  return phase === 'MENU' || phase === 'MATCH_INTRO' || phase === 'SERVE_SETUP';
+}
+
+/**
+ * Client-side owner of the match simulation: one `MatchSim`, the previous-tick copies used for render
+ * interpolation, the scripted-input overrides, the event history and the seed policy.
+ * Holds no game rules; every rule lives in `@shared/match`.
  */
 export interface SimHost {
-  /** Live simulation state. Render code may read it, never write it. */
+  /** The match simulation; read `match.state` for phase, score and serve. */
+  readonly match: MatchSim;
+  /** Live rally state (the same object for the whole life of the host). Render may read it, never write it. */
   readonly rally: RallyState;
   /** Player states before the latest tick (interpolation source). */
   readonly prevPlayers: readonly [PlayerState, PlayerState];
   /** Shuttle state before the latest tick (interpolation source). */
   readonly prevShuttle: ShuttleState;
-  /** Multiplier on every step duration (dimensionless, 1.0 = real time). */
-  gameSpeed: number;
   /**
-   * Advance one tick and record its events in the history.
-   * @param stepDtS Step duration (s), already multiplied by the game speed.
+   * Advance one tick of `match.state.stepDtS` and record its events in the history.
    * @param keyboardFrames Keyboard input of P1 and P2, used unless a scripted override is active.
    * @returns Events of this tick; the array is reused by the next call.
    */
-  step(stepDtS: number, keyboardFrames: readonly [InputFrame, InputFrame]): readonly SimEvent[];
+  step(keyboardFrames: readonly [InputFrame, InputFrame]): readonly SimEvent[];
+  /** Set the game speed multiplier (dimensionless). */
+  setGameSpeed(speed: number): void;
   /**
-   * Launch the shuttle with default physics plus `cfg` and clear the event history.
+   * Start a match with `cfg`. A `cfg.seed` wins; otherwise the test seed (after `setSeed`) or a fresh random seed
+   * is used (D-037). Clears the event history and restores default physics.
+   * @returns `true` when the match intro began.
+   */
+  startMatch(cfg?: Readonly<Partial<MatchConfig>>): boolean;
+  /** Pause the match (silent `false` when it cannot pause here). */
+  pause(): boolean;
+  /** Resume a paused match. */
+  resume(): boolean;
+  /** Pause a running match or resume a paused one. */
+  togglePause(): boolean;
+  /** Pause menu "Chơi lại": restart with a new seed. */
+  restart(): boolean;
+  /** Pause menu or result screen "Về menu". */
+  quitToMenu(): boolean;
+  /** Result screen "Chơi lại": new match with a new seed. */
+  rematch(): boolean;
+  /** Test hook: make the shuttle land at `x` (m) on the next RALLY step. */
+  forceLanding(x: number): boolean;
+  /**
+   * MENU sandbox: launch the shuttle with default physics plus `cfg` and clear the event history.
    * @param p Start position (m).
    * @param v Start velocity (m/s).
    * @param cfg Physics flags to override for this flight.
+   * @returns `false` (nothing changed) outside MENU.
    */
-  spawnShuttle(p: ReadonlyVec3, v: ReadonlyVec3, cfg?: Readonly<Partial<PhysicsConfig>>): void;
-  /** Toss the practice shuttle from the hand of `player` with default physics; clears the history. */
-  toss(player: PlayerIndex): void;
+  spawnShuttle(p: ReadonlyVec3, v: ReadonlyVec3, cfg?: Readonly<Partial<PhysicsConfig>>): boolean;
+  /** MENU sandbox: toss the practice shuttle from the hand of `player`; `false` outside MENU. */
+  toss(player: PlayerIndex): boolean;
   /** Hold `input` for `ticks` ticks (count) for `player`, replacing the keyboard. */
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
-  /** Teleport `player` to `x` (m) at rest on the ground (test and debug use). */
-  setPlayerX(player: PlayerIndex, x: number): void;
-  /** Reseed the timing-noise RNG. */
-  setSeed(seed: number): void;
+  /** MENU sandbox: teleport `player` to `x` (m) at rest on the ground. */
+  setPlayerX(player: PlayerIndex, x: number): boolean;
+  /** MENU sandbox: reseed the timing-noise RNG; the seed is also used by the next matches (test use). */
+  setSeed(seed: number): boolean;
   /** Stored events (the latest `MAX_STORED_EVENTS`) with `tick >= sinceTick`. */
   getEvents(sinceTick?: number): SimEvent[];
   /** Read-only snapshot for the test hooks. */
@@ -99,12 +124,18 @@ function resolvePlayerInput(
   return keyboardFrames[index];
 }
 
+/** Random 32-bit seed for a normal (non-test) match; the client may use `Math.random`, `src/shared` may not. */
+function randomSeed(): number {
+  return Math.floor(Math.random() * 0x100000000) >>> 0;
+}
+
 /**
- * Create the simulation host: a fresh rally with both players at their start positions.
- * @param seed 32-bit seed of the timing-noise RNG.
+ * Create the simulation host: a match in the MENU sandbox with both players at their start positions.
+ * @param cfg Configuration over the match defaults.
  */
-export function createSimHost(seed: number = DEFAULT_RNG_SEED): SimHost {
-  const rally = createRallyState(seed);
+export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
+  const match = createMatchSim(cfg);
+  const rally = match.state.rally;
   const prevPlayers: [PlayerState, PlayerState] = [createPlayerState(0), createPlayerState(1)];
   const prevShuttle = createShuttleState();
   const history: SimEvent[] = [];
@@ -113,52 +144,106 @@ export function createSimHost(seed: number = DEFAULT_RNG_SEED): SimHost {
     overrides[0].frame,
     overrides[1].frame,
   ];
+  // Seed given through the `setSeed` hook; once set, every match uses it so tests stay deterministic.
+  let testSeed: number | null = null;
 
-  const syncPrevShuttle = (): void => {
+  const nextSeed = (): number => testSeed ?? randomSeed();
+
+  /** Make the previous-tick copies equal to the present state, so the next frame does not blend across a jump. */
+  const syncPrev = (): void => {
+    copyPlayerState(prevPlayers[0], rally.players[0]);
+    copyPlayerState(prevPlayers[1], rally.players[1]);
     copyShuttleState(prevShuttle, rally.shuttle);
   };
 
-  const resetPhysics = (cfg?: Readonly<Partial<PhysicsConfig>>): void => {
+  const resetPhysics = (physics?: Readonly<Partial<PhysicsConfig>>): void => {
     Object.assign(rally.physicsCfg, DEFAULT_PHYSICS_CONFIG);
-    if (cfg !== undefined) {
-      Object.assign(rally.physicsCfg, cfg);
+    if (physics !== undefined) {
+      Object.assign(rally.physicsCfg, physics);
     }
   };
 
+  /** A new match plays with default physics and no debug bounce, whatever the lab GUI left behind. */
+  const prepareMatch = (): void => {
+    history.length = 0;
+    resetPhysics();
+    rally.autoReturnEnabled = DEBUG_AUTO_RETURN;
+  };
+
+  const control = (ok: boolean): boolean => {
+    syncPrev();
+    return ok;
+  };
+
+  const startNewMatch = (run: () => boolean): boolean => {
+    const ok = run();
+    if (ok) {
+      prepareMatch();
+    }
+    return control(ok);
+  };
+
+  const inSandbox = (): boolean => match.state.phase === 'MENU';
+
   const host: SimHost = {
+    match,
     rally,
     prevPlayers,
     prevShuttle,
-    gameSpeed: DEFAULT_GAME_SPEED,
 
-    step(stepDtS, keyboardFrames) {
+    step(keyboardFrames) {
+      const phaseBefore = match.state.phase;
       copyPlayerState(prevPlayers[0], rally.players[0]);
       copyPlayerState(prevPlayers[1], rally.players[1]);
       copyShuttleState(prevShuttle, rally.shuttle);
       resolved[0] = resolvePlayerInput(0, keyboardFrames, overrides);
       resolved[1] = resolvePlayerInput(1, keyboardFrames, overrides);
-      const events = stepRally(rally, resolved, stepDtS);
+      const events = match.step(resolved);
       for (const ev of events) {
         history.push(ev);
         if (history.length > MAX_STORED_EVENTS) {
           history.shift();
         }
       }
+      const phaseAfter = match.state.phase;
+      if (phaseAfter !== phaseBefore && isTeleportPhase(phaseAfter)) {
+        syncPrev();
+      }
       return events;
     },
 
-    spawnShuttle(p, v, cfg) {
+    setGameSpeed(speed) {
+      match.setGameSpeed(speed);
+    },
+
+    startMatch(next) {
+      return startNewMatch(() => match.startMatch({ ...next, seed: next?.seed ?? nextSeed() }));
+    },
+
+    pause: () => control(match.pause()),
+    resume: () => control(match.resume()),
+    togglePause: () => control(match.togglePause()),
+    restart: () => startNewMatch(() => match.restart({ seed: nextSeed() })),
+    quitToMenu: () => control(match.quitToMenu()),
+    rematch: () => startNewMatch(() => match.rematch({ seed: nextSeed() })),
+    forceLanding: (x) => match.forceLanding(x),
+
+    spawnShuttle(p, v, physics) {
+      if (!inSandbox()) {
+        return match.spawnShuttle(p, v);
+      }
       history.length = 0;
-      resetPhysics(cfg);
-      spawnRallyShuttle(rally, p, v);
-      syncPrevShuttle();
+      resetPhysics(physics);
+      return control(match.spawnShuttle(p, v));
     },
 
     toss(player) {
+      if (!inSandbox()) {
+        return match.toss(player);
+      }
       history.length = 0;
       resetPhysics();
-      tossPracticeShuttle(rally, player);
-      syncPrevShuttle();
+      return control(match.toss(player));
     },
 
     setInput(player, input, ticks = 1) {
@@ -170,13 +255,14 @@ export function createSimHost(seed: number = DEFAULT_RNG_SEED): SimHost {
       target.frame.aim = input.aim ?? 0;
     },
 
-    setPlayerX(player, x) {
-      setRallyPlayerX(rally, player, x);
-      copyPlayerState(prevPlayers[player], rally.players[player]);
-    },
+    setPlayerX: (player, x) => control(match.setPlayerX(player, x)),
 
-    setSeed(nextSeed) {
-      setRallySeed(rally, nextSeed);
+    setSeed(nextSeedValue) {
+      const ok = match.setSeed(nextSeedValue);
+      if (ok) {
+        testSeed = nextSeedValue >>> 0;
+      }
+      return ok;
     },
 
     getEvents(sinceTick = 0) {
@@ -184,16 +270,17 @@ export function createSimHost(seed: number = DEFAULT_RNG_SEED): SimHost {
     },
 
     snapshot() {
+      const s = match.state;
       return {
-        phase: 'RALLY',
+        phase: s.phase,
         tick: rally.tick,
         players: [toPlayerSnapshot(rally.players[0]), toPlayerSnapshot(rally.players[1])],
         shuttle: toShuttleSnapshot(rally.shuttle),
-        score: { points: [0, 0], games: [0, 0] },
-        server: 0,
-        pausedFrom: null,
-        matchWinner: null,
-        gameNumber: 1,
+        score: { points: [s.score[0], s.score[1]], games: [s.games[0], s.games[1]] },
+        server: s.server,
+        pausedFrom: s.pausedFrom,
+        matchWinner: s.matchWinner,
+        gameNumber: s.gameNumber,
         lastEvents: [...history],
       };
     },

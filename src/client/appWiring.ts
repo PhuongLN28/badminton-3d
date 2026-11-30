@@ -1,0 +1,162 @@
+import type { PlayerIndex, ReadonlyVec3 } from '@shared/types';
+import { isTeleportPhase, type SimHost } from './simHost';
+import { installTestHooks } from './testHooks';
+import { createMatchUi, type MatchUi, type MatchUiView } from './ui/matchUi';
+
+/** Match UI plus the glue that keeps it in step with the simulation. */
+export interface MatchBridge {
+  /** The UI; feed it the events of each step and the frame time of each render. */
+  readonly ui: MatchUi;
+  /**
+   * Sync the UI with the match state. Call after every simulation step and every control command.
+   * When the phase changed to one that teleports players and shuttle, `onTeleport` runs first.
+   */
+  refresh(): void;
+}
+
+/**
+ * Create the match UI inside `container` and wire its buttons to the host (menu start, resume, restart,
+ * quit, rematch). The UI only reads the match through one reused view object (AGENTS §5.2).
+ * @param onTeleport Called when the phase becomes MENU, MATCH_INTRO or SERVE_SETUP, so the caller can
+ *   drop the old flight trail.
+ */
+export function createMatchBridge(
+  host: SimHost,
+  container: HTMLElement,
+  onTeleport: () => void,
+): MatchBridge {
+  const state = host.match.state;
+  const view: MatchUiView = {
+    phase: state.phase,
+    pausedFrom: state.pausedFrom,
+    score: state.score,
+    games: state.games,
+    server: state.server,
+    gameNumber: state.gameNumber,
+    matchWinner: state.matchWinner,
+    gameScores: state.gameScores,
+  };
+  let lastPhase = state.phase;
+
+  const refresh = (): void => {
+    if (state.phase !== lastPhase) {
+      lastPhase = state.phase;
+      if (isTeleportPhase(lastPhase)) {
+        onTeleport();
+      }
+    }
+    view.phase = state.phase;
+    view.pausedFrom = state.pausedFrom;
+    view.server = state.server;
+    view.gameNumber = state.gameNumber;
+    view.matchWinner = state.matchWinner;
+    ui.sync(view);
+  };
+
+  const ui = createMatchUi(container, {
+    onStartLocal: (choice) => {
+      host.startMatch({ ...choice, mode: 'local' });
+      refresh();
+    },
+    onResume: () => {
+      host.resume();
+      refresh();
+    },
+    onRestart: () => {
+      host.restart();
+      refresh();
+    },
+    onQuitToMenu: () => {
+      host.quitToMenu();
+      refresh();
+    },
+    onRematch: () => {
+      host.rematch();
+      refresh();
+    },
+  });
+  refresh();
+  return { ui, refresh };
+}
+
+/** Actions the global keys and the tab visibility trigger. */
+export interface GlobalInputDeps {
+  /** F3 pressed: the debug overlay already toggled itself, show or hide the other debug visuals. */
+  onToggleDebug(): void;
+  /** Escape pressed (not a key repeat): pause or resume the match. */
+  onTogglePause(): void;
+  /** The tab became hidden: pause the match (GAME_SPEC §3, D-039). */
+  onTabHidden(): void;
+}
+
+/**
+ * Attach the window-level keys (F3, Escape) and the tab-hide auto-pause. Player keys are not handled
+ * here, they go through `KeyboardInputController` into `InputFrame`s.
+ * @returns A function that removes the listeners.
+ */
+export function attachGlobalInput(deps: GlobalInputDeps): () => void {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === 'F3') {
+      deps.onToggleDebug();
+    } else if (event.code === 'Escape' && !event.repeat) {
+      deps.onTogglePause();
+    }
+  };
+  const onVisibilityChange = (): void => {
+    if (document.hidden) {
+      deps.onTabHidden();
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  return () => {
+    window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
+}
+
+/** What the test hooks need from the running client. */
+export interface TestHookDeps {
+  host: SimHost;
+  /** Game loop controls; `pause` and `resume` stop and start the fixed-step loop, not the match. */
+  loop: { pause(): void; resume(): void; stepManual(ticks: number): void };
+  /** Launch a shuttle in the MENU sandbox and reset the shuttle visuals. */
+  launchShuttle(p: ReadonlyVec3, v: ReadonlyVec3): void;
+  /** Practice toss in the MENU sandbox and reset the shuttle visuals. */
+  launchToss(player: PlayerIndex): void;
+  /** Refresh the UI and the visuals after a control command changed the match state. */
+  afterControl(): void;
+}
+
+/**
+ * Install `window.__BADMINTON__` (DEV or `?test=1` only, AGENTS §5.8). Every hook that changes the match
+ * state refreshes the UI synchronously, so a test can read the DOM right after the call.
+ * @returns `true` when the hooks were installed.
+ */
+export function wireTestHooks(deps: TestHookDeps): boolean {
+  const { host, loop } = deps;
+  return installTestHooks({
+    getSnapshot: () => host.snapshot(),
+    getEvents: (sinceTick) => host.getEvents(sinceTick),
+    pause: () => loop.pause(),
+    resume: () => loop.resume(),
+    step: (ticks) => loop.stepManual(ticks),
+    setSeed: (seed) => {
+      host.setSeed(seed);
+    },
+    startMatch: (cfg) => {
+      host.startMatch(cfg);
+      deps.afterControl();
+    },
+    spawnShuttle: (p, v) => deps.launchShuttle(p, v),
+    tossShuttle: (player) => deps.launchToss(player),
+    setPlayerX: (player, x) => {
+      host.setPlayerX(player, x);
+    },
+    forceLanding: (x) => {
+      host.forceLanding(x);
+      deps.afterControl();
+    },
+    setInput: (player, input, ticks) => host.setInput(player, input, ticks),
+  });
+}
