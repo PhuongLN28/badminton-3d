@@ -65,10 +65,18 @@ export function installTestHooks(
     step: (ticks: number) => context.step(ticks),
     setSeed: (seed: number) => context.setSeed(seed),
     startMatch: (cfg: Partial<MatchConfig>) => {
-      context.startMatch?.(cfg);
+      if (context.startMatch === undefined) {
+        warnHookUnavailable('startMatch');
+        return;
+      }
+      context.startMatch(cfg);
     },
     spawnShuttle: (p: Vec3, v: Vec3) => {
-      context.spawnShuttle?.(p, v);
+      if (context.spawnShuttle === undefined) {
+        warnHookUnavailable('spawnShuttle');
+        return;
+      }
+      context.spawnShuttle(p, v);
     },
     tossShuttle: (player: PlayerIndex) => {
       if (context.tossShuttle === undefined) {
@@ -85,7 +93,11 @@ export function installTestHooks(
       context.setPlayerX(player, x);
     },
     forceLanding: (x: number) => {
-      context.forceLanding?.(x);
+      if (context.forceLanding === undefined) {
+        warnHookUnavailable('forceLanding');
+        return;
+      }
+      context.forceLanding(x);
     },
     setInput: (player: PlayerIndex, input: Partial<InputFrame>, ticks?: number) => {
       context.setInput?.(player, input, ticks);
