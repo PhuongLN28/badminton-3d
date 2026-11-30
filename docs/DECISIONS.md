@@ -159,9 +159,142 @@
 - **Hệ quả**: PROGRESS.md ghi e2e chập chờn đứng đầu mục nợ kỹ thuật và ghi rõ chưa chạy lại e2e trên `008f95c`. Hướng xử lý sau (chưa làm): chẩn đoán khi máy rảnh và không chạy agent song song; cân nhắc `workers` cố định, làm nóng Vite, bỏ chờ thời gian thực; nên làm trước khi thêm e2e của Phase 4.
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-27, quyết chốt phase và ghi nợ).
 
+### D-025 — MENU là sân tập tự do không luật; hook sân tập chỉ chạy ở MENU; bỏ phím T — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: Phase 3 để trang chạy thẳng vào chế độ tập (`phase: 'RALLY'` và `score` viết cứng trong `src/client/simHost.ts`, phím `T` tung cầu). Phase 4 có máy trạng thái thật, trang phải mở vào MENU (GAME_SPEC §7.4). Các e2e cũ (P0-E01/E02, P1-E01..E03, P2-E01/E02, P3-E01/E02: 9 test) gọi `setInput`, `spawnShuttle`, `tossShuttle`, `setPlayerX` ngay sau khi tải trang và không kiểm `phase`. Nếu MENU đứng yên thì 9 e2e này phải sửa.
+- **Phương án đã cân nhắc**: A: ở MENU sim chạy sân tập như Phase 3 (`stepRally` với input thật, có `hit`, không có luật, nhân vật ở ∓2.6, nhảy được); hook sân tập (`spawnShuttle`, `tossShuttle`, `setPlayerX`, `setSeed`) chỉ hoạt động ở MENU, phase khác thì `console.warn` và bỏ qua; bỏ phím `T` (hook `tossShuttle` giữ lại) / B: MENU đứng yên, mọi e2e cũ phải `startMatch` trước rồi giao cầu mới dùng được hook.
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/shared/match/matchState.ts` (`resetSandbox`), `src/shared/match/matchSim.ts` (guard phase cho hook sân tập), `src/client/main.ts` (bỏ phím `T`). 9 e2e cũ không phải sửa. Người chơi muốn tập đánh thì vào MENU; tung cầu tập chỉ còn qua hook.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-026 — Thêm hai chuyển PAUSED → MENU và PAUSED → MATCH_INTRO — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §7.4 chỉ cho `MATCH_END → MENU | MATCH_INTRO` và PAUSED "vào/ra từ MATCH_INTRO..GAME_END". Nhưng menu tạm dừng (§11) có "Chơi lại" và "Về menu" ngay giữa trận; theo bảng §7.4 thì giữa trận không có đường nào tới MENU hay MATCH_INTRO (và ROADMAP P4-U11 đòi `RALLY → MENU` bị từ chối).
+- **Phương án đã cân nhắc**: A: thêm đúng hai chuyển `PAUSED → MENU` và `PAUSED → MATCH_INTRO`; mọi chuyển khác từ PAUSED ngoài `pausedFrom` vẫn bị từ chối / B: bắt người chơi tiếp tục rồi chơi tới MATCH_END mới được về menu (không dùng được).
+- **Quyết định**: Chọn A. `RALLY → MENU` và các chuyển không có trong bảng vẫn bị từ chối, trả `false` và `console.warn` một lần (P4-U11).
+- **Hệ quả**: `src/shared/match/stateMachine.ts` (bảng chuyển), `src/shared/match/matchSim.ts` (`restart`, `quitToMenu`), `tests/unit/match/stateMachine.test.ts`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-027 — RALLY bắt đầu lúc chạm cầu (nhấn + 18 tick); giao cầu chấm PERFECT, offset 0; phát swing, serve, hit — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §7.3: `SERVE_WINDUP = 0.15 s`, rồi tự động chạm cầu ở độ cao 1.00 m; nhấn High hoặc Power → `HIGH_SERVE`, Soft → `LOW_SERVE` (`classifyShot('serve', btn)` đã có). Giao cầu không có cửa sổ ACTIVE để chấm timing (§5.6) vì chạm cầu là tự động; `detectSwingHit` bỏ qua kiểu vung `serve`. 0.15 s tương ứng 18 tick ở 120 Hz, gameSpeed 1.
+- **Phương án đã cân nhắc**: A: AWAIT_SERVE kéo dài đến lúc chạm cầu; step nhấn nút là step p thì cầu được đánh ở step p + 18, cũng là lúc phase thành RALLY (cầu luôn `flying` trong RALLY) / B: chuyển RALLY ngay lúc nhấn nút, cầu còn nằm trong tay 18 tick (RALLY phải xử lý cầu `idle`, lỗi `SERVE_TOO_HIGH` và luật quả giao lẫn lộn).
+- **Quyết định**: Chọn A. Hạng timing cố định `SERVE_TIMING_GRADE = 'PERFECT'` (σ = 0, `airborne = false`), `timingOffsetS = 0`. Sự kiện: `swing { kind: 'serve' }` ở step nhấn, rồi `serve { server, shot }` và `hit { swing: 'serve' }` ở step chạm cầu. Giao cầu có `contactY = SERVE_CONTACT_Y = 1.00`, hợp lệ vì `1.00 ≤ SERVE_MAX_CONTACT_Y = 1.15`; `judgeServeContact` vẫn chạy làm lưới an toàn (`SERVE_TOO_HIGH`).
+- **Hệ quả**: `config.ts` (`SERVE_WINDUP`, `SERVE_TIMING_GRADE`, `SERVE_MAX_CONTACT_Y`), `src/shared/match/servePhase.ts`, `tests/unit/match/matchFlow.test.ts` (windup đúng 18 tick; Soft → LOW_SERVE, Power → HIGH_SERVE; chạm y = 1.00), P4-E01.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-028 — Cầu theo tay người giao mỗi tick; cờ `shuttleHeld`, `ShuttleState` vẫn là `'idle'` — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: Ở MATCH_INTRO, SERVE_SETUP, AWAIT_SERVE cầu nằm ở tay người giao tại `(x + f·0.35, y + 1.00, 0)` (§7.3) và phải đi theo khi người giao di chuyển trong vùng `1.98 ≤ |x| ≤ 6.7`. `ShuttleSnapshot.state` (test hook, render, e2e cũ) hiện là `'idle' | 'flying' | 'grounded'`; `stepRally` chỉ tích hợp cầu khi `state === 'flying'`, nên cầu `idle` đứng yên đúng ý muốn.
+- **Phương án đã cân nhắc**: A: thêm trạng thái `'held'` vào `ShuttleState` (đụng `stepShuttle`, snapshot, render, e2e cũ) / B: giữ `state = 'idle'`, thêm cờ `shuttleHeld` ở `MatchState`; mỗi tick ở các phase trên đặt `pos = (x + f·0.35, y + 1.00, 0)`, `vel = 0`.
+- **Quyết định**: Chọn B. Client hiện mesh cầu khi `shuttleHeld` (kể cả lúc `state === 'idle'`).
+- **Hệ quả**: `src/shared/match/matchState.ts`, `src/shared/match/servePhase.ts`, `src/client/main.ts` (hiện cầu). `ShuttleSnapshot` và e2e cũ không đổi.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-029 — SERVE_SETUP dịch chuyển tức thì lúc vào phase rồi đứng yên 0.8 s — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §7.4 ghi "SERVE_SETUP (0.8 s, nhân vật về vị trí giao)" và §7.3 đặt người giao ở `x = ∓2.6` (0.6 m sau vạch giao cầu ngắn), người nhận ở `±3.0`. Người chơi có thể đang ở tận `x = ∓8.0` (giới hạn lùi), tức cách điểm giao 5.4 m: chạy ở 5 m/s mất khoảng 1.08 s cộng 0.17 s tăng tốc, vượt 0.8 s.
+- **Phương án đã cân nhắc**: A: dịch chuyển tức thì lúc vào SERVE_SETUP (`vx = 0`, `y = 0`, chạm đất, swing về READY), rồi đứng yên 96 tick (0.8 s) / B: tự chạy về bằng `stepPlayer` trong 0.8 s (không kịp từ cuối sân, cần đường dẫn và xử lý khi hai người ở vị trí lạ).
+- **Quyết định**: Chọn A. `SERVER_X = 2.6` viết thành hằng riêng, không dùng chung `PLAYER_INITIAL_X` dù cùng giá trị; `RECEIVER_X = 3.0`. Người thắng pha cầu giao tiếp, nên người giao có thể đổi bên giữa các pha cầu.
+- **Hệ quả**: `config.ts` (`SERVER_X`, `RECEIVER_X`), `src/shared/match/matchState.ts` (`placeForServe`), P4-U12 (sau 180 + 96 = 276 step từ lúc vào MATCH_INTRO: AWAIT_SERVE, người giao `x = ∓2.6`, người nhận `±3.0`).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-030 — AWAIT_SERVE không có thời hạn — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §7.3: "Người chơi không giới hạn thời gian ở MVP"; riêng máy giao sau 0.8–1.5 s là việc của Phase 5.
+- **Phương án đã cân nhắc**: A: không có thời hạn, `phaseDurationTicks = 0`; AWAIT_SERVE chỉ thoát khi người giao nhấn nút giao / B: thêm thời hạn (ví dụ 10 s) rồi tự xử lỗi giao cầu (thêm luật ngoài spec, và e2e phải xử lý thêm trường hợp timeout).
+- **Quyết định**: Chọn A. e2e giao cầu bằng `setInput(server, { swing })` rồi `step`. Phase 5: bot sinh `InputFrame` giao trong 2 s (P5-U10).
+- **Hệ quả**: `src/shared/match/stateMachine.ts` (`phaseDurationTicks` trả 0 cho AWAIT_SERVE), `servePhase.ts`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-031 — `forceLanding` chỉ chạy trong RALLY, áp dụng ở step kế tiếp như một sự kiện `land` giả — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: Hook GAME_SPEC §13.2 "ép cầu rơi tại x để test luật"; P4-E02 và P4-E04 gọi `forceLanding(x)` rồi `step(1)`. Ngoài RALLY không có pha cầu nào để phân xử.
+- **Phương án đã cân nhắc**: A: ngoài RALLY `console.warn` và bỏ qua; trong RALLY lưu `pendingForcedLandX`, step kế tiếp đặt cầu `grounded` tại `(x, 0, 0)` rồi bơm `land { x, z: 0, subTickFraction: 0 }` đi qua đúng đường xử lý `land` thật (`judgeLanding`) / B: gọi thẳng `endRally` với kết quả cho trước, bỏ qua `judgeLanding` (e2e không kiểm được luật phân xử).
+- **Quyết định**: Chọn A. `forceLanding(loser === 0 ? -3 : 3)` luôn làm người đó thua: người nhận → IN nên người giao được điểm; người giao → SERVE_FAULT khi cầu còn là quả giao (cầu rơi sân người giao).
+- **Hệ quả**: `src/shared/match/matchSim.ts` (`forceLanding`, `applyForcedLanding`), `src/client/testHooks.ts`, P4-E02, P4-E04.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-032 — Tắt hit ngoài MENU và RALLY; lọc nút vung ở POINT_END, GAME_END, MATCH_END; `land` sau `rallyEnd` bị bỏ qua — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: Sau `rallyEnd` (kể cả lỗi tức thời như DOUBLE_HIT, cầu vẫn đang bay) người chơi còn bấm nút đánh. Không được phát thêm `hit`, thêm `land` hay thêm điểm trong cùng pha cầu. Ở SERVE_SETUP và AWAIT_SERVE cầu nằm trong tay, vợt không được đánh.
+- **Phương án đã cân nhắc**: A: `RallyState` có cờ `hitsEnabled` (mặc định `true` để test Phase 3 không đổi); `MatchSim` đặt `false` khi vào mọi phase ngoài MENU và RALLY, xóa `swing` của input ở POINT_END, GAME_END, MATCH_END, và bỏ qua `land` đến sau khi phase đã là POINT_END / B: để `rallySim` tự biết luật chơi (trộn luật vào mô phỏng vật lý, trái AGENTS §5).
+- **Quyết định**: Chọn A. `rallySim` không biết luật; `MatchSim` quyết định.
+- **Hệ quả**: `src/shared/match/rallyState.ts` (`hitsEnabled`, `canJump`), `src/shared/match/rallySim.ts`, `src/shared/match/matchSim.ts`, `tests/unit/match/rallySimPhase4.test.ts`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-033 — DOUBLE_HIT và REACH_OVER giữ làm lưới an toàn; `judgeHit` chạy cho mọi `hit` — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §7.2 nói cả hai lỗi "lẽ ra đã bị chặn, đây là lưới an toàn": hitbox chỉ nhận cầu ở sân mình (P3-U15) và khóa chạm hai lần (P3-U16) đã ngăn chúng. ROADMAP P4-U13 vẫn đòi kiểm chúng bằng cách giả lập.
+- **Phương án đã cân nhắc**: A: giữ `judgeHit(hitter, lastHitter, contactX, facing)` chạy cho mọi `hit` trong RALLY; test bằng cách phá khóa (`rally.lastHitter = null` còn `MatchState.lastHitter` là bản sao luật không bị xóa khi cầu chạm sàn, rồi thả cầu vào hitbox) và gọi `applyRallyEvents(m, [hit giả])` / B: bỏ cả hai nhánh vì không thể xảy ra (mất lưới an toàn cho Phase 7, khi server nhận input lạ).
+- **Quyết định**: Chọn A. Lỗi kết thúc pha cầu ngay trong tick đó, người đánh thua.
+- **Hệ quả**: `src/shared/rules/rallyJudge.ts` (`judgeHit`), `src/shared/match/matchSim.ts` (`applyRallyEvents`, export, đánh dấu `@internal`), P4-U13.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-034 — Giữ đúng công thức NET của §7.2; `netTouched` đặt lại sau mỗi cú đánh — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: §7.2: ngoài quả giao, cầu rơi trong sân thì "owner thua, reason = netHit && owner == người vừa đánh ? NET : IN"; ở nhánh quả giao chưa được đỡ, cầu rơi bên người giao thì người giao thua với reason = `netHit ? NET : SERVE_FAULT`. Vật lý (§4.4) phản hồi chạm lưới bằng cách bật cầu về sân người vừa đánh, nên NET gần như luôn đi với cầu rơi bên người đánh.
+- **Phương án đã cân nhắc**: A: `MatchState.netTouched` bật khi nhận `netHit`, tắt ở mỗi `hit` hợp lệ (thuộc về cú đánh gần nhất, giao cầu cũng tắt lúc cầu được đánh); `judgeLanding` nhận cờ này đúng như pseudo-code của §7.2 / B: cờ cộng dồn cả pha cầu (chạm lưới ở cú trước sẽ đổi lý do ở cú sau thành NET, sai nghĩa).
+- **Quyết định**: Chọn A. Giao cầu chạm lưới rồi rơi bên người giao → NET (người giao thua); không chạm lưới mà rơi bên mình → SERVE_FAULT.
+- **Hệ quả**: `src/shared/rules/rallyJudge.ts` (`judgeLanding`), `src/shared/match/matchSim.ts`, P4-U04, P4-U05, test NET thật bằng fixture `smash_into_net` ở RALLY.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-035 — Thời điểm phát `score`, `gameEnd`, `matchEnd`; người thắng ván giao đầu ván sau; không đổi sân — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: §7.1 chỉ nói "thắng pha cầu được +1 và giao cầu tiếp"; §7.4 vẽ luồng nhưng không nói khi nào phát các sự kiện điểm, ai giao đầu ván hai, và không nhắc đổi sân (mặt người chơi cố định: P1 trái, `facing = +1`).
+- **Phương án đã cân nhắc**: A: `score` phát cùng tick với `rallyEnd` (sau khi cộng điểm, `server` = người thắng); `gameEnd` phát khi vào GAME_END (hết POINT_END, ván đã đủ điều kiện thắng); `matchEnd` phát khi vào MATCH_END; sang ván mới thì phát `score` `[0, 0]` khi vào SERVE_SETUP; người thắng ván trước giao đầu ván sau (như BWF); không đổi sân / B: phát tất cả ở tick `rallyEnd` (HUD hiện kết quả ván trước khi POINT_END kết thúc) và đổi sân giữa ván (phải đổi nhãn, camera, phím).
+- **Quyết định**: Chọn A. Bất biến `score[0] + score[1] === ralliesInGame` trong ván (P4-U14).
+- **Hệ quả**: `src/shared/match/matchSim.ts` (entry action), `src/shared/rules/scoring.ts`, HUD (`matchUi.ts`).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-036 — Thời lượng phase tính bằng tick: `max(1, round(S / (DT·gameSpeed)))` lúc vào phase — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §3: thời gian trong `src/shared` tính bằng tick, `gameSpeed` nhân vào mỗi tick. Các thời lượng §7.4 và §7.3 ở 120 Hz, gameSpeed 1: MATCH_INTRO 1.5 s = 180 tick, SERVE_SETUP 0.8 s = 96 tick, POINT_END 1.5 s = 180 tick, GAME_END 3.0 s = 360 tick, `SERVE_WINDUP` 0.15 s = 18 tick.
+- **Phương án đã cân nhắc**: A: đổi giây ra số tick nguyên một lần khi vào phase (`stepDtS = DT·gameSpeed`), `phaseTicks >= phaseDurationTicks` thì chuyển phase / B: so `phaseTicks·stepDtS` với `S` mỗi tick (đổi `gameSpeed` giữa phase làm đổi hạn ngay, dấu phẩy động ở biên).
+- **Quyết định**: Chọn A. Hết POINT_END: có người thắng ván thì sang GAME_END, không thì SERVE_SETUP; hết GAME_END: có người thắng trận thì MATCH_END, không thì SERVE_SETUP. POINT_END hiện ở state sau đúng 180 step liên tiếp, gồm cả step phát `rallyEnd`.
+- **Hệ quả**: `src/shared/match/stateMachine.ts` (`phaseDurationTicks`), `config.ts` (`MATCH_INTRO_S`, `SERVE_SETUP_S`, `POINT_END_S`, `GAME_END_S`), P4-U11 (POINT_END đúng 180 step), P4-U12 (276 step).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-037 — `drawFirstServer(seed)` dùng RNG riêng, rút một lần; client sinh seed mỗi trận trừ khi test đã đặt — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: §7.1 "Người giao đầu tiên: bốc thăm bằng RNG có seed". Nếu bốc thăm bằng `rally.rng` (RNG của nhiễu timing) thì số lần rút trước đó làm đổi kết quả bốc thăm và đổi cả chuỗi nhiễu về sau. Test phải tìm được seed cho trước người giao (P4-E01, P4-E02, P4-U12).
+- **Phương án đã cân nhắc**: A: `drawFirstServer(seed)` tạo RNG mới từ `seed`, rút đúng một số, `< FIRST_SERVER_P1_PROBABILITY (0.5)` → P1 giao; client sinh seed ngẫu nhiên mỗi trận (phía client được phép dùng `Math.random`, không nằm trong `src/shared`), trừ khi test đã gọi `setSeed` / B: dùng chung `rally.rng`.
+- **Quyết định**: Chọn A. `setRallySeed(cfg.seed)` vẫn đặt RNG của nhiễu timing ở MATCH_INTRO; hai RNG độc lập.
+- **Hệ quả**: `src/shared/rules/serve.ts` (`drawFirstServer`), `config.ts` (`FIRST_SERVER_P1_PROBABILITY`), `src/client/simHost.ts` (`nextSeed()`), e2e tìm seed `s` có `drawFirstServer(s) === 0`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-038 — Sửa dò hit ở tick cầu chạm sàn trong `rallySim`, có test hồi quy — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: PROGRESS Phase 3 (nợ kỹ thuật): `rallySim.ts` chỉ dò hit khi cầu còn `flying`, nên ở tick cầu chạm sàn (đã `grounded`) bước dò hit bị bỏ qua. Cầu 60 m/s đi 0.5 m mỗi tick, nên vợt có thể chạm cầu trên đoạn `prevPos → điểm rơi` đúng tick đó. Ở Phase 3 ảnh hưởng gần 0; Phase 4 cần một pha cầu đúng luật, và cú cứu cầu sát sàn (hitbox underhand chạm xuống tới 0.6 − 0.55 = 0.05 m) không được mất.
+- **Phương án đã cân nhắc**: A: dò hit khi `hitsEnabled && (state === 'flying' || landedThisTick)`; `land` bị hoãn: nếu có hit trên đoạn `prevPos → điểm rơi` thì bỏ `land`, `applyHit` đặt lại `state = 'flying'`; nếu không có hit thì đẩy `land` vào danh sách sự kiện như cũ (và nhả khóa chạm hai lần như cũ). Viết test tái hiện (đỏ) trước khi sửa / B: để nguyên, giữ trong nợ kỹ thuật.
+- **Quyết định**: Chọn A. Test Phase 3 không đổi hành vi (`hitsEnabled` mặc định `true`).
+- **Hệ quả**: `src/shared/match/rallySim.ts` (204 → khoảng 235 dòng), `src/shared/match/rallyState.ts`, `tests/unit/match/rallySimPhase4.test.ts` (hồi quy hit tick chạm sàn; `airborne = !grounded` qua `stepRally`, tỷ lệ `|v0|` nhảy/đứng = 1.08).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-039 — Ẩn tab thì match chuyển PAUSED và hiện menu tạm dừng; tắt `autoPauseOnHide` của `GameLoop` — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §3: ẩn tab thì tự pause ở PvE/local. `GameLoop.autoPauseOnHide` (`src/client/loop.ts`) chỉ dừng vòng lặp và không bao giờ tự chạy lại, nên quay về tab thì game đứng, không có menu để tiếp tục. Phase 4 có phase PAUSED và menu tạm dừng.
+- **Phương án đã cân nhắc**: A: `GameLoop({ autoPauseOnHide: false })`; sự kiện ẩn tab gọi `host.pause()` (chỉ ở phase cho phép tạm dừng và `mode !== 'online'`), người chơi tiếp tục bằng nút trong menu tạm dừng; khi tab hiện lại, delta khung hình vẫn bị kẹp ở `MAX_FRAME_DELTA = 0.1 s` / B: giữ cơ chế pause của vòng lặp, thêm tự resume khi tab hiện lại (game chạy tiếp ngay khi người chơi chưa sẵn sàng).
+- **Quyết định**: Chọn A. `Escape` (không tính phím lặp) gọi `host.togglePause()`.
+- **Hệ quả**: `src/client/appWiring.ts` (mới), `src/client/main.ts`, P4-E03.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
 ### D-040 — Ổn định e2e: workers 1, làm nóng Vite — 2026-11-30 — Trạng thái: Đã duyệt
 - **Bối cảnh**: D-024 ghi e2e chập chờn (timeout 30 s) khi máy tải nặng và để lại việc chẩn đoán. Đo lại trên máy rảnh (8 luồng, không agent nào chạy song song, cổng 5173 trống trước mỗi lần chạy, Playwright tự khởi động và tắt Vite). Mặc định Playwright dùng 4 worker (`fullyParallel: false` nên 4 file spec chạy song song, mỗi worker một Chromium WebGL). Trước khi sửa, mặc định 4 worker, 3 lần: 9/9 (48.3 s), 9/9 (30.2 s), **7/9 (55.4 s)**; lần đỏ là P3-E02 (37.0 s) và P2-E02 (38.2 s), cả hai `page.evaluate: Test timeout of 30000ms exceeded`, không có assertion sai. Cùng một test chạy rất khác nhau giữa các lần: P0-E01 29.8 / 13.4 / 12.5 s, P3-E01 29.8 / 8.3 / 10.7 s, P3-E02 12.1 / 14.3 / 37.0 s. Với `--workers=1`, 3 lần: 9/9 cả ba (34.7 / 44.3 / 31.0 s), test chậm nhất P0-E01 `6.5 / 6.0 / 5.2 s` (có 3 s `waitForTimeout` theo spec), P3-E02 `5.3–5.8 s`, P2-E02 `4.8–6.4 s`. Nguyên nhân gần nhất (suy ra từ số đo, chưa đo riêng từng thành phần): các worker tranh CPU với nhau. Mỗi lần gọi hook `step(n)` chạy n tick rồi render đồng bộ một lần (`GameLoop.stepManual` trong `src/client/loop.ts`), nên P3-E02 (vòng `step(1)` lặp lại) và P2-E02 (20 lần bắn, xen `step(60)` / `step(360)`) tốn nhiều CPU trong `page.evaluate` và vượt 30 s khi 4 Chromium WebGL cùng chạy; chưa kiểm Chromium trên máy này dùng GPU hay render phần mềm. Tổng thời gian cả bộ khi 1 worker (31.0–44.3 s) không dài hơn khi 4 worker (30.2–55.4 s).
 - **Phương án đã cân nhắc**: A: giữ 4 worker, tăng timeout (nới tolerance, trái AGENTS.md §7) / B: `retries` (chạy lại cho tới khi may mắn xanh, trái §7) / C: `workers: 1` trong `playwright.config.ts`, thêm làm nóng Vite để lần tải trang đầu của dev server lạnh không bị chậm.
 - **Quyết định**: Chọn C. `playwright.config.ts`: `workers: 1`. `vite.config.ts`: `server.warmup.clientFiles = ['./src/client/main.ts']` và `optimizeDeps.include = ['three', 'lil-gui']`. Không đổi timeout, `retries`, assertion hay `waitForTimeout` nào trong test, không đổi hành vi test hook.
 - **Hệ quả**: sau khi sửa, `npx playwright test` 3 lần liên tiếp đều 9/9 (31.2 / 30.4 / 32.3 s), test chậm nhất P0-E01 `5.3–5.8 s` (P2-E02 6.1 s ở lần 3), cổng 5173 trống sau mỗi lần; `npm run check` 52/52 xanh. Giới hạn của số đo: mỗi nhóm chỉ 3 lần; nhóm "chỉ `workers=1`" và nhóm "workers=1 + làm nóng Vite" không khác biệt rõ (31.0–44.3 s so với 30.4–32.3 s), nên tác dụng riêng của phần làm nóng Vite chưa tách ra được, chủ yếu `workers: 1` loại bỏ lỗi. Chạy e2e tuần tự khiến `npm run test:e2e` không còn tăng tốc theo số luồng; chấp nhận vì bộ e2e nhỏ. Nếu e2e Phase 4 trở lên đủ lớn để chậm, cân nhắc chia theo `shard` thay vì nhiều worker trên cùng một máy. Thay thế cách xử lý tạm của D-024 (D-024 vẫn giữ nguyên làm lịch sử).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-041 — Màn kết quả Phase 4 chỉ có người thắng và tỷ số từng ván; thống kê để Phase 6 — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: GAME_SPEC §11 mô tả màn kết quả đầy đủ: Thắng/Thua, thống kê (số smash, smash nhanh nhất km/h, pha cầu dài nhất, tỷ lệ PERFECT), nút Chơi lại / Về menu. ROADMAP Phase 4 chỉ đòi "màn kết quả với người thắng đúng" (P4-E04); UI đầy đủ là việc của Phase 6 (ROADMAP Phase 6 việc số 4).
+- **Phương án đã cân nhắc**: A: Phase 4 chỉ hiện người thắng, tỷ số từng ván (ví dụ "2–5"), nút Chơi lại / Về menu; thống kê để Phase 6 / B: làm cả thống kê ngay (phải thu thập số smash, tốc độ, độ dài pha cầu, tỷ lệ PERFECT trong sim và thêm vào state, vượt phạm vi Phase 4).
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/client/ui/resultScreen.ts`, `data-testid` `result-winner` (`data-winner`), `result-score`, `result-rematch`, `result-to-menu`. PROGRESS.md ghi "thống kê kết quả" vào mục chuyển sang Phase 6.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-042 — Hằng số Phase 4 thêm vào cuối `config.ts`, chưa tách file — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: `AGENTS.md` §9 khuyên mỗi file dưới khoảng 300 dòng; `src/shared/config.ts` đã 578 dòng sau Phase 3 và PROGRESS đã ghi đề xuất tách. Phase 4 cần thêm khoảng 70 dòng (mục "Phase 4: rules, match flow, HUD").
+- **Phương án đã cân nhắc**: A: thêm vào cuối `config.ts`, tách file sau / B: tách `config.ts` thành nhiều file con (re-export) ngay trong Phase 4 (đụng đường import của mọi file, trái `AGENTS.md` §10: không dọn dẹp code phase trước nếu không cần).
+- **Quyết định**: Chọn A. `config.ts` từ 578 lên 647 dòng. Đề xuất refactor (tách bảng cú, solver, timing, luật sang file con, vẫn re-export từ `config.ts`) giữ trong PROGRESS.md.
+- **Hệ quả**: `src/shared/config.ts`, `src/shared/types.ts` (thêm `PointsToWin`, `GamesToWin`, `ServiceCourt`, `ScoringPreset`, `ScoringRules`; `TestSnapshot` thêm `pausedFrom`, `matchWinner`, `gameNumber`).
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
+
+### D-043 — Ba điều cảm giác chơi của Phase 3: chỉ sửa nhãn SỚM/MUỘN trong Phase 4 — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: PROGRESS Phase 3, mục "Cảm giác chơi chưa ổn", nêu ba điều. (1) Nhãn SỚM/MUỘN ngược với hành động của người chơi: bấm muộn (cầu đã nằm trong hitbox khi ACTIVE bắt đầu) thì `contactTime = 0`, `timingOffsetS = −0.100 s` và popup hiện "SỚM" (4/4 lần bấm phím thật); bấm sớm 8 tick (lead 26) ra `+0.060 s`. Nhãn mô tả vị trí điểm chạm trong cửa sổ ACTIVE, không mô tả việc người chơi bấm sớm hay muộn. (2) NET_SHOT không thể PERFECT với cầu rơi từ cao: bấm đúng nhịp (lead 18) thì độ cao dự đoán ≥ 1.0 m nên vung `mid` ra BLOCK OK (contact 1.63 m). (3) Cú thấp tay lỗi nhiều: DRIVE contact 0.47 m ở `x = −2.25` vào lưới dù assist +20°; khoảng 16% NET_SHOT OK có đích sau nhiễu ≤ 0; giải lại TWO_POINT có lúc 8–9 ms, vượt ngân sách 6 ms.
+- **Phương án đã cân nhắc**: A: sửa cả ba điều trong Phase 4 / B: chỉ sửa điều (1), vì chỉ là đổi nhãn ở client; điều (2) và (3) đụng solver, hitbox và cân bằng AI nên để Phase 5 / C: không sửa gì.
+- **Quyết định**: Chọn B. Đảo nhãn trong `src/client/ui/shotPopup.ts`: `timingOffsetS < 0` nghĩa là người chơi bấm MUỘN (cầu đã ở trong hitbox khi ACTIVE bắt đầu) nên hiện "MUỘN"; `timingOffsetS > 0` nghĩa là bấm SỚM nên hiện "SỚM". Không đổi `timingOffsetS`, sự kiện `hit` hay chuỗi trong `vi.ts` (chỉ đổi phép ánh xạ). Điều (2) và (3) ghi vào PROGRESS.md mục chuyển sang Phase 5 (AI cần biết hành vi thật của cú thấp tay, D-015).
+- **Hệ quả**: `src/client/ui/shotPopup.ts` (hàm ánh xạ nhãn timing), kiểm bằng test hàm ánh xạ nếu tách được, nếu không thì ở checklist trình duyệt của phase. Hành vi sân đánh không đổi.
+- **Người duyệt**: người dùng (trong chat ngày 2026-11-30, chọn chỉ sửa điều 1).
+
+### D-044 — Cập nhật GAME_SPEC §13.2: thêm hook `tossShuttle` và `setPlayerX` — 2026-11-30 — Trạng thái: Đã duyệt
+- **Bối cảnh**: D-018 thêm hai hook test `tossShuttle(player)` và `setPlayerX(player, x)` ở Phase 3 và để ngỏ việc cập nhật GAME_SPEC §13.2; PROGRESS Phase 3 ghi "chờ người dùng quyết". `BadmintonTestHooks` trong `src/shared/types.ts` đã có cả hai.
+- **Phương án đã cân nhắc**: A: cập nhật GAME_SPEC §13.2 khi chốt Phase 4 / B: giữ spec nguyên, hai hook chỉ nằm trong `types.ts` và D-018.
+- **Quyết định**: Chọn A. Thêm vào danh sách §13.2 hai dòng: `tossShuttle(player: 0 | 1): void` (tung cầu tập khỏi tay `player`) và `setPlayerX(player: 0 | 1, x: number): void` (đặt nhân vật tại `x` m, đứng yên trên đất, kẹp trong giới hạn hợp lệ), kèm ghi chú: các hook sân tập (`spawnShuttle`, `tossShuttle`, `setPlayerX`, `setSeed`) chỉ hoạt động ở MENU (D-025), `forceLanding` chỉ hoạt động trong RALLY (D-031).
+- **Hệ quả**: `docs/GAME_SPEC.md` §13.2 (làm ở WP5, cổng chốt phase). Không đổi code.
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
