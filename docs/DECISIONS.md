@@ -205,7 +205,7 @@
 - **Bối cảnh**: Hook GAME_SPEC §13.2 "ép cầu rơi tại x để test luật"; P4-E02 và P4-E04 gọi `forceLanding(x)` rồi `step(1)`. Ngoài RALLY không có pha cầu nào để phân xử.
 - **Phương án đã cân nhắc**: A: ngoài RALLY `console.warn` và bỏ qua; trong RALLY lưu `pendingForcedLandX`, step kế tiếp đặt cầu `grounded` tại `(x, 0, 0)` rồi bơm `land { x, z: 0, subTickFraction: 0 }` đi qua đúng đường xử lý `land` thật (`judgeLanding`) / B: gọi thẳng `endRally` với kết quả cho trước, bỏ qua `judgeLanding` (e2e không kiểm được luật phân xử).
 - **Quyết định**: Chọn A. `forceLanding(loser === 0 ? -3 : 3)` luôn làm người đó thua: người nhận → IN nên người giao được điểm; người giao → SERVE_FAULT khi cầu còn là quả giao (cầu rơi sân người giao).
-- **Hệ quả**: `src/shared/match/matchSim.ts` (`forceLanding`, `applyForcedLanding`), `src/client/testHooks.ts`, P4-E02, P4-E04.
+- **Hệ quả**: `src/shared/match/matchControl.ts` (`forceLanding`), `src/shared/match/matchSim.ts` (`takeForcedLanding`), `src/client/testHooks.ts`, P4-E02, P4-E04. Ghi chú: cầu rơi đúng `x = 0` (chỉ tạo được bằng `forceLanding(0)`) được tính là sân P2, vì `judgeLanding` đặt `owner = x < 0 ? P1 : P2` (`src/shared/rules/rallyJudge.ts`).
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
 
 ### D-032 — Tắt hit ngoài MENU và RALLY; lọc nút vung ở POINT_END, GAME_END, MATCH_END; `land` sau `rallyEnd` bị bỏ qua — 2026-11-30 — Trạng thái: Đã duyệt
@@ -215,10 +215,10 @@
 - **Hệ quả**: `src/shared/match/rallyState.ts` (`hitsEnabled`, `canJump`), `src/shared/match/rallySim.ts`, `src/shared/match/matchSim.ts`, `tests/unit/match/rallySimPhase4.test.ts`.
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
 
-### D-033 — DOUBLE_HIT và REACH_OVER giữ làm lưới an toàn; `judgeHit` chạy cho mọi `hit` — 2026-11-30 — Trạng thái: Đã duyệt
+### D-033 — DOUBLE_HIT và REACH_OVER giữ làm lưới an toàn; `judgeHit` chạy cho mọi `hit` của cú đánh trong RALLY — 2026-11-30 — Trạng thái: Đã duyệt
 - **Bối cảnh**: GAME_SPEC §7.2 nói cả hai lỗi "lẽ ra đã bị chặn, đây là lưới an toàn": hitbox chỉ nhận cầu ở sân mình (P3-U15) và khóa chạm hai lần (P3-U16) đã ngăn chúng. ROADMAP P4-U13 vẫn đòi kiểm chúng bằng cách giả lập.
 - **Phương án đã cân nhắc**: A: giữ `judgeHit(hitter, lastHitter, contactX, facing)` chạy cho mọi `hit` trong RALLY; test bằng cách phá khóa (`rally.lastHitter = null` còn `MatchState.lastHitter` là bản sao luật không bị xóa khi cầu chạm sàn, rồi thả cầu vào hitbox) và gọi `applyRallyEvents(m, [hit giả])` / B: bỏ cả hai nhánh vì không thể xảy ra (mất lưới an toàn cho Phase 7, khi server nhận input lạ).
-- **Quyết định**: Chọn A. Lỗi kết thúc pha cầu ngay trong tick đó, người đánh thua.
+- **Quyết định**: Chọn A. Lỗi kết thúc pha cầu ngay trong tick đó, người đánh thua. `hit` của cú giao thì không đi qua `judgeHit`: nó phát ở AWAIT_SERVE lúc `launchServe` (không qua `applyRallyEvents`), vì cầu nằm trong tay người giao nên không thể là chạm hai lần hay chạm quá lưới; `launchServe` tự đặt `lastHitter` và `serveInPlay`.
 - **Hệ quả**: `src/shared/rules/rallyJudge.ts` (`judgeHit`), `src/shared/match/matchSim.ts` (`applyRallyEvents`, export, đánh dấu `@internal`), P4-U13.
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
 
@@ -239,7 +239,7 @@
 ### D-036 — Thời lượng phase tính bằng tick: `max(1, round(S / (DT·gameSpeed)))` lúc vào phase — 2026-11-30 — Trạng thái: Đã duyệt
 - **Bối cảnh**: GAME_SPEC §3: thời gian trong `src/shared` tính bằng tick, `gameSpeed` nhân vào mỗi tick. Các thời lượng §7.4 và §7.3 ở 120 Hz, gameSpeed 1: MATCH_INTRO 1.5 s = 180 tick, SERVE_SETUP 0.8 s = 96 tick, POINT_END 1.5 s = 180 tick, GAME_END 3.0 s = 360 tick, `SERVE_WINDUP` 0.15 s = 18 tick.
 - **Phương án đã cân nhắc**: A: đổi giây ra số tick nguyên một lần khi vào phase (`stepDtS = DT·gameSpeed`), `phaseTicks >= phaseDurationTicks` thì chuyển phase / B: so `phaseTicks·stepDtS` với `S` mỗi tick (đổi `gameSpeed` giữa phase làm đổi hạn ngay, dấu phẩy động ở biên).
-- **Quyết định**: Chọn A. Hết POINT_END: có người thắng ván thì sang GAME_END, không thì SERVE_SETUP; hết GAME_END: có người thắng trận thì MATCH_END, không thì SERVE_SETUP. POINT_END hiện ở state sau đúng 180 step liên tiếp, gồm cả step phát `rallyEnd`.
+- **Quyết định**: Chọn A. Hết POINT_END: có người thắng ván thì sang GAME_END, không thì SERVE_SETUP; hết GAME_END: có người thắng trận thì MATCH_END, không thì SERVE_SETUP. POINT_END hiện ở state sau đúng 180 step liên tiếp, gồm cả step phát `rallyEnd`. Độ dài wind-up của cú giao cũng chốt lúc nhấn nút (`serve.windupTotalTicks`): đổi `gameSpeed` giữa lúc wind-up không đổi nó.
 - **Hệ quả**: `src/shared/match/stateMachine.ts` (`phaseDurationTicks`), `config.ts` (`MATCH_INTRO_S`, `SERVE_SETUP_S`, `POINT_END_S`, `GAME_END_S`), P4-U11 (POINT_END đúng 180 step), P4-U12 (276 step).
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
 
@@ -254,7 +254,7 @@
 - **Bối cảnh**: PROGRESS Phase 3 (nợ kỹ thuật): `rallySim.ts` chỉ dò hit khi cầu còn `flying`, nên ở tick cầu chạm sàn (đã `grounded`) bước dò hit bị bỏ qua. Cầu 60 m/s đi 0.5 m mỗi tick, nên vợt có thể chạm cầu trên đoạn `prevPos → điểm rơi` đúng tick đó. Ở Phase 3 ảnh hưởng gần 0; Phase 4 cần một pha cầu đúng luật, và cú cứu cầu sát sàn (hitbox underhand chạm xuống tới 0.6 − 0.55 = 0.05 m) không được mất.
 - **Phương án đã cân nhắc**: A: dò hit khi `hitsEnabled && (state === 'flying' || landedThisTick)`; `land` bị hoãn: nếu có hit trên đoạn `prevPos → điểm rơi` thì bỏ `land`, `applyHit` đặt lại `state = 'flying'`; nếu không có hit thì đẩy `land` vào danh sách sự kiện như cũ (và nhả khóa chạm hai lần như cũ). Viết test tái hiện (đỏ) trước khi sửa / B: để nguyên, giữ trong nợ kỹ thuật.
 - **Quyết định**: Chọn A. Test Phase 3 không đổi hành vi (`hitsEnabled` mặc định `true`).
-- **Hệ quả**: `src/shared/match/rallySim.ts` (204 → khoảng 235 dòng), `src/shared/match/rallyState.ts`, `tests/unit/match/rallySimPhase4.test.ts` (hồi quy hit tick chạm sàn; `airborne = !grounded` qua `stepRally`, tỷ lệ `|v0|` nhảy/đứng = 1.08).
+- **Hệ quả**: `src/shared/match/rallySim.ts` (204 → 223 dòng), `src/shared/match/rallyState.ts`, `tests/unit/match/rallySimPhase4.test.ts` (hồi quy hit tick chạm sàn; `airborne = !grounded` qua `stepRally`, tỷ lệ `|v0|` nhảy/đứng = 1.08).
 - **Người duyệt**: người dùng (trong chat ngày 2026-11-30).
 
 ### D-039 — Ẩn tab thì match chuyển PAUSED và hiện menu tạm dừng; tắt `autoPauseOnHide` của `GameLoop` — 2026-11-30 — Trạng thái: Đã duyệt
