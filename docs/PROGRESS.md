@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (chờ bắt đầu Phase 4) |
-| Phase đã xong | 3 |
-| Tag gần nhất | `phase-3-done` |
+| Phase đang làm | — (chờ bắt đầu Phase 5) |
+| Phase đã xong | 4 |
+| Tag gần nhất | `phase-4-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -20,12 +20,126 @@
 | 1 Sân + hộp | ✅ | 8/8 | 3/3 | 2026-11-27 |
 | 2 Vật lý cầu | ✅ | 18/18 | 2/2 | 2026-11-27 |
 | 3 Cú đánh | ✅ | 20/20 | 2/2 (chập chờn khi máy tải nặng, xem nợ) | 2026-11-27 |
-| 4 Luật + HUD | ⬜ | – | – | – |
+| 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
 | 5 AI | ⬜ | – | – | – |
 | 6 Đồ họa + âm thanh | ⬜ | – | – | – |
 | 7 Online | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 4 — Luật, tính điểm, luồng trận, HUD — 2026-11-30
+
+**Đã làm**
+- Môi trường (`3aa89df`): commit `CLAUDE.md` đổi vai Kiến trúc sư sang Opus 5.5. Trước khi bắt đầu: tag `phase-3-done` có cả local và GitHub, `npm run check` 52/52 xanh.
+- Gói WP0 (`161181f`): ổn định e2e (D-040), `workers: 1` trong `playwright.config.ts`, làm nóng Vite và `optimizeDeps` trong `vite.config.ts`. Đo 3 lần trước và sau trên máy rảnh, số liệu ở D-040.
+- Gói WP1 (`d41b278`, `b66683c`): hằng số Phase 4 vào cuối `src/shared/config.ts` (578 → 647 dòng), kiểu mới trong `src/shared/types.ts` (`PointsToWin`, `GamesToWin`, `ServiceCourt`, `ScoringPreset`, `ScoringRules`; `TestSnapshot` thêm `pausedFrom`, `matchWinner`, `gameNumber`), ghi D-025..D-044 vào `docs/DECISIONS.md`.
+- Gói WP2 (`1f17a09`, `2d9b2ae`, `399baa8`): phân xử pha cầu `src/shared/rules/rallyJudge.ts` (`judgeLanding`, `judgeHit`, `judgeServeContact`), tính điểm `rules/scoring.ts` (preset 5 / 11 / 21, thắng ván, thắng trận), giao cầu `rules/serve.ts` (`serviceCourt`, `drawFirstServer`, `clampServerX`) (`P4-U01`..`P4-U10`).
+- Gói WP4a (`5851807`, `7ade314`, `38dd252`): chuỗi tiếng Việt cho menu/HUD/tạm dừng/kết quả trong `vi.ts`; DOM thuần `src/client/ui/hud.ts`, `menu.ts`, `pauseMenu.ts`, `resultScreen.ts`, `matchUi.ts`, `matchUi.css`, `domUtil.ts`; đảo nhãn SỚM/MUỘN của popup cú đánh (D-043).
+- Gói WP3a (`9fbecc3`, `bff26ef`, `c33f2bb`, `fc5e033`): máy trạng thái trận `src/shared/match/stateMachine.ts`; `RallyState` thêm `hitsEnabled`, `canJump`; sửa dò hit ở tick cầu chạm sàn trong `rallySim.ts` (D-038); test `stepRally` chứng minh `airborne = !grounded`.
+- Gói WP3b (`64cf3ff`, `5f1e327`, `3e68f84`, `3ad515c`): `MatchSim` (`match/matchSim.ts`, `matchState.ts`, `matchFlow.ts`, `matchControl.ts`, `servePhase.ts`) ghép player, swing, shuttle, luật thành `step(inputs) → events`, dùng lại đúng một `RallyState`; giao cầu thật (thay phím `T`), khóa nhảy khi giao, lỗi tức thời, forceLanding (`P4-U11`..`P4-U15`).
+- Gói WP4b (`910a2cc`, `3746114`, `6962517`): client chạy từ `MatchSim` (`simHost.ts` 203 → 338 dòng, `appWiring.ts` mới 169 dòng, `main.ts` 322 → 337 dòng, `testHooks.ts` thêm `startMatch`, `forceLanding`), trang mở vào MENU, `Esc` tạm dừng, ẩn tab thì PAUSED, e2e `tests/e2e/phase4.spec.ts` (`P4-E01`..`P4-E04`).
+- Sửa lỗi Reviewer phần shared (`06c2559`, `31f3d97`, `7b867f5`, `94f9bef`): test của P4-U14 bắt được exception bị nuốt; cầu theo tay người giao mỗi tick và độ dài wind-up chốt lúc nhấn (D-028, D-036); thêm test người nhận đánh trả quả giao (D-034); chỉnh ghi chú D-031, D-033, D-036, D-038.
+- Sửa lỗi Reviewer phần client (`5802e3a`, `9ed4848`, `9c1f020`): lil-gui không còn ghi state giữa trận (bảng sân tập chỉ hoạt động ở MENU); popup lý do chạy theo thời gian game, không đếm khi PAUSED; "Chơi lại" dùng lại đúng seed ban đầu; mở rộng e2e (chặn lab giữa trận, `Esc` hai lần, kiểm seed khi chơi lại).
+- Sửa lỗi phát hiện ở bước kiểm trình duyệt (`7a45a00`, `ced044b`): `Esc`, phím người chơi và `F3` bị lil-gui nuốt khi focus nằm trong bảng debug. Sửa bằng cách nghe phím ở pha capture và bỏ `stopKeyPropagation` của `shuttleLabGui.ts` (D-045); e2e hồi quy mới đỏ 6 assertion trên code cũ.
+- Reviewer: phần shared trên `3ad515c` CHƯA ĐẠT (Lớn: P4-U14 không bắt được exception bị nuốt bởi `try/catch` + `console.warn` và bất biến điểm tự đúng; Nhỏ: thiếu test người nhận đánh trả, D-028 lệch code, wind-up tính lại mỗi tick trái D-036, D-033 không đúng cho cú giao, ghi chú D-038 sai số dòng và x = 0 thuộc P2), đã sửa ở `94f9bef`, duyệt lại ĐẠT. Phần client trên `6962517` ĐẠT với 5 lỗi Nhỏ: (1) lil-gui ghi state giữa trận, (3) popup lý do đếm giờ thật khi PAUSED, (4) restart dùng seed ngẫu nhiên: đã sửa; (2) vòng IN/OUT debug tô theo `abs(x) ≤ 6.7` trong render (luật trong render, có từ Phase 2) để Phase 6, (5) `main.ts` 343 dòng lúc review, ghi vào đề xuất refactor. Audit kiểm tĩnh trên `9c1f020` đạt: không `.only`/`.skip`, fixture `shuttle_reference.json` không đổi từ `phase-3-done`, đủ 19/19 ID, không chuỗi cấm trong `src/shared`.
+
+**Kết quả test**
+
+| ID | Mô tả ngắn | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P4-U01 | Cầu rơi trong sân đối phương sau cú đánh | ✅ | `x = 3.0`, `lastHitter = 0` → thắng P1, IN; `x = −3.0`, `lastHitter = 1` → thắng P2, IN; cầu rơi sân mình `x = −3.0`, `lastHitter = 0` → P2 thắng, IN |
+| P4-U02 | Cầu rơi ngoài biên cuối sân | ✅ | `x = 6.8`, `lastHitter = 0` → P2 thắng, OUT; `x = −6.8`, `lastHitter = 1` → P1 thắng, OUT |
+| P4-U03 | Vạch tính là trong | ✅ | `6.70` → IN; `6.701` → OUT; `−6.70` → IN; `−6.701` → OUT; thêm biên z: `2.59` → IN, `2.591` → OUT |
+| P4-U04 | Chạm lưới rồi rơi bên người đánh | ✅ | `netTouched`, `lastHitter = 0`, `x = −0.78` → P2 thắng, NET; cùng cầu không chạm lưới → IN; đối xứng P2 `x = 0.78`. Tích hợp: fixture `smash_into_net` ở RALLY ra NET (test không ID, 4 biến thể) |
+| P4-U05 | Giao cầu rơi `1.5 / 1.98 / 2.0 / 6.8` | ✅ | Người giao P1: `1.5` → SERVE_SHORT (P2 thắng); `1.98` và `2.0` → IN (người giao thắng); `6.7` → IN; `6.8` → OUT (P2 thắng); rơi sân mình `x = −1.0` → SERVE_FAULT, có chạm lưới → NET; người giao P2 đối xứng |
+| P4-U06 | Độ cao giao cầu | ✅ | `1.14` → hợp lệ; `1.15` → hợp lệ; `1.16` → SERVE_TOO_HIGH; `SERVE_CONTACT_Y = 1.00 ≤ 1.15`. Tích hợp SERVE_TOO_HIGH (ép `y = 0.2`) trong `matchServe.test.ts` |
+| P4-U07 | Tính điểm rally | ✅ | `[0,0]` server 0: P2 thắng → `[0,1]`, server 1; P1 thắng → `[1,1]`, server 0; đúng +1 mỗi pha |
+| P4-U08 | Kết thúc ván 5 / 11 / 21 | ✅ | 21: `20–20` và `21–20` chưa, `22–20` xong, `21–19` xong, `29–29` chưa, `30–29` xong. 11: `11–10` chưa, `12–10` xong, `14–14` chưa, `15–14` xong. 5: `5–4` chưa, `6–4` xong, `6–6` chưa, `7–6` xong. Chuỗi 58 pha xen kẽ tới `29–29` không thắng sớm |
+| P4-U09 | Trận 3 ván | ✅ | `([1,1], 2)` → chưa ai thắng; `([2,0], 2)` → P1; `([1,2], 2)` → P2; `([1,0], 1)` → P1. Luồng 3 ván 2–1 trong `matchRules.test.ts` |
+| P4-U10 | `serviceCourt` cho chế độ 3D | ✅ | Điểm `0 / 1 / 2 / 3 / 11 / 20 / 29 / 30` → ô `right / left / right / left / left / right / left / right` |
+| P4-U11 | Máy trạng thái | ✅ | `quitToMenu` ở RALLY → `false`, phase giữ nguyên, đúng 1 `console.warn`; MENU → PAUSED, MATCH_END → PAUSED, POINT_END → RALLY bị từ chối; `rallyEnd` ở step k: POINT_END từ k đến k + 179, step k + 180 (thứ 181) là SERVE_SETUP; pause trong RALLY 50 step: `phaseTicks` và `tick` giữ nguyên, `step` trả mảng rỗng. Bảng chuyển: 21 chuyển hợp lệ trên 81 cặp (`stateMachine.test.ts`) |
+| P4-U12 | Vị trí giao / nhận | ✅ | Sau 276 step: AWAIT_SERVE, P1 `x = −2.6`, P2 `x = 3.0`; P2 thắng điểm → P2 `2.6`, P1 `−3.0`; người giao giữ tiến lưới 120 tick → `−1.98` (`vx = 0`), lùi 600 tick → `−6.7`; giữ `jump` → `y = 0`; người nhận nhảy `y > 0.5`; đối xứng P2 |
+| P4-U13 | Lỗi tức thời DOUBLE_HIT, REACH_OVER | ✅ | `judgeHit` thuần đúng. DOUBLE_HIT (phá khóa, `lastHitter = 0`, nhấn power lead 18): cùng tick `hit` và `rallyEnd` (P2 thắng, DOUBLE_HIT), POINT_END, `[0,1]`, server 1. REACH_OVER qua `applyRallyEvents` (`contact.x = +0.5`): P2 thắng, REACH_OVER |
+| P4-U14 | Trận ngẫu nhiên dài | ✅ | Seed trận `4242`, seed input `20261130`, 20 000 tick: `rallyEnd` 32, `gameEnd` 4, `matchEnd` 1, `score` 32 (cộng 3 sự kiện đặt lại `[0,0]`); `console.warn` = 0 (đột biến ném lỗi ở tick 7000 → test đỏ "called 13000 times"); kiểm sau mỗi step: không exception, tọa độ hữu hạn, điểm không giảm trong ván, bất biến điểm so với bộ đếm `rallyEnd` độc lập theo từng ván; chạy 1.8–2.4 s (timeout riêng 30 s). Reviewer đo: 32 `rallyEnd` đều IN, 36 `hit` trong đó 32 cú giao, 0 `netHit`, tức phủ mỏng (xem nợ) |
+| P4-U15 | Tất định cấp trận | ✅ | Seed `777`, 8000 tick, chạy 2 lần: JSON sự kiện và digest state giống hệt; đối chứng seed `778` khác; 0 `console.warn`; khoảng 0.1 s |
+| P4-E01 | Menu → "2 người 1 máy" → P1 nhấn `J` giao cầu | ✅ | Seed `7` (P1 giao): click `menu-points-5`, `menu-local` → MATCH_INTRO, menu ẩn, HUD hiện; `step(276)` → AWAIT_SERVE, server 0; phím `J` thật; `step(1)` vẫn AWAIT_SERVE; `step(18)` → RALLY; có `serve { 0, HIGH_SERVE }` và `hit { swing: 'serve' }`; 0 `console.error`. Bổ sung: trong RALLY bấm "Đảo chiều 180°" / "Nảy hộp" của bảng lab: vận tốc cầu không đổi, checkbox không tích |
+| P4-E02 | `forceLanding(3.0)` trong RALLY | ✅ | `forceLanding(3.0)` + `step(1)` → POINT_END, `[1,0]`, `score-p1` "1", `score-p2` "0", `rally-popup` "ĐIỂM!" với `data-reason = IN`; popup vẫn hiện khi vòng lặp bị pause bằng hook |
+| P4-E03 | `Esc` tạm dừng | ✅ | `Esc` thật → PAUSED (`pausedFrom = MATCH_INTRO`), `pause-menu` hiện; `step(120)` ở tick 45 → vẫn 45; chờ 300 ms vẫn 45; `pause-resume` → tick tăng (45 → 88–97); `Esc` lần hai cũng tiếp tục; sau 3 lần `Esc` chọn "Chơi lại": MATCH_INTRO, người giao đầu vẫn là 0 (seed 7) |
+| P4-E04 | Chơi nhanh bằng hook đến hết ván 5 điểm | ✅ | Người thắng `[0,1,1,0,1,1,1]` → `1–0, 1–1, 1–2, 2–2, 2–3, 2–4, 2–5`; `step(540)` → MATCH_END, `matchWinner = 1`, `games = [0,1]`; `result-winner` `data-winner = 1` "P2", `result-score` "2–5"; `result-to-menu` → MENU |
+
+Test không ID đáng kể (72 test mới so với `phase-3-done`, trong đó 15 mang ID): `stateMachine.test.ts` 10 test; `rallySimPhase4.test.ts` 8 test (D-038 ba ca, `airborne`, `hitsEnabled`, `canJump`, `resetRallyForServe`, giá trị mặc định); `matchServe.test.ts` 7 test (LOW/HIGH_SERVE theo nút; wind-up đúng 18 tick, chạm `y = 1.00`; thứ tự `swing(serve)` → `serve` → `hit`; nhấn thứ hai bị bỏ; giao P2; cầu theo tay; SERVE_TOO_HIGH; pause giữa wind-up; wind-up chốt lúc nhấn khi đổi `gameSpeed` 1 ↔ 1.3); `matchRules.test.ts` 14 test (NET thật 4 biến thể; `forceLanding` ngoài RALLY; `land` sau `rallyEnd` bị bỏ; POINT_END chặn swing; luồng 3 ván; MENU y hệt `stepRally` Phase 3 từng bit; 3 test người nhận đánh trả, D-034). Hồi quy D-038 đỏ trên code cũ: cầu thả từ `(−2.1, 1.8)`, `vy = −20`, ACTIVE trùng tick rơi 13, `yPrev = 0.0937 m` (> 0.05 đáy hitbox underhand): code cũ cho `land x = −2.1` và 0 hit (`expected [] to have a length of 1 but got +0`); sau sửa có 1 hit LIFT underhand ở tick 13, không có `land` ở tick đó. Test `airborne = !grounded`: smash PERFECT đứng `63.000000 m/s` (contact `y = 2.800`), nhảy `68.040000 m/s` (contact `y = 3.344`, người chơi `y = 0.544`), tỷ lệ `1.08` (9 chữ số); đột biến `airborne: false` → đỏ. Tick ở `gameSpeed = 1`: 180 / 96 / 180 / 360 và wind-up 18; ở `gameSpeed = 1.3`: 138 / 74 / 138 / 277 và 14. E2E không ID: "phím game, Esc và F3 vẫn hoạt động khi focus ở bảng debug lil-gui, trừ khi đang gõ vào ô nhập", đỏ 6 assertion trên code cũ (phím `A` không chạy khi focus ở nút tiêu đề hoặc control, `F3` không ẩn lil-gui, `Esc` không pause), sau sửa: P1 lùi `−1.146 m`, `Esc` pause từ cả hai vị trí focus, ô số chặn phím game.
+
+Tổng: `npm run check` 124/124 xanh, 27 file (P0: 6 + P1: 8 + P2: 18 + P3: 20 + P4: 72; Audit đo trên `9c1f020`, agent Thực thi đo lại sau bản sửa phím trên `ced044b`) · `npm run test:e2e` 14/14 xanh (13 có ID P0–P4 + 1 không ID): Audit trên `9c1f020` đo 13/13 (65.8 s), sau bản sửa phím agent Thực thi đo 14/14 ba lần liên tiếp (1.3 / 1.6 / 1.7 phút), không timeout · `npm run build` xanh: JS `173.60 kB` gzip (Audit trên `9c1f020`), `173.79 kB` sau bản sửa phím (agent Thực thi), CSS `1.97 kB` (Phase 3: `166.67 kB`) · `console.error: 0` và `pageerror: 0` khi tải `/?debug=1`, `/?debug=1&test=1` và sau khi bấm "2 người 1 máy" · Audit cuối trên commit tài liệu `c631986` (máy rảnh, không agent nào chạy song song): `npm run check` 124/124 xanh **5/5 lần liên tiếp**, `P3-U20` chạy riêng 5/5 xanh, `npm run test:e2e` 14/14 (1 phút 19 s, chậm nhất là test lil-gui 9.8 s), build JS `173.79 kB` / CSS `1.97 kB` gzip, 0 `.only`/`.skip`, fixture không đổi, đủ 19/19 ID. Lần đỏ thoáng qua của `P3-U20` khi máy bận (xem nợ).
+
+**Git**: commit code cuối `ced044b` (`P4: e2e for game keys, Esc and F3 with focus inside the lil-gui panel`) · commit chốt phase và tag `phase-4-done` đã push ✅
+
+**Kiểm tra trên trình duyệt** (Chrome thật, GPU, 60 FPS; `http://localhost:5173/?debug=1&test=1`)
+- [x] Chơi một ván 5 điểm local (chủ yếu bằng hook, chưa chơi trọn ván bằng phím thật; xem "Người dùng nên tự thử"): menu → "2 người 1 máy"; P2 giao bằng phím `,` thật, HIGH_SERVE bay, vào RALLY, P1 không đỡ → P2 được điểm (`0–1`). Các pha sau điều khiển bằng hook (pause, step, `setInput`, `forceLanding`) vì công cụ gửi phím trễ `0.5–1 s` so với pha cầu. Popup hiện đúng lúc: "GIAO CẦU NGẮN" (P2 giao thấp, rơi `x = −1.5`, `1–1`), "CẦU RA NGOÀI" (P1 giao cao, rơi `6.9`, `1–2`), "CHẠM LƯỚI" thật (P2 giao thấp, P1 tiến 20 tick rồi bấm Power: DRIVE underhand OK, contact `(−1.64, 0.87)`, chạm lưới ở `1.37 m`, rơi sân P1, `1–3`, P2 giữ giao). Ván 5 điểm bằng hook sau "Về menu": SERVE_FAULT "LỖI GIAO CẦU" `1–0`, OUT `1–1`, SERVE_SHORT `2–1`, IN "ĐIỂM!" `3–1`, SERVE_FAULT `3–2`, OUT `4–2`, IN `5–2`.
+- [x] Biểu tượng người giao (`server-indicator`) luôn chuyển về người thắng điểm sau mỗi pha; banner nhắc giao khi P2 giao và banner "P1 thắng ván 1 (5–2)" hiện đúng.
+- [x] Màn kết quả "P1 THẮNG!" với tỷ số "5–2"; `Esc` (sau khi blur) → "TẠM DỪNG", "Về menu" → MENU; HUD và màn kết quả đã chụp.
+- [x] Phát hiện lỗi: `Esc` không tạm dừng khi focus ở nút của bảng lil-gui (D-045), đã sửa ở `7a45a00`, `ced044b` và có e2e hồi quy. Phát hiện ngoài lỗi game: trận đầu chạy 11 điểm vì click "5 điểm" theo tọa độ không trúng (khung nhìn đổi kích thước); click lại bằng ref thì `aria-pressed` đúng, không phải lỗi game.
+- [x] `0 console.error` (đọc console sau khi tải lại `/?debug=1`).
+- Ảnh trong `C:\Users\Admin\AppData\Local\Temp\claude-chrome-screenshots-1WcWLw\`: `screenshot-1796045173039-0.jpg` (GIAO CẦU NGẮN), `screenshot-1796045183518-1.jpg` (CẦU RA NGOÀI), `screenshot-1796045302207-2.jpg` (CHẠM LƯỚI), `screenshot-1796045333599-3.jpg` (banner giao P2, `1–5` trận 11 điểm), `screenshot-1796045367086-4.jpg` (TẠM DỪNG), `screenshot-1796045400803-5.jpg` (P1 thắng ván 1 `5–2`), `screenshot-1796045410587-6.jpg` (KẾT QUẢ, P1 THẮNG `5–2`); GIF `phase4_browser_check.gif` (thư mục Downloads của Chrome); smoke WP4b `smoke_*.png` trong thư mục scratchpad của phiên. Các tệp này nằm ngoài repo.
+- **Giới hạn của lần kiểm này**: không chơi bằng phím thật nhiều phút (chỉ phím `,` ở pha đầu và `Esc`), phần còn lại là hook tất định. Ẩn tab chỉ kiểm bằng `visibilitychange` giả lập (smoke WP4b), chưa có e2e. Cần người dùng tự chơi thật để đánh giá cảm giác.
+
+**Người dùng nên tự thử**
+- Chạy `npm run dev`, mở `http://localhost:5173/?debug=1`. Ở menu chọn "5 điểm" (kiểm nút sáng lên) rồi "2 người 1 máy".
+- Khi hiện banner nhắc phím giao: P1 giao bằng `J` (giao cao) hoặc `L` (giao thấp); P2 giao bằng `,` hoặc `/` (hoặc Numpad 1 / 3). Trong pha cầu, đánh lệch nhịp (SỚM hoặc MUỘN) để thử "CẦU RA NGOÀI" và "CHẠM LƯỚI"; để cầu rơi sân mình thử "ĐIỂM!" cho đối phương. Giao cầu luôn chấm PERFECT (D-027) nên "GIAO CẦU NGẮN" và "LỖI GIAO CẦU" gần như không xảy ra khi chơi thật, hai popup này đã kiểm bằng hook.
+- Bấm `Esc` giữa pha cầu: game đứng yên, hiện "TẠM DỪNG" với Tiếp tục / Chơi lại / Về menu. Thử `Esc` khi vừa bấm vào một nút của bảng debug (bảng lil-gui) và `F3` để ẩn/hiện bảng. Chuyển sang tab khác rồi quay lại: game phải đang ở "TẠM DỪNG", không tự chạy tiếp.
+- Chơi hết một ván 5 điểm: biểu tượng người giao chuyển đúng sau mỗi điểm, màn kết quả hiện người thắng và tỷ số, thử "Chơi lại" và "Về menu".
+- Nhãn timing đã đảo (D-043): bấm muộn (cầu đã nằm trong tầm vợt ngay khi cú vung vào ACTIVE) hiện "MUỘN", bấm sớm hiện "SỚM". Cho biết nhãn có khớp với cảm giác của tay không.
+- Chơi tự do vài phút và cho biết cảm giác giao cầu (windup 0.15 s, cầu theo tay người giao) và nhịp POINT_END 1.5 s / SERVE_SETUP 0.8 s có ổn không.
+
+**Lỗi đã biết / nợ kỹ thuật**
+- HIGH_SERVE từ `x = −6.7` chạm trần tốc độ `120 m/s` (`432 km/h`) mà cầu vẫn IN (solver FIXED_ELEV, D-019): cần cân bằng ở Phase 5/6 hoặc thu hẹp vùng giao.
+- `P4-U14` phủ mỏng: input ngẫu nhiên hiếm khi tạo pha cầu thật (32 `rallyEnd` đều IN, 32/36 `hit` là cú giao, 0 `netHit`). Có thể thêm input thiên về đứng dưới cầu.
+- `shotPopup` (tên cú) vẫn đếm thời gian thật khi PAUSED; chỉ popup lý do pha cầu đã chạy theo thời gian game.
+- Debug overlay "Trạng thái cầu" hiện "Chờ" khi cầu đang trong tay người giao (`shuttleHeld`, `state = 'idle'`).
+- Vòng IN/OUT debug (render) tô theo `abs(x) ≤ 6.7`: luật nằm trong code render, có từ Phase 2; chuyển sang tô theo `rallyEnd` ở Phase 6.
+- Ẩn tab chưa có e2e (chỉ smoke giả lập `visibilitychange`). Đề xuất không bắt buộc của Reviewer chưa làm: e2e ẩn tab bằng giả `document.hidden`; blur nút khi menu tạm dừng/kết quả ẩn; `GAME_SCORE_SEPARATOR` vào `vi.ts`; hook `setInput` dùng `?.` nên không warn khi thiếu callback.
+- `P3-U20` (hiệu năng solver) đỏ thoáng qua khi máy bận vì nhiều agent chạy song song: FIXED_SPEED trung vị `4.015`, `3.85` và `4.815 ms` (> 3 ms; 3 lần trong Phase 4), chạy lại ngay thì xanh. Khi máy rảnh: `npm run check` 5/5 lần xanh và `P3-U20` chạy riêng 5/5 xanh (Audit trên `c631986`). Code solver và vật lý không đổi từ `phase-3-done` nên không phải hồi quy code; Phase 3 đo FIXED_SPEED `0.76–1.48 ms` kể cả khi máy bận. Giả thuyết chưa kiểm: vitest chạy song song nhiều file, test nặng mới `P4-U14` (khoảng 2 s CPU) có thể trùng lúc với phép đo thời gian của `P3-U20`. Cùng loại D-021 / D-024, nợ từ Phase 3, chưa sửa; hướng xử lý cần người dùng duyệt (vd chạy test hiệu năng tuần tự, hoặc best-of-N như D-021).
+- E2E ổn định hơn nhờ D-040 (9/9 ba lần sau sửa; 14/14 ba lần ở cuối phase) nhưng mỗi nhóm đo chỉ 3 lần, chưa tách được tác dụng riêng của phần làm nóng Vite, và chưa kiểm Chromium trên máy này dùng GPU hay render phần mềm. `workers: 1` làm `npm run test:e2e` không còn tăng tốc theo số luồng; nếu e2e lớn dần thì xem `shard`.
+- Giữ nguyên từ Phase 3, chưa xử lý ở Phase 4: NET_SHOT không thể PERFECT với cầu rơi từ cao và cú thấp tay lỗi nhiều (điều 2, 3 của D-043, chuyển sang Phase 5); BLOCK sát lưới thành lốp gần thẳng đứng; hiệu năng solver ở ca có nhiễu; sự kiện `swing` phát ở đầu WINDUP trong khi SFX cần lúc bắt đầu ACTIVE (Phase 6 dời `0.05 s`; cú giao phát `swing { kind: 'serve' }` ở step nhấn); `GAME_SPEED = 1.3` làm tròn tick vung; bảng `lil-gui` tắt lực cản/trọng lực chỉ ảnh hưởng debug.
+- Một số commit có trailer `Co-Authored-By: Claude Sonnet 5.5` (model thật của agent Thực thi).
+- Môi trường: `git push` có thể treo ở Git Credential Manager, push với `GCM_INTERACTIVE=never GIT_TERMINAL_PROMPT=0` (helper `gh` cấp quyền).
+
+**Lệch so với spec** (chi tiết trong DECISIONS.md)
+- `D-025`: MENU là sân tập tự do không luật; hook sân tập chỉ chạy ở MENU; bỏ phím `T` (9 e2e cũ không phải sửa).
+- `D-026`: thêm hai chuyển `PAUSED → MENU` và `PAUSED → MATCH_INTRO` cho menu tạm dừng (lệch bảng chuyển §7.4).
+- `D-027`: RALLY bắt đầu lúc chạm cầu (nhấn + 18 tick); giao cầu chấm PERFECT, offset 0; phát `swing`, `serve`, `hit`.
+- `D-028`: cầu theo tay người giao mỗi tick bằng cờ `shuttleHeld`, `ShuttleState` vẫn là `'idle'`.
+- `D-029`: SERVE_SETUP dịch chuyển tức thì lúc vào phase rồi đứng yên 0.8 s.
+- `D-030`: AWAIT_SERVE không có thời hạn.
+- `D-031`: `forceLanding` chỉ chạy trong RALLY, áp dụng ở step kế tiếp như sự kiện `land` giả.
+- `D-032`: tắt hit ngoài MENU và RALLY; lọc nút vung ở POINT_END, GAME_END, MATCH_END; `land` sau `rallyEnd` bị bỏ.
+- `D-033`: DOUBLE_HIT và REACH_OVER giữ làm lưới an toàn; `judgeHit` chạy cho mọi `hit` trong RALLY (trừ cú giao).
+- `D-034`: giữ đúng công thức NET của §7.2; `netTouched` đặt lại sau mỗi cú đánh.
+- `D-035`: `score` phát cùng tick `rallyEnd`, `gameEnd`/`matchEnd` khi vào phase tương ứng; người thắng ván giao đầu ván sau; không đổi sân.
+- `D-036`: thời lượng phase tính bằng tick `max(1, round(S / (DT·gameSpeed)))` lúc vào phase; wind-up giao cầu chốt lúc nhấn.
+- `D-037`: `drawFirstServer(seed)` dùng RNG riêng, rút một lần; client sinh seed mỗi trận trừ khi test đã đặt.
+- `D-038`: sửa dò hit ở tick cầu chạm sàn trong `rallySim`, có test hồi quy đỏ trước khi sửa.
+- `D-039`: ẩn tab thì match chuyển PAUSED và hiện menu tạm dừng; tắt `autoPauseOnHide` của `GameLoop`.
+- `D-040`: ổn định e2e bằng `workers: 1` và làm nóng Vite. Mặc định 4 worker, 3 lần: 9/9 (`48.3 s`), 9/9 (`30.2 s`), 7/9 (`55.4 s`; P2-E02 `38.2 s` và P3-E02 `37.0 s` timeout `page.evaluate` 30 s); `--workers=1`: 9/9 ba lần (`34.7 / 44.3 / 31.0 s`); sau sửa: 9/9 ba lần (`31.2 / 30.4 / 32.3 s`), test chậm nhất `5–6 s`.
+- `D-041`: màn kết quả chỉ có người thắng và tỷ số từng ván; thống kê để Phase 6.
+- `D-042`: hằng số Phase 4 thêm cuối `config.ts` (578 → 647 dòng), chưa tách file.
+- `D-043`: chỉ sửa nhãn SỚM/MUỘN (điều 1 của Phase 3); NET_SHOT PERFECT và cú thấp tay để Phase 5.
+- `D-044`: cập nhật GAME_SPEC §13.2 thêm hook `tossShuttle`, `setPlayerX` (đã làm ở commit chốt phase).
+- `D-045`: phím game nghe ở pha capture, bỏ qua phím game và `Esc` khi đang gõ vào ô nhập, `F3` hoạt động mọi nơi, bỏ `stopKeyPropagation` của bảng lil-gui. Điều phối viên duyệt trong phạm vi tính năng `Esc` của Phase 4; cần người dùng biết (báo trong báo cáo cuối phase).
+- `D-046` (**Đề xuất**, chờ người dùng): cách xử lý `P3-U20` đỏ thoáng qua khi CPU bị tranh (min-of-N như D-021, chạy test hiệu năng tuần tự, hoặc giữ nguyên). Bổ sung sau Reviewer cho D-031, D-033, D-036 do điều phối viên duyệt (ghi trong từng mục).
+
+**Đề xuất refactor (chưa làm)**
+- `src/shared/config.ts` 647 dòng: tách bảng cú, solver, timing, luật sang file con, vẫn re-export (D-042).
+- `src/client/main.ts` 337 dòng: tách `flightVisuals.ts` (`computePredictedLanding`, `beginTrackedFlight`, `resetFlightVisuals`, ghi trail).
+- `src/client/simHost.ts` 338 dòng, `src/shared/physics/shuttle.ts` 352 dòng, `src/shared/types.ts` 324 dòng, `src/shared/match/matchState.ts` 302 dòng, `src/client/ui/matchUi.css` 320 dòng: nhỉnh hơn mức nên dưới khoảng 300.
+- Test người nhận đánh trả (D-034) đang dùng số step cứng `202`: nên dùng `predictUntil` để dựng ca.
+
+**Chuyển sang phase sau**
+- Phase 5 (AI): bot dùng `MatchSim` và `InputFrame`, không ghi thẳng state; giao cầu của bot qua AWAIT_SERVE (nhấn nút giao bất kỳ) trong 2 s (P5-U10); `MatchConfig.mode = 'pve'`, menu "Chơi với máy" và chọn độ khó; dùng `drawFirstServer`.
+- Cân bằng cho AI: HIGH_SERVE từ cuối sân tới `432 km/h`; NET_SHOT PERFECT và cú thấp tay (điều 2, 3 của D-043); AI không nên chọn DRIVE thấp tay sát lưới (D-015, đã thấy vào lưới ở `(−1.64, 0.87)`).
+- Phase 6: thống kê màn kết quả (số smash, smash nhanh nhất, pha cầu dài nhất, tỷ lệ PERFECT; D-041); tô vòng IN/OUT debug theo `rallyEnd`; popup tên cú đếm theo thời gian game; dời SFX `swing` `0.05 s`.
+- Trước Phase 7: e2e ẩn tab; `matchState.ts` 302 dòng và `config.ts` 647 dòng nếu cần tách.
 
 ---
 
@@ -96,7 +210,7 @@ Tổng: `npm run check` 52/52 xanh (P0: 6 + P1: 8 + P2: 18 + P3: 20, 18 file tes
 - Chơi tự do vài phút và cho biết cảm giác 3 điều bên dưới có đáng sửa không.
 
 **Cảm giác chơi chưa ổn (chưa sửa, chờ người dùng quyết)**
-1. **Popup SỚM/MUỘN ngược với hành động người chơi.** Bấm muộn (cầu đã nằm trong hitbox khi ACTIVE bắt đầu) thì `contactTime = 0` nên ra OK "SỚM": 4/4 lần bấm phím thật đều có offset `−0.100 s`. Bấm sớm 8 tick (lead 26) ra offset `+0.060 s` (GOOD; nếu là OK sẽ hiện "MUỘN"). Nhãn mô tả vị trí điểm chạm trong cửa sổ ACTIVE, không mô tả việc người chơi bấm sớm hay muộn.
+1. **Popup SỚM/MUỘN ngược với hành động người chơi.** Bấm muộn (cầu đã nằm trong hitbox khi ACTIVE bắt đầu) thì `contactTime = 0` nên ra OK "SỚM": 4/4 lần bấm phím thật đều có offset `−0.100 s`. Bấm sớm 8 tick (lead 26) ra offset `+0.060 s` (GOOD; nếu là OK sẽ hiện "MUỘN"). Nhãn mô tả vị trí điểm chạm trong cửa sổ ACTIVE, không mô tả việc người chơi bấm sớm hay muộn. (Đã xử lý ở Phase 4, D-043: đảo nhãn trong `shotPopup.ts`.)
 2. **Net shot không thể PERFECT với cầu rơi từ cao.** Bấm đúng nhịp (lead 18) thì độ cao dự đoán ≥ 1.0 m nên vung `mid` ra BLOCK OK (contact `1.63`). NET_SHOT chỉ ra khi bấm muộn hơn: lead 14 GOOD rơi `0.20`; lead 10 và 6 OK; lead 2 rơi về sân mình `x = −0.68`.
 3. **Cú thấp tay lỗi nhiều.** DRIVE thấp tay contact `0.47 m` ở `x = −2.25` vào lưới (`h = 1.24`) dù assist `+20°`; DROP OK vào lưới; khoảng 16% NET_SHOT OK có đích sau nhiễu ≤ 0 (Reviewer đo). Giải lại TWO_POINT sau nhiễu có lúc `8–9 ms`, vượt ngân sách 6 ms của GAME_SPEC §14.
 
@@ -139,7 +253,7 @@ Tổng: `npm run check` 52/52 xanh (P0: 6 + P1: 8 + P2: 18 + P3: 20, 18 file tes
 **Chuyển sang phase sau**
 - Phase 4: `rules/rallyJudge.ts`, `rules/scoring.ts`, `rules/serve.ts` (gồm `serviceCourt`), `match/stateMachine.ts`, `match/matchSim.ts` bọc `rallySim`; thay phím `T` bằng giao cầu thật; HUD, menu tối thiểu, tạm dừng; `simHost.ts` bỏ `phase` và `score` cứng.
 - Xử lý tick cầu chạm sàn đang bỏ qua dò hit trong `rallySim.ts`; thêm test `stepRally` cho `airborne = !grounded`.
-- Nếu người dùng quyết định sửa, xử lý 3 điều cảm giác chơi ở phần trên (nhãn SỚM/MUỘN, NET_SHOT PERFECT, cú thấp tay); cập nhật GAME_SPEC §13.2 cho 2 hook mới nếu được duyệt.
+- Nếu người dùng quyết định sửa, xử lý 3 điều cảm giác chơi ở phần trên (nhãn SỚM/MUỘN, NET_SHOT PERFECT, cú thấp tay); cập nhật GAME_SPEC §13.2 cho 2 hook mới nếu được duyệt. (Phase 4: nhãn SỚM/MUỘN đã sửa ở D-043, GAME_SPEC §13.2 đã cập nhật ở D-044; NET_SHOT PERFECT và cú thấp tay chuyển sang Phase 5.)
 - Chẩn đoán e2e chập chờn khi máy rảnh (D-024) trước khi thêm e2e của Phase 4.
 
 ---

@@ -596,10 +596,12 @@ interface BadmintonTestHooks {
   getEvents(sinceTick?: number): SimEvent[];
   pause(): void; resume(): void;
   step(ticks: number): void;           // chạy n tick ngay lập tức (khi đang pause)
-  setSeed(seed: number): void;
+  setSeed(seed: number): void;         // chỉ ở MENU (D-025)
   startMatch(cfg: Partial<MatchConfig>): void;  // { mode: 'local' | 'pve' | 'online', difficulty, pointsToWin, ... }
-  spawnShuttle(p: Vec3, v: Vec3): void;
-  forceLanding(x: number): void;       // ép cầu rơi tại x để test luật
+  spawnShuttle(p: Vec3, v: Vec3): void; // chỉ ở MENU (D-025)
+  tossShuttle(player: 0 | 1): void;    // tung cầu tập từ tay người chơi (chỉ ở MENU, D-018, D-025)
+  setPlayerX(player: 0 | 1, x: number): void;  // đặt vị trí người chơi (chỉ ở MENU, D-018, D-025)
+  forceLanding(x: number): void;       // ép cầu rơi tại x để test luật (chỉ trong RALLY, áp dụng ở step kế tiếp, D-031)
   setInput(player: 0 | 1, input: Partial<InputFrame>, ticks?: number): void;
 }
 ```
