@@ -57,7 +57,7 @@ npx playwright test -g "P2-E01"
 
 | Cấp · Vai | Model | Claude Code | Việc |
 |---|---|---|---|
-| 1 · Kiến trúc sư | Fable 5.2 (mạnh nhất, chỉ đọc) | `Plan`, `model: fable` | Lập Implementation Plan (file sẽ tạo/sửa, test theo ID, rủi ro), tiêu chí đạt; chẩn đoán lỗi khó; đánh giá SẴN SÀNG trước khi chốt phase |
+| 1 · Kiến trúc sư | Opus 5.5 (mạnh, chỉ đọc) | `Plan`, `model: opus` | Lập Implementation Plan (file sẽ tạo/sửa, test theo ID, rủi ro), tiêu chí đạt; chẩn đoán lỗi khó; đánh giá SẴN SÀNG trước khi chốt phase |
 | 2 · Reviewer | Opus 5.5 (mạnh, chỉ đọc) | `general-purpose`, `model: opus` | Duyệt độ đúng so với GAME_SPEC, phạm vi, luật kiến trúc §5; báo ĐẠT/CHƯA ĐẠT, lỗi theo mức Nghiêm trọng/Lớn/Nhỏ kèm vị trí và cách sửa |
 | 3 · Thực thi | Sonnet 5.5 (trung bình) | `general-purpose`, `model: sonnet`, `isolation: worktree` | Viết test trước (đúng ID) rồi code, chỉ sửa đúng phạm vi; báo đã đổi gì và đã tự kiểm gì |
 | 4 · Tìm kiếm | Haiku 5.5 (nhanh, chỉ đọc) | `Explore`, `model: haiku` | Tìm mã, mục spec, số liệu fixture; trả danh sách vị trí `file:dòng` kèm bằng chứng |
