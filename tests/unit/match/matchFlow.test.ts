@@ -57,8 +57,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('P4-U11 máy trạng thái trận đấu', () => {
-  it('P4-U11 chuyển không hợp lệ bị từ chối và log cảnh báo; POINT_END kéo dài 1.5 s rồi sang SERVE_SETUP', () => {
+describe('máy trạng thái trận đấu', () => {
+  const refusedTransitions = (): void => {
     const sim = startedMatch(0);
     servePoint(sim);
     expect(sim.state.phase).toBe('RALLY');
@@ -104,9 +104,9 @@ describe('P4-U11 máy trạng thái trận đấu', () => {
     expect(changePhase(mutable(point), 'RALLY')).toBe(false);
     expect(point.state.phase).toBe('POINT_END');
     expect(warn).toHaveBeenCalledTimes(1);
-  });
+  };
 
-  it('P4-U11 POINT_END đúng 180 step (tính cả step phát rallyEnd), step thứ 181 là SERVE_SETUP', () => {
+  const pointEndDuration = (): void => {
     expect(phaseDurationTicks('POINT_END', DT)).toBe(POINT_END_TICKS);
     expect(POINT_END_S / DT).toBeCloseTo(POINT_END_TICKS, 9);
     const sim = startedMatch(0);
@@ -122,9 +122,9 @@ describe('P4-U11 máy trạng thái trận đấu', () => {
     }
     sim.step(IDLE_PAIR);
     expect(sim.state.phase).toBe('SERVE_SETUP');
-  });
+  };
 
-  it('P4-U11 pause trong RALLY rồi resume quay lại RALLY, phaseTicks và tick đứng yên khi tạm dừng', () => {
+  const pauseAndResume = (): void => {
     const sim = startedMatch(0);
     servePoint(sim);
     stepN(sim, 7);
@@ -156,9 +156,15 @@ describe('P4-U11 máy trạng thái trận đấu', () => {
     expect(sim.state.phase).toBe('PAUSED');
     expect(sim.togglePause()).toBe(true);
     expect(sim.state.phase).toBe('RALLY');
+  };
+
+  it('P4-U11 chuyển không hợp lệ bị từ chối kèm cảnh báo; POINT_END đúng 180 step rồi sang SERVE_SETUP; pause rồi resume giữ nguyên phaseTicks', () => {
+    refusedTransitions();
+    pointEndDuration();
+    pauseAndResume();
   });
 
-  it('P4-U11 pause chỉ từ MATCH_INTRO..GAME_END, không có ở online; startMatch từ phase đang chạy dừng rồi chơi lại', () => {
+  it('pause chỉ từ MATCH_INTRO..GAME_END, không có ở online; startMatch từ phase đang chạy dừng rồi chơi lại', () => {
     const online = createMatchSim({ mode: 'online', seed: SEED_P1_SERVES });
     expect(online.startMatch()).toBe(true);
     stepN(online, 5);
@@ -215,8 +221,8 @@ describe('P4-U11 máy trạng thái trận đấu', () => {
   });
 });
 
-describe('P4-U12 vị trí giao và nhận', () => {
-  it('P4-U12 sau 276 step: AWAIT_SERVE, người giao P1 ở x = -2.6, người nhận P2 ở x = 3.0', () => {
+describe('vị trí giao và nhận', () => {
+  const positionsAtServeSetup = (): void => {
     expect(SERVER_X).toBe(2.6);
     expect(RECEIVER_X).toBe(3.0);
     const sim = startedMatch(0);
@@ -233,9 +239,9 @@ describe('P4-U12 vị trí giao và nhận', () => {
     expect(sim.state.rally.canJump).toEqual([false, true]);
     expect(sim.state.shuttleHeld).toBe(true);
     expect(sim.state.rally.shuttle.state).toBe('idle');
-  });
+  };
 
-  it('P4-U12 P2 thắng điểm thì P2 giao ở x = 2.6 và P1 nhận ở x = -3.0', () => {
+  const positionsAfterP2Point = (): void => {
     const sim = startedMatch(0);
     playPointWonBy(sim, 1);
     expect(sim.state.server).toBe(1);
@@ -252,9 +258,9 @@ describe('P4-U12 vị trí giao và nhận', () => {
     expect(sim.state.rally.players[0].x).toBe(-3.0);
     expect(sim.state.rally.canJump).toEqual([true, false]);
     expect(sim.state.rally.shuttle.pos.x).toBeCloseTo(2.6 - SERVE_CONTACT_OFFSET_X, 9);
-  });
+  };
 
-  it('P4-U12 người giao chỉ di chuyển trong 1.98 <= |x| <= 6.7, không nhảy; người nhận vẫn nhảy được', () => {
+  const serverLimits = (): void => {
     const sim = startedMatch(0);
     stepUntilPhase(sim, 'AWAIT_SERVE');
 
@@ -285,6 +291,11 @@ describe('P4-U12 vị trí giao và nhận', () => {
     expect(mirror.state.rally.players[1].x).toBe(SERVER_MIN_ABS_X);
     stepN(mirror, 600, holdPair(1, 1));
     expect(mirror.state.rally.players[1].x).toBe(SERVER_MAX_ABS_X);
+  };
+  it('P4-U12 vị trí giao và nhận: 276 step tới AWAIT_SERVE, người thắng điểm giao ở x = ∓2.6 và người nhận ở ±3.0, người giao bị kẹp 1.98..6.7 và không nhảy', () => {
+    positionsAtServeSetup();
+    positionsAfterP2Point();
+    serverLimits();
   });
 });
 
@@ -303,8 +314,8 @@ function distance(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
-describe('P4-U13 lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
-  it('P4-U13 judgeHit thuần: cùng người chạm 2 lần -> DOUBLE_HIT; chạm quá lưới -> REACH_OVER; hợp lệ -> null', () => {
+describe('lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
+  const judgeHitPure = (): void => {
     expect(judgeHit(0, 0, -2, 1)).toBe('DOUBLE_HIT');
     expect(judgeHit(1, 1, 2, -1)).toBe('DOUBLE_HIT');
     expect(judgeHit(0, 1, 0.5, 1)).toBe('REACH_OVER');
@@ -312,9 +323,9 @@ describe('P4-U13 lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
     expect(judgeHit(0, 1, -0.001, 1)).toBeNull();
     expect(judgeHit(1, null, 0.001, -1)).toBeNull();
     expect(judgeHit(0, null, -3, 1)).toBeNull();
-  });
+  };
 
-  it('P4-U13 DOUBLE_HIT giả lập (phá khóa chạm 2 lần): cùng tick có rallyEnd { winner: 1, DOUBLE_HIT }, POINT_END, điểm [0, 1]', () => {
+  const doubleHitFault = (): void => {
     const sim = startedMatch(0);
     servePoint(sim);
     const m = mutable(sim);
@@ -343,9 +354,9 @@ describe('P4-U13 lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
     expect(sim.state.score).toEqual([0, 1]);
     expect(sim.state.server).toBe(1);
     expect(ofType(events, 'score')).toHaveLength(1);
-  });
+  };
 
-  it('P4-U13 REACH_OVER (hit giả với contact.x = +0.5 của P1) kết thúc pha cầu ngay, P2 thắng', () => {
+  const reachOverFault = (): void => {
     const sim = startedMatch(0);
     servePoint(sim);
     const m = mutable(sim);
@@ -372,9 +383,15 @@ describe('P4-U13 lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
     expect(m.phase).toBe('POINT_END');
     expect(m.score).toEqual([0, 1]);
     expect(m.server).toBe(1);
+  };
+
+  it('P4-U13 judgeHit thuần, DOUBLE_HIT giả lập kết thúc pha cầu ngay đúng người thua, REACH_OVER giả lập kết thúc pha cầu ngay', () => {
+    judgeHitPure();
+    doubleHitFault();
+    reachOverFault();
   });
 
-  it('P4-U13 hit giả của P2 với contact.x = -0.5 cũng là REACH_OVER (đối xứng): P1 thắng', () => {
+  it('hit giả của P2 với contact.x = -0.5 cũng là REACH_OVER (đối xứng): P1 thắng', () => {
     const sim = startedMatch(1);
     servePoint(sim);
     const m = mutable(sim);

@@ -52,7 +52,7 @@ function runRandomMatch(
   return sim;
 }
 
-describe('P4-U14 trận ngẫu nhiên dài', () => {
+describe('trận ngẫu nhiên dài', () => {
   it('P4-U14 input ngẫu nhiên có seed, 20 000 tick: không exception, điểm không giảm, tổng điểm = số pha cầu đã kết thúc, số sự kiện score khớp rallyEnd', () => {
     let rallyEnds = 0;
     let gameEnds = 0;
@@ -121,7 +121,7 @@ function recordRun(matchSeed: number, inputSeed: number): { events: string; dige
   return { events: chunks.join('\n'), digest: stateDigest(sim.state) };
 }
 
-describe('P4-U15 tất định cấp trận', () => {
+describe('tất định cấp trận', () => {
   it('P4-U15 cùng seed và cùng input: chuỗi sự kiện và state cuối giống hệt; khác seed thì khác', () => {
     const first = recordRun(SEED_A, LONG_INPUT_SEED);
     const second = recordRun(SEED_A, LONG_INPUT_SEED);
