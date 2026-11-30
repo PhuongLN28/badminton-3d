@@ -50,6 +50,13 @@ export interface RallyState {
   seed: number;
   /** Last player who hit the shuttle; that player cannot hit again until the opponent hits or it lands. */
   lastHitter: PlayerIndex | null;
+  /**
+   * Whether rackets can hit the shuttle. `MatchSim` turns it off outside MENU and RALLY (D-032);
+   * the default `true` keeps the free-practice behavior of Phase 3.
+   */
+  hitsEnabled: boolean;
+  /** Whether each player may start a jump (serve lock, D-032); a jump already under way is not cut short. */
+  canJump: [boolean, boolean];
   /** Temporary Phase 2 bounce off the player boxes, used by the debug lab only. */
   autoReturnEnabled: boolean;
   /** Events of the latest `stepRally`; the array is reused, so copy what must be kept. */
@@ -80,6 +87,8 @@ export function createRallyState(seed: number = DEFAULT_RNG_SEED): RallyState {
     rng: createRng(safeSeed),
     seed: safeSeed,
     lastHitter: null,
+    hitsEnabled: true,
+    canJump: [true, true],
     autoReturnEnabled: DEBUG_AUTO_RETURN,
     events: [],
     moveInputs: [
@@ -122,6 +131,32 @@ export function tossPracticeShuttle(s: RallyState, player: PlayerIndex): void {
     },
     { x: 0, y: PRACTICE_TOSS_VY, z: 0 },
   );
+}
+
+/**
+ * Get both players ready for a serve without allocating: both swings back to READY (button, kind and
+ * `hasHit` cleared, mirrored into `PlayerState.swingState`), the shuttle idle at rest where it is and
+ * the double-hit lock released. `swing.ts` is untouched; the caller owns positions and the flags
+ * `hitsEnabled` / `canJump`. Everything is reset in place because callers hold references to `s`,
+ * `s.shuttle` and the swing objects.
+ */
+export function resetRallyForServe(s: RallyState): void {
+  for (const swing of s.swings) {
+    swing.phase = 'READY';
+    swing.elapsedTicks = 0;
+    swing.button = null;
+    swing.kind = null;
+    swing.aim = 0;
+    swing.hasHit = false;
+  }
+  s.players[0].swingState = 'READY';
+  s.players[1].swingState = 'READY';
+  const shuttle = s.shuttle;
+  shuttle.state = 'idle';
+  shuttle.vel.x = 0;
+  shuttle.vel.y = 0;
+  shuttle.vel.z = 0;
+  s.lastHitter = null;
 }
 
 /**

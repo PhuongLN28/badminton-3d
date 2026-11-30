@@ -3,7 +3,7 @@ import { resolvePlayerBoxAutoReturn } from '../physics/collision';
 import { shuttleOrientation } from '../physics/orientation';
 import { sanitizeAndClampShuttle, stepShuttle } from '../physics/shuttle';
 import { detectSwingHit, predictSwingKind } from '../player/hitbox';
-import { stepPlayer } from '../player/playerSim';
+import { DEFAULT_PLAYER_PHYSICS_CONFIG, stepPlayer } from '../player/playerSim';
 import {
   activeElapsedTicks,
   advanceSwing,
@@ -19,6 +19,7 @@ import type { RallyState } from './rallyState';
 
 export {
   createRallyState,
+  resetRallyForServe,
   setRallyPlayerX,
   setRallySeed,
   spawnRallyShuttle,
@@ -62,7 +63,7 @@ function updatePlayer(
   moveInput.moveX = input.moveX * moveFactorFor(swing);
   moveInput.jump = input.jump;
   const state = s.players[player];
-  stepPlayer(state, moveInput, dtS);
+  stepPlayer(state, moveInput, dtS, DEFAULT_PLAYER_PHYSICS_CONFIG, s.canJump[player]);
   state.swingState = swing.phase;
 }
 
@@ -181,12 +182,15 @@ export function stepRally(
   }
 
   if (shuttle.state === 'flying') {
-    let bestFraction = considerHit(s, 0, NO_HIT_FRACTION);
+    let bestFraction = NO_HIT_FRACTION;
     let bestPlayer: PlayerIndex = 0;
-    const fractionOfP2 = considerHit(s, 1, bestFraction);
-    if (fractionOfP2 < bestFraction) {
-      bestFraction = fractionOfP2;
-      bestPlayer = 1;
+    if (s.hitsEnabled) {
+      bestFraction = considerHit(s, 0, NO_HIT_FRACTION);
+      const fractionOfP2 = considerHit(s, 1, bestFraction);
+      if (fractionOfP2 < bestFraction) {
+        bestFraction = fractionOfP2;
+        bestPlayer = 1;
+      }
     }
     if (bestFraction < NO_HIT_FRACTION) {
       applyHit(s, bestPlayer, bestFraction, tickNo, stepS);
