@@ -1,4 +1,5 @@
 import type { PlayerIndex, ReadonlyVec3 } from '@shared/types';
+import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
 import { createMatchUi, type MatchUi, type MatchUiView } from './ui/matchUi';
@@ -92,13 +93,18 @@ export interface GlobalInputDeps {
 /**
  * Attach the window-level keys (F3, Escape) and the tab-hide auto-pause. Player keys are not handled
  * here, they go through `KeyboardInputController` into `InputFrame`s.
+ *
+ * Keys are heard in the capture phase, because lil-gui stops `keydown` from bubbling out of its controls.
+ * F3 works wherever the focus is; Escape is left to the field while a text field has focus (typing).
+ * Capture listeners on `window` run in the order they were added, and the debug overlay toggles itself on F3
+ * in the capture phase too: attach this after `createDebugOverlay` so `onToggleDebug` sees the new state.
  * @returns A function that removes the listeners.
  */
 export function attachGlobalInput(deps: GlobalInputDeps): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.code === 'F3') {
       deps.onToggleDebug();
-    } else if (event.code === 'Escape' && !event.repeat) {
+    } else if (event.code === 'Escape' && !event.repeat && !isTextEntryTarget(event.target)) {
       deps.onTogglePause();
     }
   };
@@ -107,10 +113,10 @@ export function attachGlobalInput(deps: GlobalInputDeps): () => void {
       deps.onTabHidden();
     }
   };
-  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('visibilitychange', onVisibilityChange);
   return () => {
-    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }

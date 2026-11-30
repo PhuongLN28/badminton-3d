@@ -257,14 +257,6 @@ export function createShuttleLabGui(
   gameSpeedCtrl.onChange(() => callbacks.onChangeGameSpeed(state.gameSpeed));
   cameraModeCtrl.onChange(() => callbacks.onChangeCameraMode(state.cameraMode));
 
-  const stopKeyPropagation = (event: KeyboardEvent): void => {
-    if (event.code !== 'F3') {
-      event.stopPropagation();
-    }
-  };
-  gui.domElement.addEventListener('keydown', stopKeyPropagation);
-  gui.domElement.addEventListener('keyup', stopKeyPropagation);
-
   if (!initialVisible) {
     gui.hide();
   }
@@ -287,8 +279,6 @@ export function createShuttleLabGui(
         return;
       }
       disposed = true;
-      gui.domElement.removeEventListener('keydown', stopKeyPropagation);
-      gui.domElement.removeEventListener('keyup', stopKeyPropagation);
       gui.destroy();
     },
   };

@@ -12,8 +12,42 @@ export interface KeyEventLike {
 
 /** Minimal event target interface compatible with `window` and Node `EventTarget`. */
 export interface KeyboardListenerTarget {
-  addEventListener(type: string, listener: EventListener): void;
-  removeEventListener(type: string, listener: EventListener): void;
+  addEventListener(type: string, listener: EventListener, capture?: boolean): void;
+  removeEventListener(type: string, listener: EventListener, capture?: boolean): void;
+}
+
+/** `<input>` types that take no typed text; every other type (and an unknown one) counts as a text field. */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+]);
+
+/**
+ * Whether key presses aimed at `target` are text being typed: a text `<input>`, `<textarea>`, `<select>` or a
+ * content-editable element. Game keys and Escape are not game input there (a debug panel field, for example).
+ * Buttons, checkboxes and sliders are not text entry, so the game keeps its keys while they have focus.
+ * Duck typed, so it also works for a Node `EventTarget` in tests.
+ */
+export function isTextEntryTarget(target: EventTarget | null): boolean {
+  const el = target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
+  if (el === null || typeof el.tagName !== 'string') {
+    return false;
+  }
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  if (tag === 'INPUT') {
+    return !NON_TEXT_INPUT_TYPES.has(String(el.type).toLowerCase());
+  }
+  return el.isContentEditable === true;
 }
 
 const P1_SWING_CODES: Readonly<Record<string, Exclude<SwingButton, null>>> = {
@@ -152,6 +186,12 @@ export class KeyboardInputController {
 /**
  * Attach DOM `keydown`, `keyup`, `blur`, and optional `visibilitychange` listeners
  * to drive a `KeyboardInputController`, returning a cleanup function.
+ *
+ * `keydown` and `keyup` are heard in the capture phase: libraries such as lil-gui stop these events from
+ * bubbling out of their elements, which would swallow the game keys while one of their controls has focus.
+ * A `keydown` aimed at a text field is ignored (see `isTextEntryTarget`); a `keyup` is always handled so a
+ * key held while focus moved can never stay stuck. `blur` stays a plain listener: in the capture phase it would
+ * also fire for every element that loses focus and release the keys.
  */
 export function attachKeyboardListeners(
   target: KeyboardListenerTarget,
@@ -164,7 +204,7 @@ export function attachKeyboardListeners(
 ): () => void {
   const onKeyDown: EventListener = (rawEvent) => {
     const event = rawEvent as Event & Partial<KeyEventLike>;
-    if (typeof event.code === 'string') {
+    if (typeof event.code === 'string' && !isTextEntryTarget(rawEvent.target)) {
       controller.handleKeyDown({
         code: event.code,
         repeat: event.repeat ?? false,
@@ -193,14 +233,14 @@ export function attachKeyboardListeners(
     }
   };
 
-  target.addEventListener('keydown', onKeyDown);
-  target.addEventListener('keyup', onKeyUp);
+  target.addEventListener('keydown', onKeyDown, true);
+  target.addEventListener('keyup', onKeyUp, true);
   target.addEventListener('blur', onBlur);
   visibilityTarget?.addEventListener('visibilitychange', onVisibilityChange);
 
   return () => {
-    target.removeEventListener('keydown', onKeyDown);
-    target.removeEventListener('keyup', onKeyUp);
+    target.removeEventListener('keydown', onKeyDown, true);
+    target.removeEventListener('keyup', onKeyUp, true);
     target.removeEventListener('blur', onBlur);
     visibilityTarget?.removeEventListener('visibilitychange', onVisibilityChange);
   };
