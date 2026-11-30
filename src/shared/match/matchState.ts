@@ -1,0 +1,299 @@
+import { DEFAULT_MATCH_CONFIG, DT, PLAYER_INITIAL_X } from '../config';
+import { scoringRulesFor } from '../rules/scoring';
+import { drawFirstServer, serveContactOut, serveStartX } from '../rules/serve';
+import type {
+  AimDirection,
+  DifficultyPreset,
+  GameMode,
+  GamesToWin,
+  InputFrame,
+  MatchConfig,
+  MatchPhase,
+  PlayerIndex,
+  PointsToWin,
+  PressedSwingButton,
+  ScoringRules,
+  Vec3,
+} from '../types';
+import {
+  createRallyState,
+  resetRallyForServe,
+  setRallyPlayerX,
+  setRallySeed,
+  type RallyState,
+} from './rallyState';
+
+/** Serve in progress during AWAIT_SERVE: the button pressed and how long the racket has been winding up. */
+export interface ServeProgress {
+  /** True from the press until the automatic racket contact. */
+  pending: boolean;
+  /** Button that started the serve, or null while nothing is pending. */
+  button: PressedSwingButton | null;
+  /** Aim captured at the press. */
+  aim: AimDirection;
+  /** Ticks since the press tick (ticks); the press tick has value 0. */
+  windupTicks: number;
+}
+
+/**
+ * Mutable state of a whole match: the rally plus rules, score and the phase machine (GAME_SPEC §7.4).
+ * `MatchSim` keeps exactly one `RallyState` for its lifetime and resets it in place, because the client
+ * holds references to `rally`, `rally.shuttle` and the players.
+ */
+export interface MatchState {
+  /** The only rally state: players, swings, shuttle, RNG, tick counter and the latest events. */
+  rally: RallyState;
+  /** Match configuration (mutated in place by `applyMatchConfig`). */
+  cfg: MatchConfig;
+  /** Scoring rules derived from `cfg` (points to win, lead, cap, games). */
+  rules: ScoringRules;
+  /** Current phase of the match flow. */
+  phase: MatchPhase;
+  /** Phase the match was paused from, or null while not paused. */
+  pausedFrom: MatchPhase | null;
+  /** Ticks spent in the current phase (ticks); 0 on entering it, kept while paused. */
+  phaseTicks: number;
+  /** Length of the current phase (ticks), 0 when the phase has no time limit. */
+  phaseDurationTicks: number;
+  /** Step duration (s): `DT * gameSpeed`. */
+  stepDtS: number;
+  /** Points of P1 and P2 in the current game (points). */
+  score: [number, number];
+  /** Games won by P1 and P2 (games). */
+  games: [number, number];
+  /** Number of the game in progress, starting at 1. */
+  gameNumber: number;
+  /** Final score of every finished game, in order (points); allocated only when a game ends. */
+  gameScores: Array<[number, number]>;
+  /** Player who serves the next rally; the other one receives. */
+  server: PlayerIndex;
+  /** True while the server holds the shuttle in hand (the shuttle state stays `idle`, D-028). */
+  shuttleHeld: boolean;
+  /** Serve being wound up during AWAIT_SERVE. */
+  serve: ServeProgress;
+  /** True while the shuttle is the serve and the receiver has not touched it yet. */
+  serveInPlay: boolean;
+  /** Last player who hit the shuttle in this rally; unlike `rally.lastHitter` it survives a landing. */
+  lastHitter: PlayerIndex | null;
+  /** True when the shuttle touched the net since the most recent hit. */
+  netTouched: boolean;
+  /** Rallies finished in the current game; always equals `score[0] + score[1]`. */
+  ralliesInGame: number;
+  /** Winner of the match once MATCH_END is reached, otherwise null. */
+  matchWinner: PlayerIndex | null;
+  /** Landing x (m) requested by `forceLanding`, applied on the next RALLY step. */
+  pendingForcedLandX: number | null;
+  /** Inputs handed to the rally with swing and jump filters applied; preallocated and reused. */
+  maskedInputs: [InputFrame, InputFrame];
+  /** Racket contact point of the serve under construction (m), reused. */
+  serveContact: Vec3;
+}
+
+/** A frame without any input; players stand still while it is applied. */
+export const NEUTRAL_INPUT: Readonly<InputFrame> = Object.freeze({
+  moveX: 0,
+  jump: false,
+  swing: null,
+  aim: 0,
+});
+
+/** Both players idle (MATCH_INTRO and SERVE_SETUP). */
+export const NEUTRAL_INPUTS: readonly [Readonly<InputFrame>, Readonly<InputFrame>] = [
+  NEUTRAL_INPUT,
+  NEUTRAL_INPUT,
+];
+
+const MODES: readonly GameMode[] = ['pve', 'local', 'online'];
+const DIFFICULTIES: readonly DifficultyPreset[] = ['easy', 'normal', 'hard'];
+const POINT_PRESETS: readonly PointsToWin[] = [5, 11, 21];
+const GAME_COUNTS: readonly GamesToWin[] = [1, 2];
+
+/** Copy `src` into `dst`, dropping the swing button unless `keepSwing`. Allocation free. */
+export function copyInputFrame(dst: InputFrame, src: Readonly<InputFrame>, keepSwing: boolean): void {
+  dst.moveX = src.moveX;
+  dst.jump = src.jump;
+  dst.swing = keepSwing ? src.swing : null;
+  dst.aim = src.aim;
+}
+
+/** The opponent of `player`. */
+export function otherPlayer(player: PlayerIndex): PlayerIndex {
+  return player === 0 ? 1 : 0;
+}
+
+/**
+ * Merge `patch` into `cfg` in place. A field that is missing or invalid (unknown mode, preset, a
+ * non-finite or non-positive game speed) is skipped with a warning, so the config stays valid.
+ */
+function mergeConfigInto(cfg: MatchConfig, patch: Readonly<Partial<MatchConfig>>): void {
+  if (patch.mode !== undefined) {
+    if (MODES.includes(patch.mode)) cfg.mode = patch.mode;
+    else console.warn(`matchState: unknown mode ${String(patch.mode)} ignored`);
+  }
+  if (patch.difficulty !== undefined) {
+    if (DIFFICULTIES.includes(patch.difficulty)) cfg.difficulty = patch.difficulty;
+    else console.warn(`matchState: unknown difficulty ${String(patch.difficulty)} ignored`);
+  }
+  if (patch.pointsToWin !== undefined) {
+    if (POINT_PRESETS.includes(patch.pointsToWin)) cfg.pointsToWin = patch.pointsToWin;
+    else console.warn(`matchState: unknown pointsToWin ${String(patch.pointsToWin)} ignored`);
+  }
+  if (patch.gamesToWin !== undefined) {
+    if (GAME_COUNTS.includes(patch.gamesToWin)) cfg.gamesToWin = patch.gamesToWin;
+    else console.warn(`matchState: unknown gamesToWin ${String(patch.gamesToWin)} ignored`);
+  }
+  if (patch.gameSpeed !== undefined) {
+    if (Number.isFinite(patch.gameSpeed) && patch.gameSpeed > 0) cfg.gameSpeed = patch.gameSpeed;
+    else console.warn(`matchState: invalid gameSpeed ${String(patch.gameSpeed)} ignored`);
+  }
+  if (patch.seed !== undefined) {
+    if (Number.isFinite(patch.seed)) cfg.seed = patch.seed >>> 0;
+    else console.warn(`matchState: invalid seed ${String(patch.seed)} ignored`);
+  }
+}
+
+/**
+ * Apply a configuration patch in place and refresh the derived `rules` and `stepDtS`.
+ * The length of the phase already running is not changed (D-036).
+ */
+export function applyMatchConfig(m: MatchState, patch: Readonly<Partial<MatchConfig>>): void {
+  mergeConfigInto(m.cfg, patch);
+  Object.assign(m.rules, scoringRulesFor(m.cfg));
+  m.stepDtS = DT * m.cfg.gameSpeed;
+}
+
+/**
+ * Create a match in MENU (free practice sandbox, D-025) with both players at their start spots.
+ *
+ * @param cfg Configuration over `DEFAULT_MATCH_CONFIG`; invalid fields are ignored with a warning.
+ * @param seed 32-bit seed of the rally RNG for the sandbox; defaults to `cfg.seed`.
+ */
+export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?: number): MatchState {
+  const config: MatchConfig = { ...DEFAULT_MATCH_CONFIG };
+  mergeConfigInto(config, cfg);
+  const rules = scoringRulesFor(config);
+  return {
+    rally: createRallyState(seed ?? config.seed),
+    cfg: config,
+    rules,
+    phase: 'MENU',
+    pausedFrom: null,
+    phaseTicks: 0,
+    phaseDurationTicks: 0,
+    stepDtS: DT * config.gameSpeed,
+    score: [0, 0],
+    games: [0, 0],
+    gameNumber: 1,
+    gameScores: [],
+    server: 0,
+    shuttleHeld: false,
+    serve: { pending: false, button: null, aim: 0, windupTicks: 0 },
+    serveInPlay: false,
+    lastHitter: null,
+    netTouched: false,
+    ralliesInGame: 0,
+    matchWinner: null,
+    pendingForcedLandX: null,
+    maskedInputs: [
+      { moveX: 0, jump: false, swing: null, aim: 0 },
+      { moveX: 0, jump: false, swing: null, aim: 0 },
+    ],
+    serveContact: { x: 0, y: 0, z: 0 },
+  };
+}
+
+/** Clear the serve wind-up bookkeeping. */
+export function clearServe(serve: ServeProgress): void {
+  serve.pending = false;
+  serve.button = null;
+  serve.aim = 0;
+  serve.windupTicks = 0;
+}
+
+/**
+ * Put the shuttle in the hand of the server: at the serve contact point, at rest, state `idle` (D-028).
+ * Allocation free.
+ */
+export function holdShuttle(m: MatchState): void {
+  const rally = m.rally;
+  const holder = rally.players[m.server];
+  const shuttle = rally.shuttle;
+  serveContactOut(holder.x, holder.y, holder.facing, shuttle.pos);
+  shuttle.vel.x = 0;
+  shuttle.vel.y = 0;
+  shuttle.vel.z = 0;
+  shuttle.state = 'idle';
+}
+
+/** Clear the per-rally rule bookkeeping (who hit last, serve in play, net contact, forced landing). */
+function clearRallyFlags(m: MatchState): void {
+  clearServe(m.serve);
+  m.serveInPlay = false;
+  m.lastHitter = null;
+  m.netTouched = false;
+  m.pendingForcedLandX = null;
+}
+
+/**
+ * Teleport both players to their serve spots and get the serve ready (D-029): the server stands at
+ * `SERVER_X`, the receiver at `RECEIVER_X`, both at rest on the ground with READY swings. The shuttle
+ * sits in the hand of the server, `hitsEnabled` is off and the server may not jump.
+ */
+export function placeForServe(m: MatchState): void {
+  const rally = m.rally;
+  const server = m.server;
+  const receiver = otherPlayer(server);
+  setRallyPlayerX(rally, server, serveStartX(server, 'server'));
+  setRallyPlayerX(rally, receiver, serveStartX(receiver, 'receiver'));
+  resetRallyForServe(rally);
+  rally.hitsEnabled = false;
+  rally.canJump[server] = false;
+  rally.canJump[receiver] = true;
+  m.shuttleHeld = true;
+  clearRallyFlags(m);
+  holdShuttle(m);
+}
+
+/** Zero the score, games, game counter and the winner (a new match or a return to MENU). */
+function resetScoreboard(m: MatchState): void {
+  m.score[0] = 0;
+  m.score[1] = 0;
+  m.games[0] = 0;
+  m.games[1] = 0;
+  m.gameNumber = 1;
+  m.gameScores.length = 0;
+  m.ralliesInGame = 0;
+  m.matchWinner = null;
+}
+
+/**
+ * Entry action of MENU (D-025): the free practice sandbox of Phase 3. Players stand at the start spots
+ * `-PLAYER_INITIAL_X` and `PLAYER_INITIAL_X` and may jump, swings are READY, the shuttle rests idle, rackets can hit
+ * and no rule or score applies.
+ */
+export function resetSandbox(m: MatchState): void {
+  const rally = m.rally;
+  setRallyPlayerX(rally, 0, -PLAYER_INITIAL_X);
+  setRallyPlayerX(rally, 1, PLAYER_INITIAL_X);
+  resetRallyForServe(rally);
+  rally.hitsEnabled = true;
+  rally.canJump[0] = true;
+  rally.canJump[1] = true;
+  m.shuttleHeld = false;
+  m.server = 0;
+  m.pausedFrom = null;
+  clearRallyFlags(m);
+  resetScoreboard(m);
+}
+
+/**
+ * Entry action of MATCH_INTRO: a fresh match with the current `cfg`. Scores and games go to zero, the
+ * rally RNG is reseeded with `cfg.seed`, the first server is drawn from that seed (D-037) and the players
+ * are placed for the first serve.
+ */
+export function resetForNewMatch(m: MatchState): void {
+  resetScoreboard(m);
+  setRallySeed(m.rally, m.cfg.seed);
+  m.server = drawFirstServer(m.cfg.seed);
+  placeForServe(m);
+}
