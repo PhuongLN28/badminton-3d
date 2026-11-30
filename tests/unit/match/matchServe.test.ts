@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { DT, SERVE_CONTACT_OFFSET_X, SERVE_CONTACT_Y } from '@shared/config';
 import { serveWindupTicks } from '@shared/match/stateMachine';
 import {
   IDLE_PAIR,
   holdPair,
   copyEvents,
+  expectNoFailureWarnings,
   mutable,
   ofType,
   pressPair,
@@ -16,11 +17,14 @@ import {
 /** Ticks the serve wind-up lasts (ticks): `SERVE_WINDUP` 0.15 s at 120 Hz. */
 const SERVE_WINDUP_TICKS = 18;
 
+let warn: MockInstance;
+
 beforeEach(() => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
+  expectNoFailureWarnings(warn);
   vi.restoreAllMocks();
 });
 
@@ -134,6 +138,46 @@ describe('luồng giao cầu (D-027, D-028)', () => {
     expect(sim.state.score).toEqual([0, 1]);
     expect(sim.state.server).toBe(1);
     expect(sim.state.shuttleHeld).toBe(false);
+  });
+
+  it('cầu về tay người giao mỗi tick ở MATCH_INTRO, SERVE_SETUP và AWAIT_SERVE, dù bị dịch đi chỗ khác (D-028)', () => {
+    const sim = startedMatch(0);
+    const shuttle = mutable(sim).rally.shuttle;
+    const hand = { x: -2.6 + SERVE_CONTACT_OFFSET_X, y: SERVE_CONTACT_Y, z: 0 };
+    for (const phase of ['MATCH_INTRO', 'SERVE_SETUP', 'AWAIT_SERVE'] as const) {
+      stepUntilPhase(sim, phase);
+      expect(sim.state.phase).toBe(phase);
+      shuttle.pos.x = 50;
+      shuttle.pos.y = 9;
+      shuttle.vel.y = 3;
+      sim.step(IDLE_PAIR);
+      expect(sim.state.phase).toBe(phase);
+      expect(shuttle.pos).toEqual(hand);
+      expect(shuttle.vel).toEqual({ x: 0, y: 0, z: 0 });
+      expect(shuttle.state).toBe('idle');
+    }
+  });
+
+  it('đổi tốc độ game giữa lúc wind-up không đổi độ dài wind-up đã chốt lúc nhấn (D-036)', () => {
+    for (const [first, second] of [
+      [1, 1.3],
+      [1.3, 1],
+    ] as const) {
+      const sim = startedMatch(0, { gameSpeed: first });
+      stepUntilPhase(sim, 'AWAIT_SERVE');
+      const total = serveWindupTicks(DT * first);
+      expect(total).toBe(first === 1 ? 18 : 14);
+      sim.step(pressPair(0, 'high'));
+      expect(sim.state.serve.windupTotalTicks).toBe(total);
+      stepN(sim, 3);
+      expect(sim.setGameSpeed(second)).toBe(true);
+      expect(serveWindupTicks(DT * second)).not.toBe(total);
+      stepN(sim, total - 3 - 1);
+      expect(sim.state.phase).toBe('AWAIT_SERVE');
+      stepN(sim, 1);
+      expect(sim.state.phase).toBe('RALLY');
+      expect(sim.state.serve.windupTotalTicks).toBe(0);
+    }
   });
 
   it('pause giữa lúc giao: cú giao đang wind-up giữ nguyên, resume thì hoàn tất đúng tick', () => {

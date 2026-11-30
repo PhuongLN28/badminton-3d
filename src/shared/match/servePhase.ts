@@ -50,6 +50,7 @@ function startServe(m: MatchState, server: PlayerIndex, input: Readonly<InputFra
   m.serve.button = button;
   m.serve.aim = input.aim;
   m.serve.windupTicks = 0;
+  m.serve.windupTotalTicks = serveWindupTicks(m.stepDtS);
   rally.events.push({ type: 'swing', tick: rally.tick, player: server, kind: 'serve', button });
 }
 
@@ -81,7 +82,7 @@ export function stepAwaitServe(
   } else {
     startServe(m, server, serverInput);
   }
-  if (m.serve.pending && m.serve.windupTicks >= serveWindupTicks(m.stepDtS)) {
+  if (m.serve.pending && m.serve.windupTicks >= m.serve.windupTotalTicks) {
     launchServe(m);
   }
 }

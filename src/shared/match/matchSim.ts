@@ -19,6 +19,7 @@ import {
   NEUTRAL_INPUTS,
   copyInputFrame,
   createMatchState,
+  holdShuttle,
   otherPlayer,
   type MatchState,
 } from './matchState';
@@ -193,6 +194,7 @@ export function stepMatch(m: MatchState, inputs: InputPair): readonly SimEvent[]
       case 'MATCH_INTRO':
       case 'SERVE_SETUP':
         stepRally(m.rally, NEUTRAL_INPUTS, m.stepDtS);
+        holdShuttle(m);
         break;
       case 'AWAIT_SERVE':
         stepAwaitServe(m, inputs);

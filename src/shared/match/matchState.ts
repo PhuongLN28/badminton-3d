@@ -33,6 +33,8 @@ export interface ServeProgress {
   aim: AimDirection;
   /** Ticks since the press tick (ticks); the press tick has value 0. */
   windupTicks: number;
+  /** Length of this serve's wind-up (ticks), fixed at the press so a game speed change cannot alter it (D-036). */
+  windupTotalTicks: number;
 }
 
 /**
@@ -187,7 +189,7 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
     gameScores: [],
     server: 0,
     shuttleHeld: false,
-    serve: { pending: false, button: null, aim: 0, windupTicks: 0 },
+    serve: { pending: false, button: null, aim: 0, windupTicks: 0, windupTotalTicks: 0 },
     serveInPlay: false,
     lastHitter: null,
     netTouched: false,
@@ -208,6 +210,7 @@ export function clearServe(serve: ServeProgress): void {
   serve.button = null;
   serve.aim = 0;
   serve.windupTicks = 0;
+  serve.windupTotalTicks = 0;
 }
 
 /**
