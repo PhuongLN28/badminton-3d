@@ -13,5 +13,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Transform the entry module before the first page request so a cold dev server does not stall e2e page loads (D-040).
+    warmup: { clientFiles: ['./src/client/main.ts'] },
   },
+  // Pre-bundle heavy dependencies at startup instead of on first import.
+  optimizeDeps: { include: ['three', 'lil-gui'] },
 });
