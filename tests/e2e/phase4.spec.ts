@@ -260,6 +260,94 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
     expect(watch.pageErrors).toEqual([]);
   });
 
+  test('phím game, Esc và F3 vẫn hoạt động khi focus ở bảng debug lil-gui, trừ khi đang gõ vào ô nhập', async ({
+    page,
+  }) => {
+    const watch = watchConsole(page);
+    await page.goto('/?test=1&debug=1');
+    const seed = seedWithFirstServer(0);
+    await page.evaluate(
+      ({ s, ticks }) => {
+        const hooks = window.__BADMINTON__!;
+        hooks.pause();
+        hooks.startMatch({ pointsToWin: 5, gamesToWin: 1, seed: s });
+        hooks.step(ticks);
+      },
+      { s: seed, ticks: TICKS_TO_AWAIT_SERVE },
+    );
+    expect((await getState(page)).phase).toBe('AWAIT_SERVE');
+
+    const lab = page.getByTestId('shuttle-lab-gui');
+    const labTitle = lab.locator('.lil-title').first();
+    const gravityToggle = page.getByTestId('shuttle-lab-gravity');
+    const numberInput = lab.locator('input[type="text"]').first();
+    /** Hold `code` for 30 stepped ticks, let P1 come to rest (60 more ticks) and return how far it moved along x (m). */
+    const holdAndMeasure = async (code: string): Promise<number> => {
+      const startX = (await getState(page)).players[0].x;
+      await page.keyboard.down(code);
+      await page.evaluate(() => window.__BADMINTON__!.step(30));
+      await page.keyboard.up(code);
+      await page.evaluate(() => window.__BADMINTON__!.step(60));
+      return (await getState(page)).players[0].x - startX;
+    };
+
+    // lil-gui stops key events from bubbling to the window: the panel's own handler on the title button and
+    // lil-gui's handler on every control row. The game must still see its keys there.
+    await labTitle.focus();
+    await expect(labTitle).toBeFocused();
+    const movedBack = await holdAndMeasure('KeyA');
+    expect.soft(movedBack, 'P1 chạy lùi bằng A khi focus ở nút tiêu đề lil-gui').toBeLessThan(-0.1);
+    await gravityToggle.focus();
+    await expect(gravityToggle).toBeFocused();
+    const movedBackFromToggle = await holdAndMeasure('KeyA');
+    expect
+      .soft(movedBackFromToggle, 'P1 chạy lùi bằng A khi focus ở một control lil-gui')
+      .toBeLessThan(-0.1);
+
+    await page.keyboard.press('F3');
+    await expect.soft(page.getByTestId('debug-overlay'), 'F3 ẩn bảng debug').toBeHidden();
+    await expect.soft(lab, 'F3 cũng ẩn bảng lil-gui').toBeHidden();
+    await page.keyboard.press('F3');
+    await expect.soft(page.getByTestId('debug-overlay')).toBeVisible();
+    await expect.soft(lab).toBeVisible();
+
+    // Typing into a number field of the panel is not a game input: no move and no pause, the field keeps Escape.
+    await numberInput.focus();
+    await expect(numberInput).toBeFocused();
+    const movedWhileTyping = await holdAndMeasure('KeyA');
+    await page.keyboard.press('Escape');
+    const typing = await getState(page);
+    expect(movedWhileTyping).toBe(0);
+    expect(typing.phase).toBe('AWAIT_SERVE');
+    await expect(page.getByTestId('pause-menu')).toBeHidden();
+
+    // Back on the title button, Esc pauses the match; so it does from a control row after resuming.
+    await numberInput.blur();
+    await labTitle.focus();
+    await expect(labTitle).toBeFocused();
+    await page.keyboard.press('Escape');
+    const paused = await getState(page);
+    expect.soft(paused.phase, 'Esc tạm dừng khi focus ở nút tiêu đề lil-gui').toBe('PAUSED');
+    expect.soft(paused.pausedFrom).toBe('AWAIT_SERVE');
+    await expect.soft(page.getByTestId('pause-menu')).toBeVisible();
+
+    await page.evaluate(() => window.__BADMINTON__!.resume());
+    await page.getByTestId('pause-resume').click();
+    await gravityToggle.focus();
+    await expect(gravityToggle).toBeFocused();
+    await page.keyboard.press('Escape');
+    const pausedFromToggle = await getState(page);
+    expect.soft(pausedFromToggle.phase, 'Esc tạm dừng khi focus ở một control lil-gui').toBe('PAUSED');
+
+    console.log(
+      `lil-gui focus: movedBack=${movedBack.toFixed(3)} movedFromToggle=${movedBackFromToggle.toFixed(3)}` +
+        ` typingMove=${movedWhileTyping} typingPhase=${typing.phase} escPhase=${paused.phase}` +
+        ` pausedFrom=${paused.pausedFrom} escFromToggle=${pausedFromToggle.phase}`,
+    );
+    expect(watch.consoleErrors).toEqual([]);
+    expect(watch.pageErrors).toEqual([]);
+  });
+
   test('P4-E04 chơi nhanh bằng hook tới hết ván 5 điểm: màn kết quả có người thắng đúng', async ({
     page,
   }) => {
