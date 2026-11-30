@@ -66,7 +66,7 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
     page,
   }) => {
     const watch = watchConsole(page);
-    await page.goto('/?test=1');
+    await page.goto('/?test=1&debug=1');
     const seed = seedWithFirstServer(0);
 
     await page.evaluate((s) => {
@@ -108,6 +108,16 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
         ` winding=${winding.phase} rally=${rally.phase} tick=${rally.tick}` +
         ` serve=${serves[0]?.shot} hit=${hits[0]?.shot}/${hits[0]?.swing}`,
     );
+
+    // The debug lab panel only drives the MENU sandbox: in a match its reverse button and its
+    // auto-return switch must leave the simulation alone (D-025).
+    await page.getByTestId('shuttle-lab-reverse').click();
+    await page.getByTestId('shuttle-lab-auto-return').click();
+    await expect(page.getByTestId('shuttle-lab-auto-return')).not.toBeChecked();
+    const afterLab = await getState(page);
+    expect(afterLab.shuttle.vx).toBe(rally.shuttle.vx);
+    expect(afterLab.shuttle.vy).toBe(rally.shuttle.vy);
+    expect(afterLab.shuttle.vz).toBe(rally.shuttle.vz);
 
     expect(rally.phase).toBe('RALLY');
     expect(rally.shuttle.state).toBe('flying');
@@ -174,6 +184,8 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
     expect(result.popupReason).toBe('IN');
     await expect(page.getByTestId('score-p1')).toHaveText('1');
     await expect(page.getByTestId('score-p2')).toHaveText('0');
+    // The loop is paused by the hook, so no game time passes and the popup must still be there.
+    await expect(page.getByTestId('rally-popup')).toBeVisible();
     expect(watch.consoleErrors).toEqual([]);
     expect(watch.pageErrors).toEqual([]);
   });
@@ -220,6 +232,25 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
       `P4-E03 pausedFrom=${paused.pausedFrom} frozenTick=${frozenTick} afterStep=${afterStep}` +
         ` resumedPhase=${resumed.phase} finalTick=${(await getState(page)).tick}`,
     );
+
+    // Esc pauses and Esc resumes; the pause menu follows.
+    await page.keyboard.press('Escape');
+    expect((await getState(page)).phase).toBe('PAUSED');
+    await expect(page.getByTestId('pause-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect((await getState(page)).phase).not.toBe('PAUSED');
+    await expect(page.getByTestId('pause-menu')).toBeHidden();
+
+    // "Chơi lại" replays the seed that startMatch was given: the same player serves first every time.
+    const restartedServers: PlayerIndex[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press('Escape');
+      await page.getByTestId('pause-restart').click();
+      const restarted = await getState(page);
+      expect(restarted.phase).toBe('MATCH_INTRO');
+      restartedServers.push(restarted.server);
+    }
+    expect(restartedServers).toEqual([0, 0, 0]);
 
     const resumedAt = FLOW_ORDER.indexOf(resumed.phase);
     expect(resumed.phase).not.toBe('PAUSED');
