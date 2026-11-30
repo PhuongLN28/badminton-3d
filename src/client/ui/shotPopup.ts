@@ -30,7 +30,10 @@ const TIMING_CLASSES = [
 
 type TimingClass = (typeof TIMING_CLASSES)[number];
 
-/** Timing label and style class for a hit. An OK grade is early when the offset is negative. */
+/**
+ * Timing label and style class for a hit. For an OK grade a negative offset is shown as LATE (MUỘN):
+ * the shuttle was already inside the hitbox when ACTIVE began, so the player pressed too late (D-043).
+ */
 function timingView(ev: Readonly<HitEvent>): { label: string; cls: TimingClass } {
   if (ev.timing === 'PERFECT') {
     return { label: VI.shotPopup.timingPerfect, cls: 'shot-popup--perfect' };
@@ -39,8 +42,8 @@ function timingView(ev: Readonly<HitEvent>): { label: string; cls: TimingClass }
     return { label: VI.shotPopup.timingGood, cls: 'shot-popup--good' };
   }
   return ev.timingOffsetS < 0
-    ? { label: VI.shotPopup.timingEarly, cls: 'shot-popup--early' }
-    : { label: VI.shotPopup.timingLate, cls: 'shot-popup--late' };
+    ? { label: VI.shotPopup.timingLate, cls: 'shot-popup--late' }
+    : { label: VI.shotPopup.timingEarly, cls: 'shot-popup--early' };
 }
 
 /**
