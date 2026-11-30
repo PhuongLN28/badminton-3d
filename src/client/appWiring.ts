@@ -152,6 +152,7 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
     tossShuttle: (player) => deps.launchToss(player),
     setPlayerX: (player, x) => {
       host.setPlayerX(player, x);
+      deps.afterControl();
     },
     forceLanding: (x) => {
       host.forceLanding(x);
