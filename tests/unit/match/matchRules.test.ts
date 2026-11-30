@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { DT, SERVE_CONTACT_OFFSET_X } from '@shared/config';
-import { applyRallyEvents, createMatchSim } from '@shared/match/matchSim';
+import { applyRallyEvents, createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import {
   createRallyState,
   spawnRallyShuttle,
   stepRally,
   tossPracticeShuttle,
 } from '@shared/match/rallySim';
-import type { PlayerIndex, Vec3 } from '@shared/types';
+import type { PlayerIndex, SimEvent, Vec3 } from '@shared/types';
 import shuttleRef from '../../fixtures/shuttle_reference.json';
 import {
   IDLE_PAIR,
   SEED_P2_SERVES,
   copyEvents,
   createRandomInputs,
+  expectNoFailureWarnings,
   mutable,
   ofType,
   playPointWonBy,
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  expectNoFailureWarnings(warn);
   vi.restoreAllMocks();
 });
 
@@ -143,6 +145,88 @@ describe('luật trong pha cầu', () => {
     expect(ofType(events, 'swing')).toHaveLength(0);
     expect(sim.state.rally.swings[0].phase).toBe('READY');
     expect(sim.state.rally.hitsEnabled).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The receiver returns the serve (D-034)
+// ---------------------------------------------------------------------------
+
+/** Step of the RALLY, counted from the launch, on which P2 presses soft; 201..204 all return the serve with a DROP. */
+const RETURN_PRESS_STEP = 202;
+
+/**
+ * P1 serves high, P2 waits at x = 6.0 where the serve comes down and presses soft on RALLY step
+ * `RETURN_PRESS_STEP`. `serveTouchedNet` marks the serve as net-touched beforehand. Steps until the return hit (inclusive) and returns the events of those steps.
+ */
+function serveAndReturn(sim: MatchSim, serveTouchedNet = false): SimEvent[] {
+  servePoint(sim, 'high');
+  mutable(sim).rally.players[1].x = 6.0;
+  // A serve that clipped the net is net-touched only until the receiver hits it.
+  mutable(sim).netTouched = serveTouchedNet;
+  const events: SimEvent[] = [];
+  for (let step = 1; step <= 400 && sim.state.phase === 'RALLY'; step += 1) {
+    const stepEvents = copyEvents(sim.step(step === RETURN_PRESS_STEP ? pressPair(1, 'soft') : IDLE_PAIR));
+    events.push(...stepEvents);
+    if (ofType(stepEvents, 'hit').length > 0) {
+      return events;
+    }
+  }
+  throw new Error('P2 never returned the serve');
+}
+
+describe('người nhận đánh trả quả giao (D-034)', () => {
+  it('cú trả của người nhận kết thúc quả giao: serveInPlay tắt, lastHitter là người nhận, netTouched xóa; cầu rơi sân người giao thì IN và người nhận thắng', () => {
+    const sim = startedMatch(0);
+    const events = serveAndReturn(sim, true);
+    const hit = ofType(events, 'hit')[0];
+    expect(hit).toMatchObject({ hitter: 1, shot: 'DROP' });
+    expect(sim.state.phase).toBe('RALLY');
+    expect(sim.state.serveInPlay).toBe(false);
+    expect(sim.state.lastHitter).toBe(1);
+    expect(sim.state.netTouched).toBe(false);
+
+    const rest = stepUntilPhase(sim, 'POINT_END', 1000);
+    const land = ofType(rest, 'land')[0];
+    expect(land?.x).toBeLessThan(0);
+    expect(land?.x).toBeGreaterThan(-1.98);
+    // The shuttle lands inside the short service distance of the server's court, which is legal for a return.
+    expect(ofType(rest, 'rallyEnd')).toEqual([
+      { type: 'rallyEnd', tick: land?.tick, winner: 1, reason: 'IN' },
+    ]);
+    expect(sim.state.score).toEqual([0, 1]);
+  });
+
+  it('cú trả rơi về sân người nhận thì người giao thắng với lý do IN, không phải SERVE_SHORT', () => {
+    const sim = startedMatch(0);
+    serveAndReturn(sim);
+    expect(sim.state.serveInPlay).toBe(false);
+    sim.forceLanding(1.0);
+    const events = copyEvents(sim.step(IDLE_PAIR));
+    expect(ofType(events, 'rallyEnd')).toEqual([
+      { type: 'rallyEnd', tick: sim.state.rally.tick, winner: 0, reason: 'IN' },
+    ]);
+    expect(sim.state.score).toEqual([1, 0]);
+    expect(sim.state.server).toBe(0);
+  });
+
+  it('cú trả chạm lưới rồi rơi về sân người nhận thì người nhận thua với lý do NET, không phải SERVE_SHORT', () => {
+    const sim = startedMatch(0);
+    serveAndReturn(sim);
+    const m = mutable(sim);
+    expect(m.lastHitter).toBe(1);
+    const { p0, v0 } = fixtureShot('smash_into_net');
+    // The fixture is a P1 shot; mirror it so it comes from P2.
+    spawnRallyShuttle(m.rally, { x: -p0.x, y: p0.y, z: 0 }, { x: -v0.x, y: v0.y, z: 0 });
+    const events = stepUntilPhase(sim, 'POINT_END', 600);
+    expect(ofType(events, 'netHit')).toHaveLength(1);
+    const land = ofType(events, 'land')[0];
+    expect(land?.x).toBeGreaterThan(0);
+    expect(land?.x).toBeLessThan(1.98);
+    expect(ofType(events, 'rallyEnd')).toEqual([
+      { type: 'rallyEnd', tick: land?.tick, winner: 0, reason: 'NET' },
+    ]);
+    expect(sim.state.score).toEqual([1, 0]);
   });
 });
 
