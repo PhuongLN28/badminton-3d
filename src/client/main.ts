@@ -230,6 +230,7 @@ function bootstrap(): void {
     hitboxDebug.setVisible(visible);
   };
 
+  let prevDebugSetting = initialSettings.debugEnabled;
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
     initialSettings,
     onUiClick: () => {
@@ -242,7 +243,10 @@ function bootstrap(): void {
       audio.setMasterVolume(next.masterVolume);
       audio.setSfxVolume(next.sfxVolume);
       arena.setShadowsEnabled(next.shadowsEnabled);
-      setAllDebugVisible(next.debugEnabled);
+      if (next.debugEnabled !== prevDebugSetting) {
+        prevDebugSetting = next.debugEnabled;
+        setAllDebugVisible(next.debugEnabled);
+      }
     },
   });
   const refreshMatch = bridge.refresh;
