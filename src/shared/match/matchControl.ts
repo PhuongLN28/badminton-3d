@@ -1,9 +1,11 @@
 import { DT } from '../config';
-import type { MatchConfig, PlayerIndex, ReadonlyVec3 } from '../types';
+import type { DifficultyPreset, MatchConfig, PlayerIndex, ReadonlyVec3 } from '../types';
 import { changePhase, resumeMatch } from './matchFlow';
 import { applyMatchConfig, type MatchState } from './matchState';
 import { setRallyPlayerX, setRallySeed, spawnRallyShuttle, tossPracticeShuttle } from './rallySim';
 import { PAUSABLE_PHASES, canTransition } from './stateMachine';
+
+const DIFFICULTIES: readonly DifficultyPreset[] = ['easy', 'normal', 'hard'];
 
 /**
  * Pause the match (GAME_SPEC §7.4): only from MATCH_INTRO..GAME_END and never in an `online` match.
@@ -139,5 +141,16 @@ export function sandboxSetSeed(m: MatchState, seed: number): boolean {
   }
   m.cfg.seed = seed >>> 0;
   setRallySeed(m.rally, seed);
+  return true;
+}
+
+/** Sandbox: set the AI difficulty preset for the next match (MENU only). */
+export function setDifficulty(m: MatchState, difficulty: DifficultyPreset): boolean {
+  if (!sandboxOnly(m, 'setDifficulty')) return false;
+  if (!DIFFICULTIES.includes(difficulty)) {
+    console.warn(`matchControl: unknown difficulty ${String(difficulty)} ignored`);
+    return false;
+  }
+  m.cfg.difficulty = difficulty;
   return true;
 }

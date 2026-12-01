@@ -321,6 +321,8 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       const s = match.state;
       return {
         phase: s.phase,
+        mode: s.cfg.mode,
+        difficulty: s.cfg.difficulty,
         tick: rally.tick,
         players: [toPlayerSnapshot(rally.players[0]), toPlayerSnapshot(rally.players[1])],
         shuttle: toShuttleSnapshot(rally.shuttle),

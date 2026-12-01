@@ -123,6 +123,28 @@ export type GameMode = 'pve' | 'local' | 'online';
 /** AI difficulty presets, per GAME_SPEC §8.4. */
 export type DifficultyPreset = 'easy' | 'normal' | 'hard';
 
+/** Tunable AI behavioral parameters per difficulty preset, per GAME_SPEC §8.4. */
+export interface AiDifficultyParams {
+  /** Delay before reacting after opponent hits the shuttle (ms). */
+  reactionMs: number;
+  /** Standard deviation of Plan #1 prediction noise (m). */
+  predictNoiseM: number;
+  /** Maximum movement speed multiplier relative to PLAYER_MAX_SPEED (0..1). */
+  speedFactor: number;
+  /** Standard deviation of swing timing offset around optimal contact (s). */
+  timingSigmaS: number;
+  /** Margin outside court boundary required to leave the shuttle untouched (m; Infinity = never leave). */
+  leaveMarginM: number;
+  /** Multiplier applied to base SMASH selection weight (dimensionless). */
+  smashWeightMult: number;
+  /** Probability of choosing the smart aim away from opponent (0..1). */
+  aimSmart: number;
+  /** Probability of opting for a jump smash when overhead candidate qualifies (0..1). */
+  jumpSmashChance: number;
+  /** Whether the bot prefers the latest feasible candidate instead of the earliest/highest one. */
+  preferLatestCandidate: boolean;
+}
+
 /** Match state machine phases, per GAME_SPEC §7.4. */
 export type MatchPhase =
   | 'MENU'
@@ -291,6 +313,8 @@ export interface ScoreSnapshot {
 /** Deterministic snapshot exposed by BadmintonTestHooks.getState(), per GAME_SPEC §13.2. */
 export interface TestSnapshot {
   phase: MatchPhase;
+  mode: GameMode;
+  difficulty: DifficultyPreset;
   tick: number;
   players: [PlayerSnapshot, PlayerSnapshot];
   shuttle: ShuttleSnapshot;

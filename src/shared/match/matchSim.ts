@@ -1,5 +1,12 @@
 import { judgeHit, judgeLanding } from '../rules/rallyJudge';
-import type { InputFrame, MatchConfig, PlayerIndex, ReadonlyVec3, SimEvent } from '../types';
+import type {
+  DifficultyPreset,
+  InputFrame,
+  MatchConfig,
+  PlayerIndex,
+  ReadonlyVec3,
+  SimEvent,
+} from '../types';
 import {
   forceLanding,
   pauseMatch,
@@ -10,6 +17,7 @@ import {
   sandboxSetSeed,
   sandboxSpawnShuttle,
   sandboxToss,
+  setDifficulty,
   setGameSpeed,
   startMatch,
   togglePause,
@@ -74,6 +82,8 @@ export interface MatchSim {
   setPlayerX(player: PlayerIndex, x: number): boolean;
   /** Sandbox, MENU only: reseed the RNG and the seed of the next match. */
   setSeed(seed: number): boolean;
+  /** Sandbox, MENU only: set the AI difficulty preset for the next match. */
+  setDifficulty(difficulty: DifficultyPreset): boolean;
 }
 
 /**
@@ -244,5 +254,6 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     toss: (player) => sandboxToss(m, player),
     setPlayerX: (player, x) => sandboxSetPlayerX(m, player, x),
     setSeed: (next) => sandboxSetSeed(m, next),
+    setDifficulty: (difficulty) => setDifficulty(m, difficulty),
   };
 }

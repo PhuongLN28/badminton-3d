@@ -1,4 +1,6 @@
 import type {
+  AiDifficultyParams,
+  DifficultyPreset,
   HitboxSpec,
   MatchConfig,
   PointsToWin,
@@ -645,3 +647,130 @@ export const RALLY_POPUP_DURATION_S = 1.4;
 
 /** Display duration of the phase banner such as game number or serve hint on the HUD (s), per GAME_SPEC §11. */
 export const PHASE_BANNER_DURATION_S = 1.5;
+
+// ---------------------------------------------------------------------------
+// Phase 5: AI (GAME_SPEC §8, §7.3, §13.1)
+// ---------------------------------------------------------------------------
+
+/** Default base distance from the net that the bot returns to after hitting (m), per GAME_SPEC §8.2. */
+export const AI_BASE_X = 3.4;
+
+/** Horizontal distance over which the bot ramps movement intent linearly to full speed (m), per GAME_SPEC §8.2. */
+export const AI_MOVE_RAMP_M = 0.25;
+
+/** Deadzone around target standX inside which the bot stops driving movement (m), per GAME_SPEC §8.2. */
+export const AI_MOVE_DEADZONE_M = 0.05;
+
+/** Speed threshold below which a bot inside the deadzone is considered stationary (m/s). */
+export const AI_MOVE_STOP_SPEED_MS = 0.25;
+
+/** Extra braking margin added when checking whether the bot reaches standX in time (m). */
+export const AI_BRAKE_SLACK_M = 0.01;
+
+/** Noise scale factor for Plan #2 re-prediction when the shuttle crosses the net (dimensionless), per GAME_SPEC §8.2. */
+export const AI_REPLAN_NOISE_MULT = 0.4;
+
+/** Maximum forward flight prediction horizon for AI intercept search (s). */
+export const AI_PREDICT_MAX_TIME_S = 5.0;
+
+/** Minimum shuttle height considered for emergency fallback intercepts (m). */
+export const AI_EMERGENCY_MIN_Y = 0.05;
+
+/** Vertical height gained at the apex of a player jump (m), derived from JUMP_V0 and PLAYER_GRAVITY. */
+export const AI_JUMP_APEX_HEIGHT_M = (JUMP_V0 * JUMP_V0) / (2 * PLAYER_GRAVITY);
+
+/** Time from jump take-off to vertical apex (s), per GAME_SPEC §8.2. */
+export const AI_JUMP_APEX_TIME_S = JUMP_V0 / PLAYER_GRAVITY;
+
+/** Overhead hitbox center height at the apex of a jump (m), per GAME_SPEC §8.2. */
+export const AI_JUMP_OVERHEAD_Y = HITBOX_OVERHEAD.offsetY + AI_JUMP_APEX_HEIGHT_M;
+
+/** Vertical tolerance around overhead jump height for committing to a jump smash (m). */
+export const AI_JUMP_COMMIT_TOL_M = 0.35;
+
+/** Conservative fraction of hitbox radius used when checking reachability of an intercept point (dimensionless). */
+export const AI_REACH_RADIUS_FACTOR = 0.85;
+
+/** Height safety margin inside a swing kind's height band when targeting contact (m), per DECISIONS D-047. */
+export const AI_KIND_HEIGHT_MARGIN_M = 0.02;
+
+/** Minimum random delay before the bot initiates a serve in AWAIT_SERVE (s), per GAME_SPEC §7.3. */
+export const AI_SERVE_DELAY_MIN_S = 0.8;
+
+/** Maximum random delay before the bot initiates a serve in AWAIT_SERVE (s), per GAME_SPEC §7.3. */
+export const AI_SERVE_DELAY_MAX_S = 1.5;
+
+/** Probability of the bot choosing LOW_SERVE instead of HIGH_SERVE per difficulty (0..1). */
+export const AI_SERVE_LOW_PROB: Readonly<Record<DifficultyPreset, number>> = {
+  easy: 0.3,
+  normal: 0.5,
+  hard: 0.55,
+};
+
+/** Deterministic RNG seed XOR mask for a bot controlling P1 (dimensionless). */
+export const AI_RNG_SEED_XOR_P1 = 0x51a7c0de;
+
+/** Deterministic RNG seed XOR mask for a bot controlling P2 (dimensionless). */
+export const AI_RNG_SEED_XOR_P2 = 0xa2b4d6e8;
+
+/** Distance from net beyond which an overhead shot is classified as far (m), per GAME_SPEC §8.3. */
+export const AI_OVERHEAD_FAR_M = 4.5;
+
+/** Distance from net below which an overhead shot is classified as near (m), per GAME_SPEC §8.3. */
+export const AI_OVERHEAD_NEAR_M = 2.5;
+
+/** Base shot selection weights by contact situation (dimensionless), per GAME_SPEC §8.3. */
+export const AI_SHOT_WEIGHTS = {
+  overheadFar: { CLEAR: 0.5, DROP: 0.35, SMASH: 0.15 },
+  overheadMid: { SMASH: 0.45, DROP: 0.3, CLEAR: 0.25 },
+  overheadNear: { SMASH: 0.7, DROP: 0.2, CLEAR: 0.1 },
+  mid: { DRIVE: 0.5, LIFT: 0.3, BLOCK: 0.2 },
+  underhandNear: { NET_SHOT: 0.5, LIFT: 0.5 },
+  underhandFar: { LIFT: 0.75, BLOCK: 0.25 },
+} as const;
+
+/** AI behavioral parameter table keyed by difficulty preset, per GAME_SPEC §8.4. */
+export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficultyParams>> = {
+  easy: {
+    reactionMs: 380,
+    predictNoiseM: 0.7,
+    speedFactor: 0.8,
+    timingSigmaS: 0.055,
+    leaveMarginM: Infinity,
+    smashWeightMult: 0.5,
+    aimSmart: 0.3,
+    jumpSmashChance: 0,
+    preferLatestCandidate: true,
+  },
+  normal: {
+    reactionMs: 240,
+    predictNoiseM: 0.35,
+    speedFactor: 0.92,
+    timingSigmaS: 0.035,
+    leaveMarginM: 0.5,
+    smashWeightMult: 1.0,
+    aimSmart: 0.6,
+    jumpSmashChance: 0.3,
+    preferLatestCandidate: false,
+  },
+  hard: {
+    reactionMs: 140,
+    predictNoiseM: 0.12,
+    speedFactor: 1.0,
+    timingSigmaS: 0.018,
+    leaveMarginM: 0.15,
+    smashWeightMult: 1.4,
+    aimSmart: 0.85,
+    jumpSmashChance: 0.6,
+    preferLatestCandidate: false,
+  },
+};
+
+/** Debug marker hex color for the bot's target stand X position, per GAME_SPEC §13.1. */
+export const AI_DEBUG_STAND_COLOR = 0xe879f9;
+
+/** Debug marker hex color for the bot's predicted intercept point, per GAME_SPEC §13.1. */
+export const AI_DEBUG_INTERCEPT_COLOR = 0x22d3ee;
+
+/** Debug marker hex color when the bot decides to leave the shuttle out, per GAME_SPEC §13.1. */
+export const AI_DEBUG_LEAVE_COLOR = 0xf87171;

@@ -306,9 +306,23 @@
 - **Hệ quả**: `src/client/input/keyboard.ts` (`attachKeyboardListeners` nghe ở pha capture; `isTextEntryTarget` mới), `src/client/appWiring.ts` (`attachGlobalInput` nghe `F3` và `Escape` ở pha capture, gắn sau `createDebugOverlay` để `onToggleDebug` thấy trạng thái mới), `src/client/ui/shuttleLabGui.ts` (bỏ `stopKeyPropagation`), test e2e mới trong `tests/e2e/phase4.spec.ts` (không ID). Gõ số vào ô nhập của bảng debug không còn làm nhân vật chạy hay tạm dừng trận.
 - **Người duyệt**: điều phối viên, trong phạm vi tính năng `Esc` tạm dừng của Phase 4 (GAME_SPEC §6.2) mà người dùng đã duyệt ngày 2026-11-30; báo người dùng trong báo cáo cuối phase.
 
-### D-046 — P3-U20 (hiệu năng solver) đỏ thoáng qua khi CPU bị tranh — 2026-11-30 — Trạng thái: Đề xuất
+### D-046 — P3-U20 (hiệu năng solver) đỏ thoáng qua khi CPU bị tranh — 2026-11-30 — Trạng thái: Đã duyệt (giữ nguyên)
 - **Bối cảnh**: Trong Phase 4, `P3-U20` đỏ 3 lần khi nhiều agent chạy song song trên máy: trung vị FIXED_SPEED `4.015`, `3.85` và `4.815 ms` (ngưỡng 3 ms); chạy lại ngay thì xanh. Khi máy rảnh: `npm run check` xanh 5/5 lần và `P3-U20` chạy riêng xanh 5/5 (Audit trên `c631986`). Code solver và vật lý không đổi từ `phase-3-done` (`git diff --stat phase-3-done..HEAD -- src/shared/shots src/shared/physics src/shared/math` rỗng), nên không phải hồi quy code. Phase 3 đo FIXED_SPEED `0.76–1.48 ms` kể cả khi máy bận. Giả thuyết chưa kiểm: vitest chạy song song nhiều file, test nặng mới `P4-U14` (khoảng 2 s CPU) trùng lúc với phép đo thời gian thực của `P3-U20`; nếu đúng, test có thể đỏ trên máy yếu mà không cần agent nào chạy cùng, và Phase 5 (AI) sẽ thêm test nặng. Cùng cơ chế với D-021 (P2-U18). AGENTS §7 coi test chập chờn là bug; đổi cách đo cần người dùng duyệt.
 - **Phương án đã cân nhắc**: A: đo giá trị nhỏ nhất của N mẫu trung vị (như D-021), giữ ngưỡng 3 / 6 ms / B: cho các test hiệu năng chạy tuần tự, không song song với file khác (vd `fileParallelism` hoặc pool riêng trong `vitest.config.ts`), giữ nguyên cách đo / C: giữ nguyên, chỉ ghi nợ.
-- **Quyết định**: chưa quyết, chờ người dùng. Đề xuất: kiểm giả thuyết trước (chạy `npm run check` nhiều lần có và không có `P4-U14`), rồi chọn B nếu giả thuyết đúng, A nếu không.
-- **Hệ quả**: nếu duyệt, làm ở gói đầu tiên của Phase 5 (`tests/unit/shots/shotSolver.test.ts` hoặc `vitest.config.ts`). Chốt Phase 4 với cổng xanh 5/5 khi máy rảnh.
-- **Người duyệt**: chưa duyệt.
+- **Quyết định**: Chọn C (giữ nguyên `vitest.config.ts` và `shotSolver.test.ts` theo xác nhận của người dùng ngày 2026-12-01). Đề xuất A/B không áp dụng.
+- **Hệ quả**: Không đổi `vitest.config.ts` và `tests/unit/shots/shotSolver.test.ts`; lưu ý tránh chạy nhiều tác vụ nặng song song khi đo cổng.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-01, xác nhận giữ nguyên).
+
+### D-047 — Điểm chạm mục tiêu của bot kẹp trong vùng cao của `SwingKind` và PLAN #2 chờ hết `reactionMs` — 2026-12-01 — Trạng thái: Đã duyệt
+- **Bối cảnh**: (1) Trong `src/shared/player/hitbox.ts` và `swing.ts`, cú vung `mid` đòi độ cao điểm chạm `< 1.78 m` và `underhand` đòi `< 0.98 m` để phân loại đúng; nếu bot nhắm đúng tâm hay mép trên không kẹp, nhiều pha Clear/Net dễ bị ép lệch sang OK thay vì đạt PERFECT/GOOD tự nhiên. (2) Nếu PLAN #2 khi cầu qua lưới bỏ qua bộ đếm `reactionMs`, các cú Smash tốc độ cao qua lưới rất nhanh sẽ kích hoạt phản xạ sớm hơn `reactionMs` (vi phạm `P5-U06`).
+- **Phương án đã cân nhắc**: A: kẹp thời điểm chạm mục tiêu vào vùng vào hình cầu hitbox nằm bên trong dải cao của `SwingKind` dự kiến (`AI_KIND_HEIGHT_MARGIN_M = 0.02` m), đồng thời PLAN #2 khi cầu qua lưới chỉ chạy sau khi đã qua `reactionMs` / B: nhắm cứng tâm hitbox và cho phép PLAN #2 bỏ qua `reactionMs`.
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/shared/config.ts` (`AI_KIND_HEIGHT_MARGIN_M`), `src/shared/ai/predictor.ts`, `src/shared/ai/bot.ts`, giúp các cú Clear và Net của bot đạt phân hạng PERFECT/GOOD tự nhiên và giữ đúng độ trễ phản xạ `reactionMs` với smash (`P5-U06`).
+- **Người duyệt**: người dùng (duyệt triển khai Phase 5 ngày 2026-12-01).
+
+### D-048 — Mở rộng `TestSnapshot` thêm `mode`, `difficulty` và thêm `MatchSim.setDifficulty()` — 2026-12-01 — Trạng thái: Đã duyệt
+- **Bối cảnh**: Test `P5-E02` cần kiểm tra chế độ chơi và độ khó hiện hành qua `window.__BADMINTON__.getState()`, đồng thời cần đổi độ khó hợp lệ từ sandbox MENU trước khi vào trận.
+- **Phương án đã cân nhắc**: A: thêm `mode: GameMode` và `difficulty: DifficultyPreset` vào `TestSnapshot` (`src/shared/types.ts` và `src/client/simHost.ts`) và thêm `setDifficulty(difficulty)` (chỉ MENU) vào `MatchSim` (`matchControl.ts`, `matchSim.ts`) / B: chỉ đọc từ DOM ở e2e và truyền qua `startMatch`.
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/shared/types.ts`, `src/client/simHost.ts`, `src/shared/match/matchControl.ts`, `src/shared/match/matchSim.ts`; giữ tương thích ngược mọi field cũ của `TestSnapshot`.
+- **Người duyệt**: người dùng (duyệt triển khai Phase 5 ngày 2026-12-01).
