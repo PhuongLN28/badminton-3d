@@ -1,4 +1,4 @@
-import type { PlayerIndex } from '@shared/types';
+import type { GameMode, PlayerIndex } from '@shared/types';
 import { VI } from './i18n/vi';
 
 /** Small DOM and text helpers shared by the match UI modules (display only, no game rules). */
@@ -59,9 +59,12 @@ export function formatScorePair(p1Points: number, p2Points: number): string {
   return `${p1Points}–${p2Points}`;
 }
 
-/** Display label of a player ("P1" or "P2"). */
-export function playerLabel(player: PlayerIndex): string {
-  return player === 0 ? VI.hud.p1 : VI.hud.p2;
+/** Display label of a player ("P1", "P2", or "Máy" in PvE). */
+export function playerLabel(player: PlayerIndex, mode: GameMode = 'local'): string {
+  if (player === 0) {
+    return VI.hud.p1;
+  }
+  return mode === 'pve' ? VI.hud.bot : VI.hud.p2;
 }
 
 /** Restart a CSS animation on a class by removing it, forcing a reflow and adding it back. */

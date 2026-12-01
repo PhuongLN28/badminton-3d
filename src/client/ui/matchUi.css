@@ -132,6 +132,13 @@
   gap: 8px;
 }
 
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .match-hint {
   margin: 4px 0 0;
   text-align: center;

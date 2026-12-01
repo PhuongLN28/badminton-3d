@@ -1,10 +1,20 @@
 import { RALLY_POPUP_DURATION_S } from '@shared/config';
-import type { PlayerIndex, RallyEndReason } from '@shared/types';
-import { createEl, fillTemplate, restartAnimation, setAttr, setText, setVisible } from './domUtil';
+import type { GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
+import {
+  createEl,
+  fillTemplate,
+  playerLabel,
+  restartAnimation,
+  setAttr,
+  setText,
+  setVisible,
+} from './domUtil';
 import { VI } from './i18n/vi';
 
 /** Read-only match numbers the scoreboard shows. The HUD never computes scores. */
 export interface HudView {
+  /** Active match mode (defaults to `'local'` when omitted). */
+  mode?: GameMode | undefined;
   /** Points in the current game, [P1, P2]. */
   score: readonly [number, number];
   /** Games won so far, [P1, P2]. */
@@ -41,6 +51,7 @@ const CLASS_POP = 'hud-rally--pop';
 
 interface SideEls {
   root: HTMLElement;
+  name: HTMLElement;
   slot: HTMLElement;
   games: HTMLElement;
   score: HTMLElement;
@@ -58,7 +69,7 @@ function createSide(index: PlayerIndex): SideEls {
   const score = createEl('span', 'hud-score', `score-p${n}`);
   score.textContent = '0';
   root.append(name, slot, games, score);
-  return { root, slot, games, score };
+  return { root, name, slot, games, score };
 }
 
 /**
@@ -94,6 +105,7 @@ export function createHud(parent: HTMLElement): Hud {
   parent.appendChild(root);
 
   // Last written values, compared before each write so a per-step sync stays cheap.
+  let lastMode: GameMode = 'local';
   let lastScore0 = 0;
   let lastScore1 = 0;
   let lastGames0 = 0;
@@ -103,6 +115,11 @@ export function createHud(parent: HTMLElement): Hud {
   let popupRemainingS = 0;
 
   const update = (view: HudView): void => {
+    const mode = view.mode ?? 'local';
+    if (mode !== lastMode) {
+      lastMode = mode;
+      setText(sides[1].name, playerLabel(1, mode));
+    }
     if (view.score[0] !== lastScore0) {
       lastScore0 = view.score[0];
       setText(sides[0].score, String(lastScore0));

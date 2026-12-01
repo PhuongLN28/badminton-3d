@@ -1,4 +1,4 @@
-import type { PlayerIndex } from '@shared/types';
+import type { GameMode, PlayerIndex } from '@shared/types';
 import {
   createEl,
   fillTemplate,
@@ -12,6 +12,8 @@ import { VI } from './i18n/vi';
 
 /** Read-only numbers the result screen shows. The screen never decides who won. */
 export interface ResultView {
+  /** Active match mode (defaults to `'local'` when omitted). */
+  mode?: GameMode | undefined;
   /** Match winner, `null` while the match is not decided. */
   matchWinner: PlayerIndex | null;
   /** Final score of every finished game, [P1, P2] per game, oldest first. */
@@ -76,7 +78,10 @@ export function createResultScreen(
       setText(winner, '');
       winner.removeAttribute('data-winner');
     } else {
-      setText(winner, fillTemplate(VI.result.winner, { P: playerLabel(view.matchWinner) }));
+      setText(
+        winner,
+        fillTemplate(VI.result.winner, { P: playerLabel(view.matchWinner, view.mode ?? 'local') }),
+      );
       setAttr(winner, 'data-winner', String(view.matchWinner));
     }
     setText(

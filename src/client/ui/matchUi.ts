@@ -1,9 +1,9 @@
 import './matchUi.css';
-import type { MatchPhase, PlayerIndex, SimEvent } from '@shared/types';
+import type { DifficultyPreset, GameMode, MatchPhase, PlayerIndex, SimEvent } from '@shared/types';
 import { createEl, fillTemplate, formatScorePair, playerLabel } from './domUtil';
 import { createHud } from './hud';
 import { VI } from './i18n/vi';
-import { createMenu, type LocalMatchChoice } from './menu';
+import { createMenu, type LocalMatchChoice, type PveMatchChoice } from './menu';
 import { createPauseMenu } from './pauseMenu';
 import { createResultScreen } from './resultScreen';
 
@@ -12,6 +12,10 @@ import { createResultScreen } from './resultScreen';
  * or control command; the UI never writes them back (AGENTS §5.2).
  */
 export interface MatchUiView {
+  /** Active match mode (defaults to `'local'` when omitted). */
+  mode?: GameMode | undefined;
+  /** Active AI difficulty preset. */
+  difficulty?: DifficultyPreset | undefined;
   /** Current match phase. */
   phase: MatchPhase;
   /** Phase the match was paused from, `null` when not paused. */
@@ -32,6 +36,10 @@ export interface MatchUiView {
 
 /** Actions the UI asks for; the caller maps each to a match control command. */
 export interface MatchUiCallbacks {
+  /** "Chơi với máy" with the difficulty, points and games picked in the menu. */
+  onStartPve?(choice: PveMatchChoice): void;
+  /** Difficulty preset toggled in the menu. */
+  onSelectDifficulty?(difficulty: DifficultyPreset): void;
   /** "2 người 1 máy" with the points and games picked in the menu. */
   onStartLocal(choice: LocalMatchChoice): void;
   /** Pause menu: continue. */
@@ -84,7 +92,11 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   const ui = createEl('div', 'match-ui');
   root.appendChild(ui);
 
-  const menu = createMenu(ui, callbacks.onStartLocal);
+  const menu = createMenu(ui, {
+    onStartLocal: (choice) => callbacks.onStartLocal(choice),
+    onStartPve: (choice) => callbacks.onStartPve?.(choice),
+    onSelectDifficulty: (difficulty) => callbacks.onSelectDifficulty?.(difficulty),
+  });
   const hud = createHud(ui);
   const pauseMenu = createPauseMenu(ui, {
     onResume: callbacks.onResume,
@@ -103,18 +115,23 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   let bannerServer: PlayerIndex = 0;
   let bannerGame = 0;
   let bannerStamp = -1;
+  let bannerMode: GameMode = 'local';
   let gameEndStamp = 0;
 
   const bannerText = (shown: MatchPhase | null, view: Readonly<MatchUiView>): string | null => {
+    const mode = view.mode ?? 'local';
     if (shown === 'MATCH_INTRO') {
       return fillTemplate(VI.banner.intro, { n: view.gameNumber });
     }
     if (shown === 'AWAIT_SERVE') {
-      return view.server === 0 ? VI.banner.serveHintP1 : VI.banner.serveHintP2;
+      if (view.server === 0) {
+        return VI.banner.serveHintP1;
+      }
+      return mode === 'pve' ? VI.banner.serveHintBot : VI.banner.serveHintP2;
     }
     if (shown === 'GAME_END' && gameEnd !== null) {
       return fillTemplate(VI.banner.gameEnd, {
-        P: playerLabel(gameEnd.winner),
+        P: playerLabel(gameEnd.winner, mode),
         n: view.gameNumber,
         score: formatScorePair(gameEnd.scores[0], gameEnd.scores[1]),
       });
@@ -123,11 +140,13 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   };
 
   const syncBanner = (shown: MatchPhase | null, view: Readonly<MatchUiView>): void => {
+    const mode = view.mode ?? 'local';
     if (
       shown === bannerPhase &&
       view.server === bannerServer &&
       view.gameNumber === bannerGame &&
-      gameEndStamp === bannerStamp
+      gameEndStamp === bannerStamp &&
+      mode === bannerMode
     ) {
       return;
     }
@@ -135,6 +154,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     bannerServer = view.server;
     bannerGame = view.gameNumber;
     bannerStamp = gameEndStamp;
+    bannerMode = mode;
     hud.setBanner(bannerText(shown, view));
   };
 

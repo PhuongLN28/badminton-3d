@@ -1,3 +1,4 @@
+import type { BotDebugPlan } from '@shared/ai/types';
 import { KMH_PER_MS } from '@shared/config';
 import type { MatchPhase, SwingKind, SwingPhase } from '@shared/types';
 import type { LoopStats } from '../loop';
@@ -27,12 +28,32 @@ export interface DebugOverlayData {
   shuttle?: DebugOverlayShuttleData | undefined;
   /** Swing phase and kind of P1 and P2; omitted until a rally sim provides them. */
   swings?: readonly [Readonly<DebugOverlaySwingData>, Readonly<DebugOverlaySwingData>] | undefined;
+  /** Current AI bot decision plan in PvE mode, or null/undefined in local mode. */
+  aiPlan?: Readonly<BotDebugPlan> | null | undefined;
 }
 
 /** "<phase> · <kind>" text of a swing; the kind is omitted while READY. Runs only when the swing changes. */
 function formatSwing(swing: Readonly<DebugOverlaySwingData>): string {
   const phaseText = VI.debug.swingPhases[swing.phase];
   return swing.kind === null ? phaseText : `${phaseText} · ${VI.debug.swingKinds[swing.kind]}`;
+}
+
+/** Compact summary of the bot's active plan for the debug overlay. */
+function formatAiPlan(plan: Readonly<BotDebugPlan>): string {
+  const diff = VI.debug.aiDifficulties[plan.difficulty];
+  const state = VI.debug.aiStates[plan.state];
+  const base = `${diff} · ${state}`;
+  const targetX = plan.intercept?.x ?? plan.standX;
+  if (plan.candidateKind !== null && plan.intendedShot !== null && targetX !== null) {
+    return `${base} (${plan.candidateKind}/${plan.intendedShot} @ ${targetX.toFixed(2)})`;
+  }
+  if (plan.candidateKind !== null && plan.intendedShot !== null) {
+    return `${base} (${plan.candidateKind}/${plan.intendedShot})`;
+  }
+  if (targetX !== null) {
+    return `${base} (@ ${targetX.toFixed(2)})`;
+  }
+  return base;
 }
 
 /** DOM debug overlay controller toggled via `?debug=1` or `F3`. */
@@ -95,6 +116,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   const shuttleStateVal = createRow(VI.debug.shuttleStateLabel, 'debug-shuttle-state', '—');
   const swingP1Val = createRow(VI.debug.swingP1Label, 'debug-swing-p1', VI.debug.swingNone);
   const swingP2Val = createRow(VI.debug.swingP2Label, 'debug-swing-p2', VI.debug.swingNone);
+  const aiPlanVal = createRow(VI.debug.aiPlanLabel, 'debug-ai-plan', VI.debug.aiNone);
 
   container.appendChild(root);
 
@@ -114,6 +136,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   let lastSwingP1Kind: SwingKind | null = null;
   let lastSwingP2Phase: SwingPhase | null = null;
   let lastSwingP2Kind: SwingKind | null = null;
+  let lastAiPlan: string = VI.debug.aiNone;
 
   const setVisible = (nextVisible: boolean): void => {
     visible = nextVisible;
@@ -226,6 +249,15 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
       lastSwingP2Phase = swing2.phase;
       lastSwingP2Kind = swing2.kind;
       swingP2Val.textContent = formatSwing(swing2);
+    }
+
+    const nextAiPlan =
+      data.aiPlan !== undefined && data.aiPlan !== null
+        ? formatAiPlan(data.aiPlan)
+        : VI.debug.aiNone;
+    if (nextAiPlan !== lastAiPlan) {
+      lastAiPlan = nextAiPlan;
+      aiPlanVal.textContent = nextAiPlan;
     }
   };
 

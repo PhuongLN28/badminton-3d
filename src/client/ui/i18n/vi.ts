@@ -33,6 +33,21 @@ export const VI = {
       underhand: 'Thấp tay',
       serve: 'Giao cầu',
     },
+    aiPlanLabel: 'Kế hoạch AI',
+    aiNone: '—',
+    aiDifficulties: {
+      easy: 'Dễ',
+      normal: 'Thường',
+      hard: 'Khó',
+    },
+    aiStates: {
+      IDLE: 'Chờ',
+      SERVING: 'Giao cầu',
+      REACTING: 'Phản xạ',
+      INTERCEPT: 'Đón cầu',
+      LEAVE: 'Bỏ cầu',
+      RETURN_BASE: 'Về giữa',
+    },
     pausedBadge: 'TẠM DỪNG',
     runningBadge: 'ĐANG CHẠY',
   },
@@ -57,7 +72,12 @@ export const VI = {
   },
   menu: {
     title: 'Cầu Lông 3D',
+    pve: 'Chơi với máy',
     local: '2 người 1 máy',
+    difficultyLabel: 'Độ khó',
+    diffEasy: 'Dễ',
+    diffNormal: 'Thường',
+    diffHard: 'Khó',
     pointsLabel: 'Điểm mỗi ván',
     gamesLabel: 'Số ván',
     points5: '5 điểm',
@@ -71,6 +91,7 @@ export const VI = {
   hud: {
     p1: 'P1',
     p2: 'P2',
+    bot: 'Máy',
     // {n} = game number (1-based).
     game: 'Ván {n}',
     gamesWonHint: 'Số ván thắng',
@@ -93,6 +114,7 @@ export const VI = {
     intro: 'VÁN {n}',
     serveHintP1: 'J giao cao · L giao thấp',
     serveHintP2: ', giao cao · / giao thấp',
+    serveHintBot: 'Máy đang giao cầu…',
     // {P} = winner label, {n} = game number, {score} = "a–b" (P1 first).
     gameEnd: '{P} thắng ván {n} ({score})',
   },
