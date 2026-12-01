@@ -1,0 +1,83 @@
+import type { MatchPhase, SwingKind, SwingPhase } from '@shared/types';
+
+/** High-level character animation state names, per GAME_SPEC §6.3. */
+export type PlayerAnimState =
+  | 'idle'
+  | 'run_forward'
+  | 'run_back'
+  | 'jump'
+  | 'swing_overhead'
+  | 'swing_mid'
+  | 'swing_underhand'
+  | 'serve'
+  | 'celebrate'
+  | 'disappointed';
+
+/** Simulation fields read (never mutated) to pick the active animation state. */
+export interface AnimStateInput {
+  readonly grounded: boolean;
+  /** Horizontal world velocity (m/s). */
+  readonly vx: number;
+  /** Facing along world X (+1 for P1, -1 for P2). */
+  readonly facing: 1 | -1;
+  readonly swingPhase: SwingPhase;
+  readonly swingKind: SwingKind | null;
+  readonly matchPhase: MatchPhase;
+  /** Latest rally outcome for this player during POINT_END/GAME_END/MATCH_END, or null. */
+  readonly outcome: 'win' | 'lose' | null;
+}
+
+/**
+ * Joint angles (rad) and vertical pelvis offset (m) in local facing space (+X forward, +Y up, +Z right).
+ * Rotation conventions match Three.js default Euler `'XYZ'` order in `stickFigure.ts`.
+ */
+export interface RigPose {
+  /** Vertical pelvis shift relative to standing hip height (m). */
+  hipOffsetY: number;
+  /** Torso forward/back lean around Z (rad); negative leans forward (+X). */
+  torsoLeanZ: number;
+  /** Torso yaw around Y (rad). */
+  torsoTwistY: number;
+  /** Head tilt around Z (rad). */
+  headPitchZ: number;
+  /** Left shoulder swing around Z (rad); positive swings forward (+X). */
+  leftShoulderZ: number;
+  /** Left shoulder abduction/adduction around X (rad). */
+  leftShoulderX: number;
+  /** Left elbow flexion around Z (rad); positive bends forearm forward. */
+  leftElbowZ: number;
+  /** Right (racket) shoulder swing around Z (rad); positive swings forward (+X), PI points up. */
+  rightShoulderZ: number;
+  /** Right shoulder adduction around X (rad); positive brings arm toward centerline. */
+  rightShoulderX: number;
+  /** Right elbow flexion around Z (rad). */
+  rightElbowZ: number;
+  /** Racket wrist angle around Z (rad). */
+  wristZ: number;
+  /** Left hip swing around Z (rad); positive swings leg forward (+X). */
+  leftHipZ: number;
+  /** Left knee flexion around Z (rad); negative bends shin backward. */
+  leftKneeZ: number;
+  /** Right hip swing around Z (rad); positive swings leg forward (+X). */
+  rightHipZ: number;
+  /** Right knee flexion around Z (rad); negative bends shin backward. */
+  rightKneeZ: number;
+}
+
+/** Single keyframe inside an `AnimClip`. */
+export interface AnimKeyframe {
+  /** Timestamp within clip `[0, durationS]` (s). */
+  readonly timeS: number;
+  readonly pose: Readonly<RigPose>;
+  /** Marks the keyframe whose pose corresponds to the racket contact instant. */
+  readonly isContact?: boolean;
+}
+
+/** Reusable keyframe clip definition for one animation state. */
+export interface AnimClip {
+  readonly state: PlayerAnimState;
+  readonly durationS: number;
+  readonly loop: boolean;
+  readonly contactTimeS?: number;
+  readonly keyframes: readonly AnimKeyframe[];
+}
