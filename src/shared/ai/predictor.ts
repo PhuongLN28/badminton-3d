@@ -1,0 +1,291 @@
+import {
+  AI_EMERGENCY_MIN_Y,
+  AI_JUMP_APEX_TIME_S,
+  AI_JUMP_OVERHEAD_Y,
+  AI_KIND_HEIGHT_MARGIN_M,
+  AI_MOVE_DEADZONE_M,
+  AI_PREDICT_MAX_TIME_S,
+  AI_REACH_RADIUS_FACTOR,
+  DT,
+  HITBOX_MID,
+  HITBOX_OVERHEAD,
+  HITBOX_UNDERHAND,
+  PLAYER_ACCEL,
+  PLAYER_BACK_LIMIT,
+  PLAYER_MAX_SPEED,
+  PLAYER_NET_MARGIN,
+  SWING_MID_MIN_HEIGHT,
+  SWING_OVERHEAD_MIN_HEIGHT,
+  SWING_PREDICT_LEAD_S,
+  SWING_WINDUP,
+} from '../config';
+import { predictUntil } from '../physics/flight';
+import { DEFAULT_PHYSICS_CONFIG, createShuttleState } from '../physics/shuttle';
+import type { AiDifficultyParams, HitboxSpec, ShuttleSnapshot } from '../types';
+import type { AiSwingKind, FlightPrediction, InterceptCandidate } from './types';
+
+interface TrajectorySample {
+  t: number;
+  x: number;
+  y: number;
+}
+
+const SPHERE_STATIC_EPS_SQ = 1e-18;
+
+const HITBOX_BY_KIND: Readonly<Record<AiSwingKind, HitboxSpec>> = {
+  overhead: HITBOX_OVERHEAD,
+  mid: HITBOX_MID,
+  underhand: HITBOX_UNDERHAND,
+};
+
+const MAX_HEIGHT_BY_KIND: Readonly<Record<AiSwingKind, number>> = {
+  overhead: Infinity,
+  mid: SWING_OVERHEAD_MIN_HEIGHT - AI_KIND_HEIGHT_MARGIN_M,
+  underhand: SWING_MID_MIN_HEIGHT - AI_KIND_HEIGHT_MARGIN_M,
+};
+
+/** Return the racket hitbox spec (m) for an AI swing kind. */
+export function hitboxSpecForKind(kind: AiSwingKind): HitboxSpec {
+  return HITBOX_BY_KIND[kind];
+}
+
+/** Clamp a desired bot standing X coordinate (m) into the legal half-court range for `botFacing`. */
+export function clampBotStandX(rawX: number, botFacing: 1 | -1): number {
+  const minX = botFacing === 1 ? -PLAYER_BACK_LIMIT : PLAYER_NET_MARGIN;
+  const maxX = botFacing === 1 ? -PLAYER_NET_MARGIN : PLAYER_BACK_LIMIT;
+  if (!Number.isFinite(rawX)) return botFacing === 1 ? -PLAYER_NET_MARGIN : PLAYER_NET_MARGIN;
+  return rawX < minX ? minX : rawX > maxX ? maxX : rawX;
+}
+
+/** Compute clamped standing X (m) aligning the `kind` hitbox center with `candidateX` (m). */
+export function standXForCandidate(
+  candidateX: number,
+  kind: AiSwingKind,
+  botFacing: 1 | -1,
+): number {
+  return clampBotStandX(candidateX - botFacing * HITBOX_BY_KIND[kind].offsetX, botFacing);
+}
+
+/** Estimate horizontal travel time (s) from `fromX` to `toX` (m) with `speedFactor` (0..1). */
+export function estimateTravelTimeS(fromX: number, toX: number, speedFactor: number): number {
+  const dist = Math.abs(toX - fromX);
+  if (dist <= AI_MOVE_DEADZONE_M) return 0;
+  const maxV = PLAYER_MAX_SPEED * speedFactor;
+  return maxV > 0 ? dist / maxV + maxV / PLAYER_ACCEL : Infinity;
+}
+
+function clampLinearLeq(v0: number, dv: number, lo: number, hi: number): [number, number] | null {
+  if (dv === 0) return v0 <= 0 ? [lo, hi] : null;
+  const b = -v0 / dv;
+  const nextLo = dv < 0 && b > lo ? b : lo;
+  const nextHi = dv > 0 && b < hi ? b : hi;
+  return nextLo <= nextHi ? [nextLo, nextHi] : null;
+}
+
+function findEarliestHitboxEntry(
+  samples: readonly TrajectorySample[],
+  c: Readonly<InterceptCandidate>,
+  botFacing: 1 | -1,
+): number {
+  const spec = HITBOX_BY_KIND[c.kind];
+  const hx = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
+  const hy = c.jump ? AI_JUMP_OVERHEAD_Y : spec.offsetY;
+  const rSq = spec.radius * spec.radius;
+  const maxH = MAX_HEIGHT_BY_KIND[c.kind];
+
+  for (let i = 1; i < samples.length; i += 1) {
+    const a = samples[i - 1]!;
+    const b = samples[i]!;
+    if (a.t > c.t) break;
+    const spanT = b.t - a.t;
+    if (spanT <= 0) continue;
+
+    let fMin = 0;
+    let fMax = b.t > c.t ? (c.t - a.t) / spanT : 1;
+    if (fMax < 0) continue;
+
+    const side = clampLinearLeq(a.x * botFacing, (b.x - a.x) * botFacing, fMin, fMax);
+    if (!side) continue;
+    [fMin, fMax] = side;
+
+    if (Number.isFinite(maxH)) {
+      const ht = clampLinearLeq(a.y - maxH, b.y - a.y, fMin, fMax);
+      if (!ht) continue;
+      [fMin, fMax] = ht;
+    }
+
+    const ox = a.x - hx;
+    const oy = a.y - hy;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const qA = dx * dx + dy * dy;
+    const qB = 2 * (ox * dx + oy * dy);
+    const qC = ox * ox + oy * oy - rSq;
+
+    if (qA <= SPHERE_STATIC_EPS_SQ) {
+      if (qC <= 0) return a.t + spanT * fMin;
+      continue;
+    }
+    const disc = qB * qB - 4 * qA * qC;
+    if (disc < 0) continue;
+    const sq = Math.sqrt(disc);
+    const inv2A = 0.5 / qA;
+    const enterF = Math.max(fMin, (-qB - sq) * inv2A);
+    const exitF = Math.min(fMax, (-qB + sq) * inv2A);
+    if (enterF <= exitF) return a.t + spanT * enterF;
+  }
+  return c.t;
+}
+
+/**
+ * Predict downward intercept candidates and floor landing in one RK4 pass (`collideNet: true`).
+ * @param shuttle Current shuttle snapshot (m, m/s).
+ * @param botFacing Bot facing direction (`+1` for P1, `-1` for P2).
+ * @param dtS Fixed physics step duration (s), defaults to `DT`.
+ */
+export function predictIntercepts(
+  shuttle: Readonly<ShuttleSnapshot>,
+  botFacing: 1 | -1,
+  dtS: number = DT,
+): FlightPrediction {
+  const { x, y, z, vx, vy, vz } = shuttle;
+  if (shuttle.state !== 'flying' || ![x, y, z, vx, vy, vz].every(Number.isFinite)) {
+    return { candidates: [], landX: null, tLand: null, hitsNet: false, crossesToBot: false };
+  }
+
+  const state = createShuttleState();
+  state.pos = { x, y, z };
+  state.vel = { x: vx, y: vy, z: vz };
+  state.state = 'flying';
+
+  const samples: TrajectorySample[] = [{ t: 0, x, y }];
+  const targets: { kind: AiSwingKind; jump: boolean; h: number; found: boolean }[] = [
+    { kind: 'overhead', jump: true, h: AI_JUMP_OVERHEAD_Y, found: false },
+    { kind: 'overhead', jump: false, h: HITBOX_OVERHEAD.offsetY, found: false },
+    { kind: 'mid', jump: false, h: HITBOX_MID.offsetY, found: false },
+    { kind: 'underhand', jump: false, h: HITBOX_UNDERHAND.offsetY, found: false },
+  ];
+
+  const candidates: InterceptCandidate[] = [];
+  let [prevX, prevY, prevT, prevVx] = [x, y, 0, vx];
+  let crossesToBot = x * botFacing <= 0;
+  let hitsNet = false;
+  let landX: number | null = null;
+  let tLand: number | null = null;
+
+  predictUntil(
+    state,
+    (p, v, t) => {
+      samples.push({ t, x: p.x, y: p.y });
+      if (p.x * botFacing <= 0) crossesToBot = true;
+      if ((prevVx > 0 && v.x < 0) || (prevVx < 0 && v.x > 0)) hitsNet = true;
+
+      if (p.x * botFacing <= 0 && v.y <= 0) {
+        for (const tgt of targets) {
+          if (!tgt.found && prevY >= tgt.h && p.y < tgt.h) {
+            const denom = prevY - p.y;
+            const f = denom > 0 ? (prevY - tgt.h) / denom : 0;
+            const xCross = prevX + (p.x - prevX) * f;
+            if (xCross * botFacing <= 0) {
+              const tCross = prevT + (t - prevT) * f;
+              tgt.found = true;
+              candidates.push({
+                kind: tgt.kind,
+                t: tCross,
+                x: xCross,
+                y: tgt.h,
+                tContact: tCross,
+                jump: tgt.jump,
+              });
+            }
+          }
+        }
+      }
+
+      if (p.y <= 0) {
+        landX = p.x;
+        tLand = t;
+        return true;
+      }
+      prevX = p.x;
+      prevY = p.y;
+      prevT = t;
+      prevVx = v.x;
+      return false;
+    },
+    AI_PREDICT_MAX_TIME_S,
+    dtS,
+    DEFAULT_PHYSICS_CONFIG,
+  );
+
+  const emergencyOk =
+    !targets[3]!.found &&
+    x * botFacing <= 0 &&
+    vy <= 0 &&
+    y > AI_EMERGENCY_MIN_Y &&
+    y <= HITBOX_UNDERHAND.offsetY;
+  if (emergencyOk) {
+    candidates.push({ kind: 'underhand', t: 0, x, y, tContact: 0, jump: false });
+  }
+  if (!crossesToBot) hitsNet = true;
+
+  for (const c of candidates) c.tContact = findEarliestHitboxEntry(samples, c, botFacing);
+  return { candidates, landX, tLand, hitsNet, crossesToBot };
+}
+
+function isReachable(c: Readonly<InterceptCandidate>, botFacing: 1 | -1): boolean {
+  const spec = HITBOX_BY_KIND[c.kind];
+  const hitboxX = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
+  return Math.abs(hitboxX - c.x) <= spec.radius * AI_REACH_RADIUS_FACTOR;
+}
+
+const priorityRank = (c: Readonly<InterceptCandidate>): number =>
+  c.kind === 'overhead' ? (c.jump ? 0 : 1) : c.kind === 'mid' ? 2 : 3;
+
+/**
+ * Select the best intercept candidate from `candidates` given bot X (m),
+ * remaining reaction delay (s), difficulty `params`, and `allowJumpSmash`.
+ */
+export function selectCandidate(
+  candidates: readonly InterceptCandidate[],
+  botX: number,
+  botFacing: 1 | -1,
+  reactionRemainingS: number,
+  params: Readonly<AiDifficultyParams>,
+  allowJumpSmash: boolean,
+): InterceptCandidate | null {
+  const reachable: InterceptCandidate[] = [];
+  const feasible: InterceptCandidate[] = [];
+
+  for (const c of candidates) {
+    if ((c.jump && !allowJumpSmash) || !isReachable(c, botFacing)) continue;
+    reachable.push(c);
+    const standX = standXForCandidate(c.x, c.kind, botFacing);
+    const travel = estimateTravelTimeS(botX, standX, params.speedFactor);
+    const leadS = c.jump ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
+    if (travel + reactionRemainingS <= c.tContact - leadS) feasible.push(c);
+  }
+
+  if (params.preferLatestCandidate) {
+    const standing = feasible.filter((c) => !c.jump);
+    if (standing.length > 0) {
+      return standing.reduce((best, c) =>
+        c.tContact > best.tContact ||
+        (c.tContact === best.tContact && priorityRank(c) > priorityRank(best))
+          ? c
+          : best,
+      );
+    }
+  } else if (feasible.length > 0) {
+    return feasible.reduce((best, c) => (priorityRank(c) < priorityRank(best) ? c : best));
+  }
+
+  return reachable.reduce<InterceptCandidate | null>((best, c) => {
+    if (c.tContact < SWING_WINDUP) return best;
+    const better =
+      best === null ||
+      c.tContact > best.tContact ||
+      (c.tContact === best.tContact && !c.jump && best.jump);
+    return better ? c : best;
+  }, null);
+}
