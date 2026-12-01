@@ -36,6 +36,13 @@ describe('AI difficulty, shot weights and smart aim (GAME_SPEC §8.3, §8.4)', (
     const absX = 3.0;
     const contactY = 2.5;
     const presets: readonly DifficultyPreset[] = ['easy', 'normal', 'hard'];
+    // Hard-coded from GAME_SPEC §8.3 row "overhead, 2.5-4.5 m" (SMASH 0.45, DROP 0.30, CLEAR 0.25) with SMASH
+    // multiplied by smashWeightMult of §8.4 (0.5 / 1.0 / 1.4) and normalized by the sum (0.775 / 1.0 / 1.18).
+    const specWeights: Readonly<Record<DifficultyPreset, Readonly<Record<'SMASH' | 'DROP' | 'CLEAR', number>>>> = {
+      easy: { SMASH: 0.2903, DROP: 0.3871, CLEAR: 0.3226 },
+      normal: { SMASH: 0.45, DROP: 0.3, CLEAR: 0.25 },
+      hard: { SMASH: 0.5339, DROP: 0.2542, CLEAR: 0.2119 },
+    };
 
     for (let pIdx = 0; pIdx < presets.length; pIdx += 1) {
       const preset = presets[pIdx]!;
@@ -49,6 +56,13 @@ describe('AI difficulty, shot weights and smart aim (GAME_SPEC §8.3, §8.4)', (
 
       expect(sumWeights(expectedWeights)).toBeCloseTo(1, 10);
 
+      // The implementation's weights must equal the spec numbers, not just be self-consistent.
+      const spec = specWeights[preset];
+      expect(Object.keys(expectedWeights).sort()).toEqual(['CLEAR', 'DROP', 'SMASH']);
+      for (const shot of ['SMASH', 'DROP', 'CLEAR'] as const) {
+        expect(Math.abs((expectedWeights[shot] ?? Number.NaN) - spec[shot]), `${preset} ${shot}`).toBeLessThanOrEqual(1e-3);
+      }
+
       const rng = createRng(DEFAULT_RNG_SEED + pIdx * 101);
       const counts: Partial<Record<ShotType, number>> = {};
 
@@ -57,10 +71,12 @@ describe('AI difficulty, shot weights and smart aim (GAME_SPEC §8.3, §8.4)', (
         counts[shot] = (counts[shot] ?? 0) + 1;
       }
 
-      for (const [shot, weight] of Object.entries(expectedWeights) as [ShotType, number][]) {
+      for (const shot of ['SMASH', 'DROP', 'CLEAR'] as const) {
         const freq = (counts[shot] ?? 0) / sampleCount;
-        expect(Math.abs(freq - weight)).toBeLessThanOrEqual(tolerance);
+        expect(Math.abs(freq - spec[shot]), `${preset} ${shot} frequency`).toBeLessThanOrEqual(tolerance);
       }
+      // No shot outside the three of the spec row is ever chosen.
+      expect((counts.SMASH ?? 0) + (counts.DROP ?? 0) + (counts.CLEAR ?? 0)).toBe(sampleCount);
     }
   });
 
