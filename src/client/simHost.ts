@@ -1,4 +1,6 @@
-import { DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
+import { createBotController } from '@shared/ai/bot';
+import type { BotDebugPlan, BotObservation } from '@shared/ai/types';
+import { AI_RNG_SEED_XOR_P2, DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
 import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import type { RallyState } from '@shared/match/rallySim';
 import {
@@ -16,11 +18,14 @@ import {
   type PlayerState,
 } from '@shared/player/playerSim';
 import type {
+  DifficultyPreset,
   InputFrame,
   MatchConfig,
   MatchPhase,
   PlayerIndex,
+  PlayerSnapshot,
   ReadonlyVec3,
+  ShuttleSnapshot,
   SimEvent,
   TestSnapshot,
 } from '@shared/types';
@@ -104,6 +109,10 @@ export interface SimHost {
   setAutoReturn(enabled: boolean): boolean;
   /** MENU sandbox: reseed the timing-noise RNG; the seed is also used by the next matches (test use). */
   setSeed(seed: number): boolean;
+  /** MENU sandbox: set the AI difficulty preset for the next match. */
+  setDifficulty(difficulty: DifficultyPreset): boolean;
+  /** Current AI bot decision plan in PvE mode outside MENU, or `null` otherwise. */
+  getAiDebugPlan(): Readonly<BotDebugPlan> | null;
   /** Stored events (the latest `MAX_STORED_EVENTS`) with `tick >= sinceTick`. */
   getEvents(sinceTick?: number): SimEvent[];
   /** Read-only snapshot for the test hooks. */
@@ -136,6 +145,42 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 0x100000000) >>> 0;
 }
 
+/** Mutable observation object updated in place before `bot.update` to avoid per-tick allocations. */
+interface MutableBotObservation {
+  tick: number;
+  stepDtS: number;
+  phase: MatchPhase;
+  server: PlayerIndex;
+  readonly self: PlayerSnapshot;
+  readonly opponent: PlayerSnapshot;
+  readonly shuttle: ShuttleSnapshot;
+  readonly score: {
+    readonly points: [number, number];
+    readonly games: [number, number];
+  };
+  readonly events: readonly SimEvent[];
+}
+
+function syncPlayerSnapshot(dst: PlayerSnapshot, src: Readonly<PlayerState>): void {
+  dst.x = src.x;
+  dst.y = src.y;
+  dst.vx = src.vx;
+  dst.vy = src.vy;
+  dst.facing = src.facing;
+  dst.grounded = src.grounded;
+  dst.swingState = src.swingState;
+}
+
+function syncShuttleSnapshot(dst: ShuttleSnapshot, src: Readonly<ShuttleState>): void {
+  dst.x = src.pos.x;
+  dst.y = src.pos.y;
+  dst.z = src.pos.z;
+  dst.vx = src.vel.x;
+  dst.vy = src.vel.y;
+  dst.vz = src.vel.z;
+  dst.state = src.state;
+}
+
 /**
  * Create the simulation host: a match in the MENU sandbox with both players at their start positions.
  * @param cfg Configuration over the match defaults.
@@ -143,9 +188,34 @@ function randomSeed(): number {
 export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
   const match = createMatchSim(cfg);
   const rally = match.state.rally;
+  const bot = createBotController(
+    1,
+    match.state.cfg.difficulty,
+    (match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0,
+  );
   const prevPlayers: [PlayerState, PlayerState] = [createPlayerState(0), createPlayerState(1)];
   const prevShuttle = createShuttleState();
   const history: SimEvent[] = [];
+  const lastEvents: SimEvent[] = [];
+  const botSelfSnap: PlayerSnapshot = toPlayerSnapshot(rally.players[1]);
+  const botOppSnap: PlayerSnapshot = toPlayerSnapshot(rally.players[0]);
+  const botShuttleSnap: ShuttleSnapshot = toShuttleSnapshot(rally.shuttle);
+  const botScores: [number, number] = [match.state.score[0], match.state.score[1]];
+  const botGames: [number, number] = [match.state.games[0], match.state.games[1]];
+  const botObs: MutableBotObservation = {
+    tick: rally.tick,
+    stepDtS: match.state.stepDtS,
+    phase: match.state.phase,
+    server: match.state.server,
+    self: botSelfSnap,
+    opponent: botOppSnap,
+    shuttle: botShuttleSnap,
+    score: {
+      points: botScores,
+      games: botGames,
+    },
+    events: lastEvents,
+  };
   const overrides: [InputOverride, InputOverride] = [createInputOverride(), createInputOverride()];
   const resolved: [Readonly<InputFrame>, Readonly<InputFrame>] = [
     overrides[0].frame,
@@ -161,6 +231,22 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
   const freshSeed = (): number => testSeed ?? randomSeed();
   /** Seed of a restart or rematch. */
   const repeatSeed = (): number => testSeed ?? startedSeed ?? randomSeed();
+
+  /** Copy current match/rally telemetry into the pre-allocated `botObs` without allocating. */
+  const syncBotObservation = (): void => {
+    const s = match.state;
+    botObs.tick = rally.tick;
+    botObs.stepDtS = s.stepDtS;
+    botObs.phase = s.phase;
+    botObs.server = s.server;
+    syncPlayerSnapshot(botSelfSnap, rally.players[1]);
+    syncPlayerSnapshot(botOppSnap, rally.players[0]);
+    syncShuttleSnapshot(botShuttleSnap, rally.shuttle);
+    botScores[0] = s.score[0];
+    botScores[1] = s.score[1];
+    botGames[0] = s.games[0];
+    botGames[1] = s.games[1];
+  };
 
   /** Make the previous-tick copies equal to the present state, so the next frame does not blend across a jump. */
   const syncPrev = (): void => {
@@ -179,8 +265,10 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
   /** A new match plays with default physics and no debug bounce, whatever the lab GUI left behind. */
   const prepareMatch = (): void => {
     history.length = 0;
+    lastEvents.length = 0;
     resetPhysics();
     rally.autoReturnEnabled = DEBUG_AUTO_RETURN;
+    bot.reset((match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0, match.state.cfg.difficulty);
   };
 
   const control = (ok: boolean): boolean => {
@@ -210,9 +298,16 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       copyPlayerState(prevPlayers[1], rally.players[1]);
       copyShuttleState(prevShuttle, rally.shuttle);
       resolved[0] = resolvePlayerInput(0, keyboardFrames, overrides);
-      resolved[1] = resolvePlayerInput(1, keyboardFrames, overrides);
+      if (match.state.cfg.mode === 'pve' && overrides[1].remainingTicks === 0) {
+        syncBotObservation();
+        resolved[1] = bot.update(botObs as BotObservation);
+      } else {
+        resolved[1] = resolvePlayerInput(1, keyboardFrames, overrides);
+      }
       const events = match.step(resolved);
+      lastEvents.length = 0;
       for (const ev of events) {
+        lastEvents.push(ev);
         history.push(ev);
         if (history.length > MAX_STORED_EVENTS) {
           history.shift();
@@ -244,7 +339,14 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     resume: () => control(match.resume()),
     togglePause: () => control(match.togglePause()),
     restart: () => startNewMatch(() => match.restart({ seed: repeatSeed() })),
-    quitToMenu: () => control(match.quitToMenu()),
+    quitToMenu() {
+      const ok = match.quitToMenu();
+      if (ok) {
+        lastEvents.length = 0;
+        bot.reset((match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0, match.state.cfg.difficulty);
+      }
+      return control(ok);
+    },
     rematch: () => startNewMatch(() => match.rematch({ seed: repeatSeed() })),
     forceLanding: (x) => match.forceLanding(x),
 
@@ -311,6 +413,21 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
         testSeed = nextSeedValue >>> 0;
       }
       return ok;
+    },
+
+    setDifficulty(difficulty) {
+      const ok = match.setDifficulty(difficulty);
+      if (ok) {
+        bot.reset(undefined, match.state.cfg.difficulty);
+      }
+      return ok;
+    },
+
+    getAiDebugPlan() {
+      if (match.state.cfg.mode === 'pve' && match.state.phase !== 'MENU') {
+        return bot.getDebugPlan();
+      }
+      return null;
     },
 
     getEvents(sinceTick = 0) {

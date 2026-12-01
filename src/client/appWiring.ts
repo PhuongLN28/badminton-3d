@@ -28,6 +28,8 @@ export function createMatchBridge(
 ): MatchBridge {
   const state = host.match.state;
   const view: MatchUiView = {
+    mode: state.cfg.mode,
+    difficulty: state.cfg.difficulty,
     phase: state.phase,
     pausedFrom: state.pausedFrom,
     score: state.score,
@@ -46,6 +48,8 @@ export function createMatchBridge(
         onTeleport();
       }
     }
+    view.mode = state.cfg.mode;
+    view.difficulty = state.cfg.difficulty;
     view.phase = state.phase;
     view.pausedFrom = state.pausedFrom;
     view.server = state.server;
@@ -55,6 +59,14 @@ export function createMatchBridge(
   };
 
   const ui = createMatchUi(container, {
+    onStartPve: (choice) => {
+      host.startMatch({ ...choice, mode: 'pve' });
+      refresh();
+    },
+    onSelectDifficulty: (diff) => {
+      host.setDifficulty(diff);
+      refresh();
+    },
     onStartLocal: (choice) => {
       host.startMatch({ ...choice, mode: 'local' });
       refresh();

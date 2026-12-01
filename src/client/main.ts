@@ -9,6 +9,7 @@ import { attachGlobalInput, createMatchBridge, wireTestHooks } from './appWiring
 import { KeyboardInputController, attachKeyboardListeners } from './input/keyboard';
 import { GameLoop } from './loop';
 import { createSideCamera } from './render/camera';
+import { createAiDebug } from './render/aiDebug';
 import { createDebugDraw } from './render/debugDraw';
 import { createHitboxDebug } from './render/hitboxDebug';
 import { createPlayerMesh } from './render/playerMesh';
@@ -64,6 +65,8 @@ function bootstrap(): void {
   const shuttleTrail = createShuttleTrail();
   const debugDraw = createDebugDraw();
   debugDraw.setDebugVisible(debugEnabled);
+  const aiDebug = createAiDebug();
+  aiDebug.setVisible(debugEnabled);
   const hitboxDebug = createHitboxDebug();
   hitboxDebug.setVisible(debugEnabled);
   shuttleMesh.updateTransform(shuttle.pos, shuttle.quat, false);
@@ -75,6 +78,7 @@ function bootstrap(): void {
     shuttleMesh.shadowMesh,
     shuttleTrail.line,
     debugDraw.group,
+    aiDebug.group,
     hitboxDebug.group,
   );
 
@@ -173,6 +177,7 @@ function bootstrap(): void {
       const visible = debugOverlay.isVisible();
       shuttleLabGui.setVisible(visible);
       debugDraw.setDebugVisible(visible);
+      aiDebug.setVisible(visible);
       hitboxDebug.setVisible(visible);
     },
     onTogglePause: () => {
@@ -206,6 +211,7 @@ function bootstrap(): void {
     p2: { x: rally.players[1].x, y: rally.players[1].y },
     shuttle: hudShuttleData,
     swings: rally.swings,
+    aiPlan: null,
   };
   let lastRenderNowMs = 0;
 
@@ -279,6 +285,8 @@ function bootstrap(): void {
       lastRenderNowMs = nowMs;
       const cameraDtS = stats.paused ? 1.0 : Math.min(MAX_FRAME_DELTA, Math.max(DT, rawRenderDtS));
       sideCamera.update(interpShuttlePos, shuttle.state === 'flying', cameraDtS);
+      const aiPlan = host.getAiDebugPlan();
+      aiDebug.update(aiPlan, p2Curr.x);
       hitboxDebug.update(rally);
       shotPopup.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
       // The panel mirrors the real flag: a toggle refused outside MENU, or a new match, resets the checkbox.
@@ -297,6 +305,7 @@ function bootstrap(): void {
       hudShuttleData.y = shuttle.pos.y;
       hudShuttleData.speedMs = length(shuttle.vel);
       hudShuttleData.state = shuttle.state;
+      overlayData.aiPlan = aiPlan;
       debugOverlay.update(overlayData);
     },
   });
@@ -321,6 +330,7 @@ function bootstrap(): void {
       bridge.ui.dispose();
       debugOverlay.dispose();
       hitboxDebug.dispose();
+      aiDebug.dispose();
       debugDraw.dispose();
       shuttleTrail.dispose();
       shuttleMesh.dispose();
