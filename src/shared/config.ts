@@ -685,7 +685,7 @@ export const AI_JUMP_APEX_TIME_S = JUMP_V0 / PLAYER_GRAVITY;
 /** Overhead hitbox center height at the apex of a jump (m), per GAME_SPEC §8.2. */
 export const AI_JUMP_OVERHEAD_Y = HITBOX_OVERHEAD.offsetY + AI_JUMP_APEX_HEIGHT_M;
 
-/** Vertical tolerance around overhead jump height for committing to a jump smash (m). */
+/** Horizontal tolerance |x - standX| within which the bot commits to a jump smash, i.e. is close enough to its stand point to jump (m). */
 export const AI_JUMP_COMMIT_TOL_M = 0.35;
 
 /** Conservative fraction of hitbox radius used when checking reachability of an intercept point (dimensionless). */
