@@ -21,11 +21,72 @@
 | 2 Vật lý cầu | ✅ | 18/18 | 2/2 | 2026-11-27 |
 | 3 Cú đánh | ✅ | 20/20 | 2/2 (chập chờn khi máy tải nặng, xem nợ) | 2026-11-27 |
 | 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
-| 5 AI | ✅ | 11/11 (+13 không ID) | 2/2 | 2026-12-01 |
+| 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ⬜ | – | – | – |
 | 7 Online | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Nghiệm thu Phase 5 — 2026-12-01
+
+Người dùng yêu cầu nghiệm thu lại Phase 5, không viết tính năng mới. Tag `phase-5-done` giữ nguyên ở `15d62eb` (không dời tag đã push); các bản sửa nằm ở các commit sau tag.
+
+**Kết quả nghiệm thu**
+
+| # | Hạng mục | Trước khi sửa (`15d62eb`) | Sau khi sửa (`aef4302`) |
+|---|---|---|---|
+| 1 | `npm run check` | ✅ 148/148, 32 file (23 s) | ✅ 153/153, 33 file, 3/3 lần liên tiếp (19–23 s), cộng 1 lần trên `main` sau merge |
+| 1 | `npm run test:e2e` | ✅ 16/16 (65 s) | ✅ 16/16 (81 s, cổng 5173 thật) |
+| 1 | `npm run build` | ✅ JS 178.96 kB gzip, CSS 1.99 kB | ✅ không đổi |
+| 2 | Đủ 13 ID Phase 5 | ✅ | ✅ |
+| 2 | Test yếu hơn ROADMAP | ⚠️ P5-U03, U04, U07, U08, U09, U11, E01 (Nhỏ) | ✅ đã làm chặt (chỉ thêm assert, không nới, Audit soát diff) |
+| 3 | Chuỗi cấm trong `src/shared` | ✅ | ✅ |
+| 3 | Magic number, cấp phát vòng nóng, logic trong render | ✅ (predictor chỉ cấp phát ở PLAN, tối đa 2 lần mỗi cú) | ✅ |
+| 3 | Seed RNG của bot | ❌ XOR hai lần, RNG bot trùng RNG bốc thăm và RNG nhiễu timing | ✅ sửa (D-050) |
+| 3 | Sân tập MENU sau PvE | ❌ bot chiếm P2, phím P2 bị bỏ qua | ✅ sửa (D-050) |
+| 3 | Lệch spec chưa ghi | ⚠️ 6 mở rộng hành vi bot | 📝 ghi D-049 (**Đề xuất**, chờ người dùng) |
+| 4 | Checklist trình duyệt | — | ✅ (xem dưới) |
+
+**Đã làm**
+- Audit (Haiku) chạy cổng trên `15d62eb` và trên nhánh sửa; Reviewer (Opus) đối chiếu 13 ID với ROADMAP, luật §5, §8; Thực thi (Sonnet) sửa trong worktree `p5-acceptance`, merge fast-forward vào `main`.
+- `280b569` A1: `simHost.ts` truyền thẳng `cfg.seed` cho bot (bot tự XOR một lần). Test hồi quy `tests/unit/client/simHost.test.ts` (150 seed có P2 giao đầu): đỏ trước khi sửa `expected 1.15 to be less than 1.15` (độ trễ giao đầu của bot min `1.1500 s`, max `1.5000 s`, TB `1.3143 s`); sau sửa min `0.8000 s`, max `1.5000 s`, TB `1.1697 s` (đúng GAME_SPEC §7.3).
+- `267d44d` A2: bot chỉ chạy khi `mode === 'pve' && phase !== 'MENU'`. Test hồi quy đỏ trước khi sửa `expected 0 to be greater than or equal to 0.5`; sau sửa P2 đi `2.6 → 0.517` bằng phím. Đối chứng: trong RALLY của trận PvE phím P2 vẫn bị bỏ qua. Đã tái hiện lỗi trên Chrome thật trước khi sửa (giữ `←` 60 tick ở MENU: P2 không chạy, `D` của P1 vẫn chạy).
+- Làm chặt test (`4eb1ce9`..`0cedb27`, `476d471`):
+  - P5-U03: bot tới ±0.3 m quanh `standX` ở step `79`, cú đánh ở step `247` (ngưỡng ≤ `229`); `standX = 5.863` so với giá trị độc lập từ fixture `clear_from_back` `5.943` (lệch `0.08 m`).
+  - P5-U04: thêm ca cú CLEAR thật của bot, 144 tick sau: `x = 3.379` (Khó), `3.377` (Thường).
+  - P5-U07: so với bảng viết cứng §8.3 × §8.4 (Dễ `0.2903/0.3871/0.3226`, Thường `0.45/0.30/0.25`, Khó `0.5339/0.2542/0.2119`), không còn tự tham chiếu.
+  - P5-U08: cấm thêm alias `@shared/player`, `@shared/match`; quét tĩnh cấm `ai/*` đọc `.v0`, `.targetDepth`, `.adjusted` của sự kiện `hit` (kiểm đột biến `ev?.v0` → đỏ).
+  - P5-U09: thêm `cú không giao / pha ≥ 3` (đo `180/20 = 9.0`).
+  - P5-U11: ca B đủ `120` mẫu; ca C mới chờ trong RALLY lệch base ±0.03 / ±0.2 m, 3 độ khó: `0` lần đổi dấu.
+  - P5-E01: `step(276)` vào AWAIT_SERVE rồi `step(2400)` (đúng 20 s), assert `tick` tăng đúng 2400, bot ≥ 2 điểm, ≥ 2 lần giao, P1 0 điểm.
+- `32ae269` sửa comment `AI_JUMP_COMMIT_TOL_M` (khoảng cách ngang). `284e520`, `aef4302` ghi D-049, D-050.
+- Reviewer duyệt nhánh sửa: ĐẠT, 3 lỗi Nhỏ (assert P5-U09 ban đầu tương đương assert cũ; hai chỗ mô tả D-049 lệch code), đã sửa ở `476d471`, `aef4302`.
+
+**Kiểm tra trên trình duyệt** (Chrome thật, GPU, 60 FPS, `http://localhost:5173/?debug=1&test=1`)
+- [x] Menu: chọn Khó/Dễ/Thường và 5 điểm bằng chuột thật, `aria-pressed` đúng, `getState()` cho `mode = pve` và đúng `difficulty`.
+- [x] Chơi 1 ván 5 điểm mỗi mức (P1 do bot Thường điều khiển qua `setInput` + `step` từng tick, nạp `src/shared/ai/bot.ts` từ Vite dev server):
+  - **Dễ**: P1 thắng `5–2`; bot chủ yếu `LIFT` 9, `BLOCK` 2, `NET_SHOT` 2; timing PERFECT 7 / GOOD 4 / OK 4; pha dài nhất 10 cú.
+  - **Thường**: P1 thắng `5–2`; bot `LIFT` 8, `CLEAR` 5, `DROP` 2, `SMASH` 1; PERFECT 11 / GOOD 6 / OK 3; pha dài nhất **22 cú**, có pha 14 cú.
+  - **Khó**: 3 ván: P1 thắng `5–3` (bot `SMASH 245 km/h` ×3, PERFECT 14 / GOOD 4), rồi bot thắng `5–0` (pha 15 cú) và `5–1` (smash nhảy `245 km/h` PERFECT, P2 `y = 0.50`, điểm chạm `(5.80, 3.32)`).
+- [x] Không rung lắc: trong ván Khó cuối, `vx` của bot đổi dấu tối đa `2` lần trong mọi cửa sổ 1 s.
+- [x] Debug: dòng `Kế hoạch AI` hiện `Khó · Đón cầu (overhead/CLEAR @ 6.26)`, `Về giữa (@ 3.40)`; marker 3D (cầu dây cyan điểm chạm, vòng đứng, đường đi) hiện đúng; `F3` ẩn overlay.
+- [x] `0 console.error` (đọc console sau khi tải lại `/?debug=1`).
+- [ ] Bỏ cầu ra ngoài ở mức Khó chưa dựng được trên trình duyệt (hook tạo cầu chỉ chạy ở MENU, D-025), chỉ có unit `P5-U05` (≥ 95/100).
+- Giới hạn: P1 là bot chứ không phải người chơi bằng tay; không có GIF (công cụ chụp chậm hơn pha cầu), thay bằng ảnh dừng hình.
+- Ảnh (ngoài repo) trong `C:\Users\Admin\AppData\Local\Temp\claude-chrome-screenshots-6M4G5V\`: `screenshot-1796109098539-0.jpg` (menu), `screenshot-1796109484511-6.jpg` (bot Khó đón cầu, marker 3D), `screenshot-1796109566751-7.jpg` (SMASH 245 km/h PERFECT), `screenshot-1796109410199-5.jpg` (kết quả Dễ `5–2`), `screenshot-1796109334569-2.jpg` (kết quả Khó `5–3`).
+
+**Lỗi đã biết / nợ kỹ thuật (mới)**
+- `TestSnapshot.lastEvents` trả về toàn bộ lịch sử sự kiện (tối đa `MAX_STORED_EVENTS = 512`), không phải sự kiện của step cuối như tên gọi; script kiểm dễ hiểu nhầm. Chưa sửa (đổi nghĩa hook có thể ảnh hưởng e2e cũ).
+- Trang bị chuyển PAUSED khi trình duyệt tự động hóa chiếm focus (D-039), nên script kiểm phải bấm "Tiếp tục" trước khi `step`.
+- `tests/unit/client/` lệch quy ước "tests/unit trùng cấu trúc src/shared" (simHost không dùng DOM/three nên chạy được trong Node). Test hồi quy A1 dùng lại ID `P5-U10`.
+- P5-U08 quét tĩnh chưa bắt destructuring trong tham số hàm.
+- Tắt `npm run dev` bằng dừng task để sót tiến trình con `vite` giữ cổng 5173; cần kiểm `netstat` trước e2e.
+
+**Lệch so với spec** (chi tiết trong DECISIONS.md)
+- `D-049` (**Đề xuất**, chờ người dùng): 6 mở rộng hành vi bot so với GAME_SPEC §8.2 (phanh dự báo trong `steerMoveX`, điều kiện nhảy smash theo `AI_JUMP_COMMIT_TOL_M`, ứng viên khẩn cấp / lọc tầm với / fallback, `AI_SERVE_LOW_PROB`, phản xạ khi không thấy `hit`, về base trong lúc phản xạ). GAME_SPEC chưa sửa.
+- `D-050`: sửa seed bot và bot chiếm P2 ở MENU. Hệ quả: trận PvE cùng seed cho chuỗi hành vi bot khác trước khi sửa.
 
 ---
 
