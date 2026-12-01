@@ -6,9 +6,12 @@ import {
   AI_JUMP_APEX_TIME_S,
   DEFAULT_RNG_SEED,
   DT,
+  HITBOX_OVERHEAD,
   PHYSICS_HZ,
+  SWING_PREDICT_LEAD_S,
 } from '@shared/config';
 import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
+import { simulateFlight } from '@shared/physics/flight';
 import { createRallyState, setRallyPlayerX, spawnRallyShuttle, stepRally, type RallyState } from '@shared/match/rallySim';
 import { drawFirstServer } from '@shared/rules/serve';
 import type { DifficultyPreset, InputFrame, PlayerIndex, SimEvent } from '@shared/types';
@@ -154,8 +157,11 @@ describe('AI Bot Controller (bot.ts)', () => {
     ];
 
     let hitByBot = false;
+    let hitStep = -1;
     let botXBeforeHit = AI_BASE_X;
     let plannedStandX: number | null = null;
+    // Bot x before every step, to find the first step it stood within 0.3 m of its stand point.
+    const botXPerStep: number[] = [];
 
     for (let t = 0; t < 400; t += 1) {
       const obs = obsFromRally(rally, 1, events, 0);
@@ -165,10 +171,12 @@ describe('AI Bot Controller (bot.ts)', () => {
         plannedStandX = plan.standX;
       }
       botXBeforeHit = rally.players[1].x;
+      botXPerStep.push(botXBeforeHit);
       events = stepRally(rally, [IDLE_INPUT, botInput], DT);
       const hitEv = events.find((ev) => ev.type === 'hit' && ev.hitter === 1);
       if (hitEv) {
         hitByBot = true;
+        hitStep = t;
         break;
       }
       if (events.some((ev) => ev.type === 'land')) {
@@ -179,7 +187,37 @@ describe('AI Bot Controller (bot.ts)', () => {
     expect(hitByBot).toBe(true);
     expect(plannedStandX).not.toBeNull();
     if (plannedStandX !== null) {
-      expect(Math.abs(botXBeforeHit - plannedStandX)).toBeLessThanOrEqual(0.3);
+      const standX = plannedStandX;
+      expect(Math.abs(botXBeforeHit - standX)).toBeLessThanOrEqual(0.3);
+
+      // The bot must be in place before it starts to swing (a swing starts SWING_PREDICT_LEAD_S before contact).
+      const swingLeadTicks = Math.round(SWING_PREDICT_LEAD_S / DT);
+      const arrivalStep = botXPerStep.findIndex((x) => Math.abs(x - standX) <= 0.3);
+      expect(arrivalStep).toBeGreaterThanOrEqual(0);
+      expect(arrivalStep).toBeLessThanOrEqual(hitStep - swingLeadTicks);
+
+      // Independent expectation of the stand point: the fixture flight (plain physics, no AI code) crosses the
+      // overhead hitbox centre height on the bot side at xCross, and the bot (facing -1) stands
+      // HITBOX_OVERHEAD.offsetX behind it (stand = xCross - facing * offsetX).
+      const flight = simulateFlight(clear.p0, clear.v0, { collideNet: false, recordPath: true });
+      const path = flight.path ?? [];
+      let apexIndex = 0;
+      for (let i = 1; i < path.length; i += 1) {
+        if ((path[i]?.y ?? 0) > (path[apexIndex]?.y ?? 0)) apexIndex = i;
+      }
+      let xCross: number | null = null;
+      for (let i = apexIndex; i + 1 < path.length; i += 1) {
+        const a = path[i];
+        const b = path[i + 1];
+        if (a !== undefined && b !== undefined && a.y >= HITBOX_OVERHEAD.offsetY && b.y < HITBOX_OVERHEAD.offsetY) {
+          xCross = a.x + ((a.y - HITBOX_OVERHEAD.offsetY) / (a.y - b.y)) * (b.x - a.x);
+          break;
+        }
+      }
+      expect(xCross).not.toBeNull();
+      if (xCross !== null) {
+        expect(Math.abs(standX - (xCross + HITBOX_OVERHEAD.offsetX))).toBeLessThanOrEqual(0.3);
+      }
     }
   });
 
@@ -229,6 +267,72 @@ describe('AI Bot Controller (bot.ts)', () => {
       }
 
       expect(Math.abs(rally.players[player].x - expectedBaseX)).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('P5-U04: Cú đánh trả THẬT của bot (Clear tới x = 6.0, có RECOVERY và SWING_MOVE_FACTOR): 144 tick sau cú đánh, bot ở trong ±0.5 m quanh x = 3.4', () => {
+    const clear = getFixtureCase('clear_from_back');
+    const cases: readonly { difficulty: DifficultyPreset; seed: number }[] = [
+      { difficulty: 'hard', seed: 12345 },
+      { difficulty: 'normal', seed: 12345 },
+    ];
+
+    for (const { difficulty, seed } of cases) {
+      const rally = createRallyState(DEFAULT_RNG_SEED);
+      setRallyPlayerX(rally, 0, clear.p0.x);
+      setRallyPlayerX(rally, 1, AI_BASE_X);
+      spawnRallyShuttle(rally, clear.p0, clear.v0);
+      rally.lastHitter = 0;
+
+      const bot = createBotController(1, difficulty, seed);
+      let events: readonly SimEvent[] = [
+        {
+          type: 'hit',
+          tick: 0,
+          hitter: 0,
+          shot: 'CLEAR',
+          swing: 'overhead',
+          timing: 'PERFECT',
+          contact: { ...clear.p0 },
+          v0: { ...clear.v0 },
+          speedKmh: 168.84,
+          targetDepth: 6.0,
+          adjusted: false,
+          timingOffsetS: 0,
+        },
+      ];
+
+      // Play until the bot's own hit, then 144 ticks (1.2 s) further with the real swing recovery.
+      let hitStep = -1;
+      let hitShot = '';
+      let hitX = 0;
+      let afterX = Number.NaN;
+      let shuttleStateAfter = '';
+      const afterTicks = Math.round(1.2 / DT);
+      for (let t = 0; t < 600; t += 1) {
+        const input = bot.update(obsFromRally(rally, 1, events, 0));
+        events = stepRally(rally, [IDLE_INPUT, input], DT);
+        const botHit = events.find((ev) => ev.type === 'hit' && ev.hitter === 1);
+        if (botHit !== undefined && botHit.type === 'hit' && hitStep < 0) {
+          hitStep = t;
+          hitShot = botHit.shot;
+          hitX = rally.players[1].x;
+        }
+        if (hitStep >= 0 && t === hitStep + afterTicks) {
+          afterX = rally.players[1].x;
+          shuttleStateAfter = rally.shuttle.state;
+          break;
+        }
+      }
+
+      const label = `${difficulty} seed ${seed}`;
+      expect(hitStep, label).toBeGreaterThanOrEqual(0);
+      expect(hitShot, label).toBe('CLEAR');
+      // Far from base at the hit, so the test proves the bot ran back and did not just stay at base.
+      expect(Math.abs(hitX - AI_BASE_X), label).toBeGreaterThan(2.0);
+      // The shuttle is still in flight, so the bot is in an ordinary rally (it returns to base).
+      expect(shuttleStateAfter, label).toBe('flying');
+      expect(Math.abs(afterX - AI_BASE_X), label).toBeLessThanOrEqual(0.5);
     }
   });
 
