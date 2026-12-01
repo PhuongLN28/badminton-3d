@@ -345,4 +345,38 @@ export interface BadmintonTestHooks {
   setPlayerX(player: PlayerIndex, x: number): void;
   forceLanding(x: number): void;
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
+  /** Read current Web Audio context state without monkey-patching globals (Phase 6, D-051). */
+  getAudioState?(): AudioContextStatus;
 }
+
+/** Supported game speed multipliers selectable in Settings, per GAME_SPEC §3 and §11. */
+export type GameSpeedPreset = 1 | 1.15 | 1.3;
+
+/** Per-player match statistics displayed on the result screen, per GAME_SPEC §11. */
+export interface PlayerMatchStats {
+  /** Non-serve hits made by this player (count). */
+  totalHits: number;
+  /** Number of SMASH hits made by this player (count). */
+  smashCount: number;
+  /** Fastest SMASH speed recorded for this player (km/h). */
+  fastestSmashKmh: number;
+  /** Non-serve hits graded PERFECT (count). */
+  perfectHits: number;
+}
+
+/** Whole-match statistics tracked in MatchState, per GAME_SPEC §11. */
+export interface MatchStats {
+  players: [PlayerMatchStats, PlayerMatchStats];
+  /** Total hits (including serve) in the ongoing rally (count). */
+  currentRallyHits: number;
+  /** Highest hit count reached in any completed rally of the match (count). */
+  longestRallyHits: number;
+}
+
+/** Runtime status of the browser Web Audio context for diagnostics and E2E checks (D-051). */
+export type AudioContextStatus =
+  | 'uninitialized'
+  | 'suspended'
+  | 'running'
+  | 'closed'
+  | 'unavailable';

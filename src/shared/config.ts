@@ -774,3 +774,128 @@ export const AI_DEBUG_INTERCEPT_COLOR = 0x22d3ee;
 
 /** Debug marker hex color when the bot decides to leave the shuttle out, per GAME_SPEC §13.1. */
 export const AI_DEBUG_LEAVE_COLOR = 0xf87171;
+
+// ---------------------------------------------------------------------------
+// Phase 6: character rig, animation, audio, VFX, settings (GAME_SPEC §6, §10–§12)
+// ---------------------------------------------------------------------------
+
+/** Minimum horizontal player speed before a sudden reversal triggers a shoe squeak (m/s), per GAME_SPEC §6.1. */
+export const PLAYER_SQUEAK_MIN_SPEED_MS = 3.0;
+
+/** Minimum interval between consecutive shoe squeak events for the same player (s), per GAME_SPEC §6.1. */
+export const PLAYER_SQUEAK_COOLDOWN_S = 0.35;
+
+/** Crossfade blend duration when switching player animation states (s), per GAME_SPEC §6.3. */
+export const ANIM_CROSSFADE_S = 0.1;
+
+/** Minimum horizontal speed to transition from idle to a run clip (m/s). */
+export const ANIM_RUN_SPEED_THRESHOLD_MS = 0.15;
+
+/** Total duration of every swing animation clip (s): wind-up + active + recovery, per GAME_SPEC §5.1. */
+export const ANIM_SWING_TOTAL_S = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVERY;
+
+/** Exact time within a swing clip where the racket meets the shuttle (s), centered in ACTIVE, per GAME_SPEC §6.3. */
+export const ANIM_SWING_CONTACT_TIME_S = SWING_WINDUP + SWING_ACTIVE / 2;
+
+/** Breathing cycle period of the idle animation (s). */
+export const ANIM_IDLE_CYCLE_S = 1.6;
+
+/** Stride cycle period of the running animations at full speed (s). */
+export const ANIM_RUN_CYCLE_S = 0.42;
+
+/** Cycle period of the post-rally celebrate animation (s). */
+export const ANIM_CELEBRATE_CYCLE_S = 0.65;
+
+/** Standing hip joint height above player feet (m), per GAME_SPEC §10.4. */
+export const RIG_HIP_HEIGHT_M = 0.88;
+
+/** Length of the torso segment from hip pivot to shoulder height (m). */
+export const RIG_TORSO_LENGTH_M = 0.52;
+
+/** Vertical offset from hip pivot to the shoulder joints (m). */
+export const RIG_SHOULDER_OFFSET_Y_M = 0.48;
+
+/** Lateral Z offset from torso centerline to each shoulder joint (m). */
+export const RIG_SHOULDER_OFFSET_Z_M = 0.18;
+
+/** Lateral Z offset from pelvis centerline to each hip joint (m). */
+export const RIG_HIP_OFFSET_Z_M = 0.11;
+
+/** Radius of the stick-figure head sphere (m). */
+export const RIG_HEAD_RADIUS_M = 0.135;
+
+/** Length of each thigh segment from hip to knee (m). */
+export const RIG_THIGH_LENGTH_M = 0.43;
+
+/** Length of each shin segment from knee to ankle/sole (m). */
+export const RIG_SHIN_LENGTH_M = 0.41;
+
+/** Length of each upper arm segment from shoulder to elbow (m). */
+export const RIG_UPPER_ARM_LENGTH_M = 0.29;
+
+/** Length of each forearm segment from elbow to wrist/hand (m). */
+export const RIG_FOREARM_LENGTH_M = 0.27;
+
+/** Racket grip plus shaft length from wrist to frame throat (m), per GAME_SPEC §10.4. */
+export const RACKET_HANDLE_LENGTH_M = 0.3;
+
+/** Racket oval head minor diameter (m), per GAME_SPEC §10.4. */
+export const RACKET_HEAD_WIDTH_M = 0.23;
+
+/** Racket oval head major diameter (m), per GAME_SPEC §10.4. */
+export const RACKET_HEAD_HEIGHT_M = 0.29;
+
+/** Hex color of the racket oval frame and shaft. */
+export const RACKET_FRAME_COLOR = 0xe2e8f0;
+
+/** Hex color of the racket handle grip tape. */
+export const RACKET_GRIP_COLOR = 0x1e293b;
+
+/** Hex color of the racket string bed mesh. */
+export const RACKET_STRING_COLOR = 0xf8fafc;
+
+/** Lifetime of hit impact sparks (s), per GAME_SPEC §10.6. */
+export const VFX_HIT_SPARK_DURATION_S = 0.15;
+
+/** Number of spark particles emitted per racket contact (count). */
+export const VFX_HIT_SPARK_COUNT = 12;
+
+/** Lifetime of the white smash streak flash (s), per GAME_SPEC §10.6. */
+export const VFX_SMASH_STREAK_DURATION_S = 0.14;
+
+/** Lifetime of floor dust particles when the shuttle lands (s), per GAME_SPEC §10.6. */
+export const VFX_LAND_DUST_DURATION_S = 0.28;
+
+/** Number of dust particles emitted per floor landing (count). */
+export const VFX_LAND_DUST_COUNT = 10;
+
+/** Duration of the camera shake triggered by a SMASH hit (s), per GAME_SPEC §10.6. */
+export const CAMERA_SHAKE_SMASH_DURATION_S = 0.08;
+
+/** Peak world-space amplitude of the SMASH camera shake (m), per GAME_SPEC §10.6. */
+export const CAMERA_SHAKE_SMASH_AMPLITUDE_M = 0.05;
+
+/** Normalized device coordinate Y threshold above which the off-screen shuttle arrow appears (dimensionless). */
+export const SHUTTLE_OFFSCREEN_TOP_NDC = 0.98;
+
+/** Maximum stereo pan magnitude at court baselines x = ±COURT_HALF_LENGTH (dimensionless), per GAME_SPEC §12. */
+export const AUDIO_MAX_PAN = 0.6;
+
+/** Default master audio volume (dimensionless, 0..1), per GAME_SPEC §11. */
+export const AUDIO_DEFAULT_MASTER_VOLUME = 0.8;
+
+/** Default sound effects audio volume (dimensionless, 0..1), per GAME_SPEC §11. */
+export const AUDIO_DEFAULT_SFX_VOLUME = 1.0;
+
+/** Swing whoosh gain multiplier per swing button (dimensionless), per GAME_SPEC §12. */
+export const AUDIO_SWING_GAIN_BY_BUTTON = {
+  power: 1.0,
+  high: 0.78,
+  soft: 0.55,
+} as const;
+
+/** LocalStorage key used to persist user settings, per GAME_SPEC §11. */
+export const SETTINGS_STORAGE_KEY = 'badminton3d.settings.v1';
+
+/** Supported game speed presets in Settings (dimensionless), per GAME_SPEC §3 and §11. */
+export const GAME_SPEED_PRESETS = [1.0, 1.15, 1.3] as const;

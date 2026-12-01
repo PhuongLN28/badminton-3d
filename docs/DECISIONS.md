@@ -350,3 +350,28 @@
 - **Quyết định**: Chọn A cho cả hai. `simHost.ts` truyền `match.state.cfg.seed`, bỏ import `AI_RNG_SEED_XOR_P2`; điều kiện bot thêm `match.state.phase !== 'MENU'`.
 - **Hệ quả**: chuỗi RNG của bot trong client đổi, nên trận PvE với cùng seed sẽ khác trước khi sửa (độ trễ giao, nhiễu phản xạ, chọn cú). `bot.ts`, `bot.test.ts` và `botVsBot.test.ts` không đổi hành vi (hai bên đó đã dùng seed riêng). Test mới `tests/unit/client/simHost.test.ts` (3 test: `P5-U10 hồi quy` ở mức SimHost, sân tập MENU sau PvE, đối chứng P2 bị bỏ qua trong RALLY PvE). `P5-E01` và `P5-E02` vẫn xanh.
 - **Người duyệt**: điều phối viên, trong phạm vi nghiệm thu người dùng yêu cầu ngày 2026-12-01.
+
+
+### D-051 — Bổ sung `getAudioState()` tùy chọn vào `BadmintonTestHooks` — 2026-12-01 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Test `P6-E03` cần xác nhận `AudioContext.state === 'running'` sau thao tác bấm nút đầu tiên trên trình duyệt Chromium mà không monkey-patch `window.AudioContext`.
+- **Phương án đã cân nhắc**: A: monkey-patch `AudioContext` từ script Playwright / B: thêm phương thức tùy chọn `getAudioState(): AudioContextStatus` vào `BadmintonTestHooks` đọc trực tiếp từ `AudioManager`.
+- **Quyết định**: Chọn B. `BadmintonTestHooks` chỉ bật khi `DEV` hoặc `?test=1` (`AGENTS.md §5.8`).
+- **Hệ quả**: `src/shared/types.ts` (`AudioContextStatus`, `BadmintonTestHooks.getAudioState`), `src/client/testHooks.ts`, `src/client/appWiring.ts`, `tests/e2e/phase6.spec.ts` (`P6-E03`).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-01).
+
+### D-052 — Giữ thời điểm sự kiện `swing`, dời lịch SFX `swing` 0.05 s ở `AudioManager`; để slow-motion sang Phase 8f — 2026-12-01 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: (1) `P3-U02` kiểm chứng sự kiện `swing` phát ở đầu `WINDUP`, trong khi `GAME_SPEC §12` yêu cầu SFX `swing` vang lên khi bắt đầu `ACTIVE` (`+0.05 s`). (2) `GAME_SPEC §10.6` ghi slow-motion 0.5× ở điểm quyết định ván là tùy chọn, nhưng thay đổi bước thời gian ở `POINT_END` có thể làm lệch nhịp tick của e2e Phase 4/5, và `ROADMAP.md` xếp slow-motion vào Phase 8f.
+- **Phương án đã cân nhắc**: A: giữ nguyên phát `swing` ở đầu `WINDUP` trong `rallySim`, dời lịch phát SFX trong `AudioManager` bằng `delayS = SWING_WINDUP`; hoãn slow-motion sang Phase 8f / B: đổi thời điểm `swing` trong sim (làm gãy `P3-U02`) và thêm slow-motion vào `MatchSim`.
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/client/audio/soundMap.ts` trả `delayS: SWING_WINDUP` cho `swing`; giữ nguyên toàn bộ test Phase 3–5.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-01).
+
+### D-053 — Màn hình giữ chỗ "Chơi online" trên menu chính trước Phase 7 — 2026-12-01 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: `GAME_SPEC §11` và `P6-E02` yêu cầu điều hướng đầy đủ mọi màn hình từ menu chính (gồm mục Chơi online với Tạo phòng, Nhập mã phòng, Ghép ngẫu nhiên), trong khi backend/mạng online thuộc Phase 7.
+- **Phương án đã cân nhắc**: A: thêm nút `menu-online` dẫn tới màn hình `online-screen` hiển thị 3 nút ở trạng thái vô hiệu kèm thông báo mở ở Phase 7 và nút Quay lại / B: bỏ nút `Chơi online` khỏi menu ở Phase 6.
+- **Quyết định**: Chọn A.
+- **Hệ quả**: `src/client/ui/onlineScreen.ts`, `src/client/ui/menu.ts`, `src/client/ui/matchUi.ts`, `tests/e2e/phase6.spec.ts` (`P6-E02`).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-01).

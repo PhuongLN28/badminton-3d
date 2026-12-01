@@ -6,6 +6,7 @@ import {
   resetSandbox,
   type MatchState,
 } from './matchState';
+import { recordRallyEnd } from './matchStats';
 import { phaseDurationTicks, tryTransition } from './stateMachine';
 
 /**
@@ -172,6 +173,8 @@ export function endRally(
 ): void {
   const out = m.rally.events;
   out.push({ type: 'rallyEnd', tick, winner, reason });
+  m.lastRallyWinner = winner;
+  recordRallyEnd(m.stats);
   m.server = awardRally(m.score, winner);
   m.ralliesInGame += 1;
   out.push({

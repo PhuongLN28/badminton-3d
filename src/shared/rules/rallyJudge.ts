@@ -31,6 +31,16 @@ export interface LandingInput {
 }
 
 /**
+ * Check whether `(x, z)` (m) lies within the singles court boundaries (lines belong to the court).
+ * Used both by `judgeLanding` and by the MENU practice landing ring.
+ */
+export function isInBounds(x: number, z = 0): boolean {
+  const absX = x < 0 ? -x : x;
+  const absZ = z < 0 ? -z : z;
+  return absX <= COURT_HALF_LENGTH && absZ <= COURT_HALF_WIDTH_SINGLES;
+}
+
+/**
  * Decide who wins the rally when the shuttle lands, per GAME_SPEC §7.2.
  * The line belongs to the court: `|x| <= COURT_HALF_LENGTH` and `|z| <= COURT_HALF_WIDTH_SINGLES` is IN.
  * A missing `lastHitter` (should not happen) falls back to the server and logs a warning.
@@ -39,9 +49,8 @@ export interface LandingInput {
 export function judgeLanding(input: LandingInput): RallyVerdict {
   const { x, z, server, serveInPlay, netTouched } = input;
   const absX = x < 0 ? -x : x;
-  const absZ = z < 0 ? -z : z;
   const owner: PlayerIndex = x < 0 ? 0 : 1;
-  const inBounds = absX <= COURT_HALF_LENGTH && absZ <= COURT_HALF_WIDTH_SINGLES;
+  const inBounds = isInBounds(x, z);
 
   let lastHitter: PlayerIndex = server;
   if (input.lastHitter === null) {

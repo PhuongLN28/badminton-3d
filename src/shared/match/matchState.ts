@@ -9,12 +9,14 @@ import type {
   InputFrame,
   MatchConfig,
   MatchPhase,
+  MatchStats,
   PlayerIndex,
   PointsToWin,
   PressedSwingButton,
   ScoringRules,
   Vec3,
 } from '../types';
+import { createMatchStats, resetMatchStats } from './matchStats';
 import {
   createRallyState,
   resetRallyForServe,
@@ -83,6 +85,10 @@ export interface MatchState {
   ralliesInGame: number;
   /** Winner of the match once MATCH_END is reached, otherwise null. */
   matchWinner: PlayerIndex | null;
+  /** Winner of the most recently ended rally (used for celebrate/disappointed animations), cleared at SERVE_SETUP/MENU. */
+  lastRallyWinner: PlayerIndex | null;
+  /** Per-match statistics displayed on the result screen, per GAME_SPEC §11. */
+  stats: MatchStats;
   /** Landing x (m) requested by `forceLanding`, applied on the next RALLY step. */
   pendingForcedLandX: number | null;
   /** Inputs handed to the rally with swing and jump filters applied; preallocated and reused. */
@@ -195,6 +201,8 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
     netTouched: false,
     ralliesInGame: 0,
     matchWinner: null,
+    lastRallyWinner: null,
+    stats: createMatchStats(),
     pendingForcedLandX: null,
     maskedInputs: [
       { moveX: 0, jump: false, swing: null, aim: 0 },
@@ -253,6 +261,7 @@ export function placeForServe(m: MatchState): void {
   rally.canJump[server] = false;
   rally.canJump[receiver] = true;
   m.shuttleHeld = true;
+  m.lastRallyWinner = null;
   clearRallyFlags(m);
   holdShuttle(m);
 }
@@ -267,6 +276,8 @@ function resetScoreboard(m: MatchState): void {
   m.gameScores.length = 0;
   m.ralliesInGame = 0;
   m.matchWinner = null;
+  m.lastRallyWinner = null;
+  resetMatchStats(m.stats);
 }
 
 /**

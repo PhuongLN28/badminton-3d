@@ -59,6 +59,7 @@ function updatePlayer(
   s: RallyState,
   player: PlayerIndex,
   input: Readonly<InputFrame>,
+  tickNo: number,
   dtS: number,
 ): void {
   const swing = s.swings[player];
@@ -66,8 +67,11 @@ function updatePlayer(
   moveInput.moveX = input.moveX * moveFactorFor(swing);
   moveInput.jump = input.jump;
   const state = s.players[player];
-  stepPlayer(state, moveInput, dtS, DEFAULT_PLAYER_PHYSICS_CONFIG, s.canJump[player]);
+  const squeaked = stepPlayer(state, moveInput, dtS, DEFAULT_PLAYER_PHYSICS_CONFIG, s.canJump[player]);
   state.swingState = swing.phase;
+  if (squeaked) {
+    s.events.push({ type: 'squeak', tick: tickNo, player, x: state.x });
+  }
 }
 
 /**
@@ -180,8 +184,8 @@ export function stepRally(
 
   updateSwing(s, 0, inputs[0], tickNo, stepS);
   updateSwing(s, 1, inputs[1], tickNo, stepS);
-  updatePlayer(s, 0, inputs[0], stepS);
-  updatePlayer(s, 1, inputs[1], stepS);
+  updatePlayer(s, 0, inputs[0], tickNo, stepS);
+  updatePlayer(s, 1, inputs[1], tickNo, stepS);
 
   const shuttle = s.shuttle;
   let landEvent: LandEvent | null = null;

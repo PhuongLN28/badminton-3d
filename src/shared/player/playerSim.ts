@@ -10,6 +10,9 @@ import {
   PLAYER_INITIAL_X,
   PLAYER_MAX_SPEED,
   PLAYER_NET_MARGIN,
+  PLAYER_SQUEAK_COOLDOWN_S,
+  PLAYER_SQUEAK_MIN_SPEED_MS,
+  TIME_EPSILON_S,
 } from '@shared/config';
 import type { InputFrame, PlayerIndex, PlayerSnapshot } from '@shared/types';
 
@@ -24,6 +27,8 @@ export interface PlayerState {
   facing: 1 | -1;
   grounded: boolean;
   swingState: PlayerSnapshot['swingState'];
+  /** Remaining shoe squeak cooldown (s); not exposed in `PlayerSnapshot`. */
+  squeakCooldownS: number;
 }
 
 /** Tunable horizontal and vertical movement parameters for `stepPlayer`. */
@@ -37,6 +42,8 @@ export interface PlayerPhysicsConfig {
   readonly netMargin: number;
   readonly backLimit: number;
   readonly groundEpsilon: number;
+  readonly squeakMinSpeed: number;
+  readonly squeakCooldownS: number;
 }
 
 /** Default player physics constants sourced from `src/shared/config.ts`. */
@@ -50,6 +57,8 @@ export const DEFAULT_PLAYER_PHYSICS_CONFIG: Readonly<PlayerPhysicsConfig> = {
   netMargin: PLAYER_NET_MARGIN,
   backLimit: PLAYER_BACK_LIMIT,
   groundEpsilon: PLAYER_GROUND_EPSILON,
+  squeakMinSpeed: PLAYER_SQUEAK_MIN_SPEED_MS,
+  squeakCooldownS: PLAYER_SQUEAK_COOLDOWN_S,
 };
 
 function clampPlayerX(
@@ -88,6 +97,7 @@ export function createPlayerState(playerIndex: PlayerIndex, initialX?: number): 
     facing: playerIndex === 0 ? 1 : -1,
     grounded: true,
     swingState: 'READY',
+    squeakCooldownS: 0,
   };
 }
 
@@ -104,6 +114,7 @@ export function copyPlayerState(dst: PlayerState, src: Readonly<PlayerState>): v
   dst.facing = src.facing;
   dst.grounded = src.grounded;
   dst.swingState = src.swingState;
+  dst.squeakCooldownS = src.squeakCooldownS;
 }
 
 /**
@@ -137,6 +148,9 @@ function sanitizePlayerState(state: PlayerState, cfg: Readonly<PlayerPhysicsConf
   if (!Number.isFinite(state.vy)) {
     state.vy = 0;
   }
+  if (!Number.isFinite(state.squeakCooldownS) || state.squeakCooldownS < 0) {
+    state.squeakCooldownS = 0;
+  }
   state.x = clampPlayerX(state.x, state.playerIndex, cfg);
 }
 
@@ -149,6 +163,7 @@ function sanitizePlayerState(state: PlayerState, cfg: Readonly<PlayerPhysicsConf
  * @param dtS Fixed simulation step duration (s), defaults to `1/120 s`.
  * @param cfg Player physics parameters.
  * @param canJump Set `false` during serve lock (Phase 4+); defaults to `true`.
+ * @returns `true` if a grounded direction reversal triggered a shoe squeak on this step.
  */
 export function stepPlayer(
   state: PlayerState,
@@ -156,12 +171,17 @@ export function stepPlayer(
   dtS: number = DT,
   cfg: Readonly<PlayerPhysicsConfig> = DEFAULT_PLAYER_PHYSICS_CONFIG,
   canJump = true,
-): void {
+): boolean {
   if (!Number.isFinite(dtS) || dtS <= 0) {
-    return;
+    return false;
   }
 
   sanitizePlayerState(state, cfg);
+
+  state.squeakCooldownS -= dtS;
+  if (state.squeakCooldownS < 0) {
+    state.squeakCooldownS = 0;
+  }
 
   if (state.grounded && input.jump && canJump) {
     state.vy = cfg.jumpV0;
@@ -180,6 +200,14 @@ export function stepPlayer(
   const rate = (isAccelerating ? cfg.accel : cfg.decel) * airFactor;
 
   const diff = targetVx - vxOld;
+  const squeaked =
+    state.grounded &&
+    absVxOld > cfg.squeakMinSpeed &&
+    vxOld * diff < 0 &&
+    state.squeakCooldownS <= TIME_EPSILON_S;
+  if (squeaked) {
+    state.squeakCooldownS = cfg.squeakCooldownS;
+  }
   const absDiff = diff < 0 ? -diff : diff;
   const maxDeltaV = rate * dtS;
 
@@ -221,4 +249,6 @@ export function stepPlayer(
       state.grounded = true;
     }
   }
+
+  return squeaked;
 }

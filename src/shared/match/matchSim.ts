@@ -31,6 +31,7 @@ import {
   otherPlayer,
   type MatchState,
 } from './matchState';
+import { recordMatchHit } from './matchStats';
 import { stepRally } from './rallySim';
 import { stepAwaitServe } from './servePhase';
 
@@ -135,6 +136,7 @@ function judgeContact(m: MatchState, ev: HitEvent): void {
   if (ev.hitter !== m.server) {
     m.serveInPlay = false;
   }
+  recordMatchHit(m.stats, ev);
 }
 
 /** The shuttle reached the floor: decide the rally. */

@@ -18,6 +18,7 @@ import {
   otherPlayer,
   type MatchState,
 } from './matchState';
+import { recordMatchHit } from './matchStats';
 import { spawnRallyShuttle, stepRally } from './rallySim';
 import { serveWindupTicks } from './stateMachine';
 
@@ -149,6 +150,8 @@ export function launchServe(m: MatchState): void {
   clearServe(m.serve);
   const shot = ctx.shot === 'LOW_SERVE' ? 'LOW_SERVE' : 'HIGH_SERVE';
   rally.events.push({ type: 'serve', tick: rally.tick, server, shot });
-  rally.events.push(buildHitEvent(rally.tick, server, ctx, outcome, 0));
+  const hitEv = buildHitEvent(rally.tick, server, ctx, outcome, 0);
+  recordMatchHit(m.stats, hitEv);
+  rally.events.push(hitEv);
   changePhase(m, 'RALLY');
 }

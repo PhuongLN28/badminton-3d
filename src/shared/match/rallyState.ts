@@ -151,6 +151,8 @@ export function resetRallyForServe(s: RallyState): void {
   }
   s.players[0].swingState = 'READY';
   s.players[1].swingState = 'READY';
+  s.players[0].squeakCooldownS = 0;
+  s.players[1].squeakCooldownS = 0;
   const shuttle = s.shuttle;
   shuttle.state = 'idle';
   shuttle.vel.x = 0;
@@ -170,4 +172,5 @@ export function setRallyPlayerX(s: RallyState, player: PlayerIndex, x: number): 
   target.vx = 0;
   target.vy = 0;
   target.grounded = true;
+  target.squeakCooldownS = 0;
 }
