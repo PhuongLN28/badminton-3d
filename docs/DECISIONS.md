@@ -327,7 +327,7 @@
 - **Hệ quả**: `src/shared/types.ts`, `src/client/simHost.ts`, `src/shared/match/matchControl.ts`, `src/shared/match/matchSim.ts`; giữ tương thích ngược mọi field cũ của `TestSnapshot`.
 - **Người duyệt**: người dùng (duyệt triển khai Phase 5 ngày 2026-12-01).
 
-### D-049 — Các mở rộng hành vi bot so với GAME_SPEC §8.2 (ghi nhận hồi tố) — 2026-12-01 — Trạng thái: Đề xuất
+### D-049 — Các mở rộng hành vi bot so với GAME_SPEC §8.2 (ghi nhận hồi tố) — 2026-12-01 — Trạng thái: Đã duyệt
 
 - **Bối cảnh**: GAME_SPEC §8.2 và §8.4 mô tả vòng quyết định của bot khá gọn. Code Phase 5 có sáu hành vi vượt ngoài chữ của spec, chưa được ghi ở đâu (số dòng tính trên `15d62eb`):
   1. **Điều khiển di chuyển** (`steerMoveX`, `src/shared/ai/bot.ts:26-37`). Spec: `moveX = clamp((standX − x) / 0.25, −1, 1)` với vùng chết 0.05 m. Code: (a) kẹp `moveX` vào `±speedFactor` (dòng 34-35), để `speedFactor` của §8.4 thành giới hạn tốc độ thật; (b) phanh dự báo: trả 0 khi `vx · diff > 0` và quãng phanh `vx·|vx| / (2·PLAYER_DECEL) ≥ |diff| − AI_BRAKE_SLACK_M` (dòng 32-33, `AI_BRAKE_SLACK_M = 0.01 m`, `config.ts:668`); (c) vùng chết `AI_MOVE_DEADZONE_M = 0.05 m` (`config.ts:662`) chỉ áp khi `|vx| ≤ AI_MOVE_STOP_SPEED_MS = 0.25 m/s` (dòng 31, `config.ts:665`). Lý do: chống rung lắc quanh điểm đứng (P5-U11).
@@ -337,9 +337,9 @@
   5. **Kích hoạt phản xạ không cần sự kiện `hit`** (`bot.ts:230`): khi cầu đang bay về phía bot (`vx · facing < 0`) hoặc đã ở sân bot mà bot chưa có kế hoạch và không đang chờ đối thủ đánh, bot vẫn bắt đầu phản xạ (ví dụ cầu bắn bằng hook `spawnShuttle` không có sự kiện `hit`). Spec: "Khi đối thủ đánh (sự kiện hit)".
   6. **Tiếp tục về vị trí cơ sở trong lúc phản xạ** (`bot.ts:225, 231, 237`): nếu bot đang về base lúc đối thủ đánh thì trong `reactionMs` vẫn tiếp tục `steerMoveX` về base thay vì đứng yên. Spec: "chờ reactionMs".
 - **Phương án đã cân nhắc**: A: giữ các hành vi, ghi nhận ở đây, rồi cập nhật GAME_SPEC §8.2 cho khớp (C bên dưới) / B: bỏ từng hành vi để đúng chữ spec (mất chống rung, P5-U11 và P5-U09 có thể không đạt; bot Dễ/Thường đứng yên suốt phản xạ) / C: chỉ sửa GAME_SPEC §8.2, không đổi code.
-- **Quyết định**: Đề xuất A kèm C sau khi được duyệt. Chưa đổi code, chưa đổi GAME_SPEC.
-- **Hệ quả**: nếu duyệt thì `docs/GAME_SPEC.md` §8.2 thêm sáu ý trên; không đổi code hay hằng số. Test liên quan: P5-U03..U07, P5-U09..U11.
-- **Người duyệt**: chưa duyệt (chờ người dùng).
+- **Quyết định**: Chọn A kèm C. Giữ nguyên code và hằng số; `docs/GAME_SPEC.md` §8.2 đã được cập nhật với sáu ý trên.
+- **Hệ quả**: `docs/GAME_SPEC.md` §8.2 (vòng quyết định, chọn ứng viên, di chuyển, nhảy smash, giao cầu); không đổi code hay hằng số. Test liên quan: P5-U03..U07, P5-U09..U11.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-01).
 
 ### D-050 — Sửa hai lỗi nghiệm thu Phase 5: seed bot XOR hai lần; bot chiếm P2 ở sân tập MENU — 2026-12-01 — Trạng thái: Đã duyệt
 

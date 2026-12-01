@@ -46,7 +46,7 @@ Người dùng yêu cầu nghiệm thu lại Phase 5, không viết tính năng 
 | 3 | Magic number, cấp phát vòng nóng, logic trong render | ✅ (predictor chỉ cấp phát ở PLAN, tối đa 2 lần mỗi cú) | ✅ |
 | 3 | Seed RNG của bot | ❌ XOR hai lần, RNG bot trùng RNG bốc thăm và RNG nhiễu timing | ✅ sửa (D-050) |
 | 3 | Sân tập MENU sau PvE | ❌ bot chiếm P2, phím P2 bị bỏ qua | ✅ sửa (D-050) |
-| 3 | Lệch spec chưa ghi | ⚠️ 6 mở rộng hành vi bot | 📝 ghi D-049 (**Đề xuất**, chờ người dùng) |
+| 3 | Lệch spec chưa ghi | ⚠️ 6 mở rộng hành vi bot | ✅ D-049 đã duyệt, GAME_SPEC §8.2 đã cập nhật |
 | 4 | Checklist trình duyệt | — | ✅ (xem dưới) |
 
 **Đã làm**
@@ -85,7 +85,7 @@ Người dùng yêu cầu nghiệm thu lại Phase 5, không viết tính năng 
 - Tắt `npm run dev` bằng dừng task để sót tiến trình con `vite` giữ cổng 5173; cần kiểm `netstat` trước e2e.
 
 **Lệch so với spec** (chi tiết trong DECISIONS.md)
-- `D-049` (**Đề xuất**, chờ người dùng): 6 mở rộng hành vi bot so với GAME_SPEC §8.2 (phanh dự báo trong `steerMoveX`, điều kiện nhảy smash theo `AI_JUMP_COMMIT_TOL_M`, ứng viên khẩn cấp / lọc tầm với / fallback, `AI_SERVE_LOW_PROB`, phản xạ khi không thấy `hit`, về base trong lúc phản xạ). GAME_SPEC chưa sửa.
+- `D-049` (**Đã duyệt** ngày 2026-12-01): 6 mở rộng hành vi bot so với GAME_SPEC §8.2 (phanh dự báo trong `steerMoveX`, điều kiện nhảy smash theo `AI_JUMP_COMMIT_TOL_M`, ứng viên khẩn cấp / lọc tầm với / fallback, `AI_SERVE_LOW_PROB`, phản xạ khi không thấy `hit`, về base trong lúc phản xạ). GAME_SPEC §8.2 đã cập nhật cho khớp code; không đổi code.
 - `D-050`: sửa seed bot và bot chiếm P2 ở MENU. Hệ quả: trận PvE cùng seed cho chuỗi hành vi bot khác trước khi sửa.
 
 ---

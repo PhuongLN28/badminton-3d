@@ -403,24 +403,35 @@ Chuyển trạng thái không hợp lệ bị từ chối và log cảnh báo (t
 ### 8.2 Vòng quyết định
 
 ```
-Khi đối thủ đánh (sự kiện hit):
+Khi đối thủ đánh (sự kiện hit), hoặc cầu đang bay về phía bot / đã ở sân bot mà bot chưa có kế hoạch:
   chờ reactionMs  →  PLAN #1: dự đoán điểm đánh (có nhiễu predictNoise)
+                     (đang chạy về vị trí cơ sở thì vẫn chạy tiếp trong lúc chờ, không đứng yên)
 Khi cầu qua lưới:  PLAN #2: dự đoán lại với nhiễu × 0.4
 Mỗi tick:          di chuyển tới điểm đứng, nhảy và vung đúng lúc
 Sau khi đánh:      chạy về vị trí cơ sở x = ±3.4
 ```
+
+Kích hoạt phản xạ không cần sự kiện `hit` để bot vẫn phản ứng với cầu bắn bằng hook `spawnShuttle` (D-049).
 
 **Dự đoán** (`predictor.ts`): dùng `predictUntil` tìm lần đầu cầu đang rơi đi qua độ cao tâm hitbox `overhead` (2.3 m, hoặc 2.85 m nếu nhảy), `mid` (1.4 m), `underhand` (0.6 m) ở phía sân bot, cùng điểm rơi cuối cùng. Mỗi ứng viên có `{ kind, t, x }`.
 
 **Chọn ứng viên**: điểm đứng = `x − facing · offsetX(kind)` (để cầu đi qua tâm hitbox). Ứng viên khả thi nếu
 `thời gian chạy (có tính 0.17 s tăng tốc) + thời gian phản xạ còn lại ≤ t − 0.15 s`.
 Ưu tiên `overhead` (tấn công), rồi `mid`, rồi `underhand`. Bot Dễ ưu tiên ứng viên muộn nhất (an toàn).
+Bổ sung (D-049):
+- **Lọc tầm với**: ứng viên chỉ hợp lệ khi khoảng cách theo x giữa tâm hitbox (tính từ điểm đứng đã kẹp trong `[PLAYER_NET_MARGIN, PLAYER_BACK_LIMIT]`) và cầu `≤ AI_REACH_RADIUS_FACTOR (0.85) × bán kính hitbox`. Thực tế chỉ loại ứng viên mà điểm đứng bị kẹp ở lưới hoặc biên sau.
+- **Ứng viên khẩn cấp**: cầu đã ở sân bot, đang rơi (`vy ≤ 0`), `AI_EMERGENCY_MIN_Y (0.05 m) < y ≤ 0.6 m` mà không có ứng viên `underhand` nào thì thêm một ứng viên `underhand` tại vị trí hiện tại của cầu.
+- **Không ứng viên nào khả thi**: lấy ứng viên với tới được có `t` muộn nhất và `t ≥ SWING_WINDUP` (cố đỡ thay vì bỏ cầu).
 
 **Bỏ cầu ra ngoài**: nếu điểm rơi dự đoán nằm ngoài sân hơn `leaveMarginM`, bot không vung và tránh ra.
 
-**Di chuyển**: `moveX = clamp((standX − x) / 0.25, −1, 1)` với vùng chết 0.05 m (chống rung lắc).
-**Nhảy smash**: nhảy tại `t_contact − JUMP_V0 / PLAYER_GRAVITY` (= 0.2625 s) để chạm cầu ở đỉnh nhảy.
+**Di chuyển**: `moveX = clamp((standX − x) / 0.25, −speedFactor, speedFactor)` (§8.4), kèm hai cơ chế chống rung lắc (D-049):
+- **Phanh dự báo**: khi đang chạy về phía điểm đứng (`vx · (standX − x) > 0`) và quãng phanh `vx·|vx| / (2·PLAYER_DECEL) ≥ |standX − x| − AI_BRAKE_SLACK_M (0.01 m)` thì trả `moveX = 0`.
+- **Vùng chết** `AI_MOVE_DEADZONE_M = 0.05 m` chỉ áp khi đã gần dừng (`|vx| ≤ AI_MOVE_STOP_SPEED_MS = 0.25 m/s`).
+
+**Nhảy smash**: nhảy tại `t_contact − JUMP_V0 / PLAYER_GRAVITY` (= 0.2625 s) để chạm cầu ở đỉnh nhảy, và chỉ khi bot đã ở gần điểm đứng: `|x − standX| ≤ AI_JUMP_COMMIT_TOL_M (0.35 m)` (D-049).
 **Vung**: nhấn nút tại `t_contact − (SWING_WINDUP + SWING_ACTIVE/2) + N(0, timingSigma)`.
+**Giao cầu**: sau độ trễ ngẫu nhiên `0.8–1.5 s` (§7.3), giao thấp `LOW_SERVE` với xác suất `AI_SERVE_LOW_PROB` (Dễ 0.30, Thường 0.50, Khó 0.55), còn lại `HIGH_SERVE` (D-049).
 
 ### 8.3 Chọn cú đánh
 
