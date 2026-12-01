@@ -1,6 +1,6 @@
 import { createBotController } from '@shared/ai/bot';
 import type { BotDebugPlan, BotObservation } from '@shared/ai/types';
-import { AI_RNG_SEED_XOR_P2, DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
+import { DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
 import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import type { RallyState } from '@shared/match/rallySim';
 import {
@@ -188,11 +188,8 @@ function syncShuttleSnapshot(dst: ShuttleSnapshot, src: Readonly<ShuttleState>):
 export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
   const match = createMatchSim(cfg);
   const rally = match.state.rally;
-  const bot = createBotController(
-    1,
-    match.state.cfg.difficulty,
-    (match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0,
-  );
+  // The bot XORs its own per-player mask into the seed, so it gets the raw match seed (never XOR it here too).
+  const bot = createBotController(1, match.state.cfg.difficulty, match.state.cfg.seed);
   const prevPlayers: [PlayerState, PlayerState] = [createPlayerState(0), createPlayerState(1)];
   const prevShuttle = createShuttleState();
   const history: SimEvent[] = [];
@@ -268,7 +265,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     lastEvents.length = 0;
     resetPhysics();
     rally.autoReturnEnabled = DEBUG_AUTO_RETURN;
-    bot.reset((match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0, match.state.cfg.difficulty);
+    bot.reset(match.state.cfg.seed, match.state.cfg.difficulty);
   };
 
   const control = (ok: boolean): boolean => {
@@ -343,7 +340,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       const ok = match.quitToMenu();
       if (ok) {
         lastEvents.length = 0;
-        bot.reset((match.state.cfg.seed ^ AI_RNG_SEED_XOR_P2) >>> 0, match.state.cfg.difficulty);
+        bot.reset(match.state.cfg.seed, match.state.cfg.difficulty);
       }
       return control(ok);
     },
