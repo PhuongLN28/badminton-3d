@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DT } from '@shared/config';
+import { phaseDurationTicks } from '@shared/match/stateMachine';
 import { drawFirstServer } from '@shared/rules/serve';
 import type { BadmintonTestHooks, PlayerIndex, TestSnapshot } from '@shared/types';
+
+/** Ticks from `startMatch` to AWAIT_SERVE: MATCH_INTRO plus SERVE_SETUP (ticks). */
+const TICKS_TO_AWAIT_SERVE =
+  phaseDurationTicks('MATCH_INTRO', DT) + phaseDurationTicks('SERVE_SETUP', DT);
+/** Play time of P5-E01 after AWAIT_SERVE: 20 s at 120 Hz (ticks). */
+const PLAY_TICKS = 2400;
+/** Points to win a game, as picked in the menu by P5-E01 (points). */
+const POINTS_TO_WIN = 5;
 
 declare global {
   interface Window {
@@ -52,14 +62,32 @@ test.describe('Phase 5 — AI đối thủ (PvE) (e2e)', () => {
       hooks.setSeed(s);
     }, seed);
 
+    await page.getByTestId('menu-points-5').click();
     await page.getByTestId('menu-difficulty-normal').click();
     await page.getByTestId('menu-pve').click();
 
-    await page.evaluate(() => window.__BADMINTON__!.step(2400));
+    // Skip the intro and the set-up: the 20 s (2400 ticks) below are all play, from the first AWAIT_SERVE.
+    await page.evaluate((n) => window.__BADMINTON__!.step(n), TICKS_TO_AWAIT_SERVE);
+    const start = await getState(page);
+    expect(start.phase).toBe('AWAIT_SERVE');
+    expect(start.mode).toBe('pve');
+    expect(start.server).toBe(1);
+
+    await page.evaluate((n) => window.__BADMINTON__!.step(n), PLAY_TICKS);
     const state = await getState(page);
 
-    expect(state.mode).toBe('pve');
-    expect(state.score.points[1] >= 1 || state.score.games[1] >= 1).toBe(true);
+    expect(state.tick - start.tick).toBe(PLAY_TICKS);
+    // The match went on (no hang, no early end): still in the serve / rally / point flow.
+    expect(['SERVE_SETUP', 'AWAIT_SERVE', 'RALLY', 'POINT_END', 'GAME_END', 'MATCH_END']).toContain(
+      state.phase,
+    );
+    // P1 never moves, so every rally goes to the bot; the bot served more than once, so the game went past
+    // the first point (points in a 5-point game, plus 5 per game already won).
+    const botPoints = state.score.points[1] + POINTS_TO_WIN * state.score.games[1];
+    expect(botPoints).toBeGreaterThanOrEqual(2);
+    expect(state.score.points[0] + POINTS_TO_WIN * state.score.games[0]).toBe(0);
+    const botServes = state.lastEvents.filter((ev) => ev.type === 'serve' && ev.server === 1);
+    expect(botServes.length).toBeGreaterThanOrEqual(2);
     expect(watch.consoleErrors).toEqual([]);
     expect(watch.pageErrors).toEqual([]);
   });
