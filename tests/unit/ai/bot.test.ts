@@ -611,7 +611,49 @@ describe('AI Bot Controller (bot.ts)', () => {
         }
       }
       expect(arrived).toBe(true);
+      expect(movesAfterArrival.length).toBe(PHYSICS_HZ);
       expect(countSignChanges(movesAfterArrival)).toBeLessThanOrEqual(2);
+    }
+
+    // Case C: waiting in a live RALLY. The bot has just hit, the shuttle flies away on the opponent's side, and the
+    // bot starts 0.03 m / 0.2 m off its base (both sides): it settles on base without chattering.
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      for (const offsetM of [0.03, -0.03, 0.2, -0.2]) {
+        const rally = createRallyState(DEFAULT_RNG_SEED);
+        setRallyPlayerX(rally, 0, -AI_BASE_X);
+        setRallyPlayerX(rally, 1, AI_BASE_X + offsetM);
+        // Lofted away from the bot: still flying 1 s later, never within reach of P1 (idle).
+        spawnRallyShuttle(rally, { x: -4.0, y: 3.0, z: 0 }, { x: -3.0, y: 10.0, z: 0 });
+        rally.lastHitter = 1;
+        const bot = createBotController(1, difficulty, 777);
+        let events: readonly SimEvent[] = [
+          {
+            type: 'hit',
+            tick: 0,
+            hitter: 1,
+            shot: 'LIFT',
+            swing: 'mid',
+            timing: 'GOOD',
+            contact: { x: AI_BASE_X, y: 1.0, z: 0 },
+            v0: { x: -3.0, y: 10.0, z: 0 },
+            speedKmh: 37.6,
+            targetDepth: 6.0,
+            adjusted: false,
+            timingOffsetS: 0,
+          },
+        ];
+        const moves: number[] = [];
+        for (let t = 0; t < PHYSICS_HZ; t += 1) {
+          const input = bot.update(obsFromRally(rally, 1, events, 1));
+          moves.push(input.moveX);
+          events = stepRally(rally, [IDLE_INPUT, input], DT);
+        }
+        const label = `${difficulty} offset ${offsetM} m`;
+        expect(moves.length, label).toBe(PHYSICS_HZ);
+        expect(rally.shuttle.state, label).toBe('flying');
+        expect(countSignChanges(moves), label).toBeLessThanOrEqual(2);
+        expect(Math.abs(rally.players[1].x - AI_BASE_X), label).toBeLessThanOrEqual(0.1);
+      }
     }
   });
 
