@@ -295,7 +295,12 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       copyPlayerState(prevPlayers[1], rally.players[1]);
       copyShuttleState(prevShuttle, rally.shuttle);
       resolved[0] = resolvePlayerInput(0, keyboardFrames, overrides);
-      if (match.state.cfg.mode === 'pve' && overrides[1].remainingTicks === 0) {
+      // The MENU sandbox is free practice (D-025): even after a PvE match P2 is on the keyboard there.
+      if (
+        match.state.cfg.mode === 'pve' &&
+        match.state.phase !== 'MENU' &&
+        overrides[1].remainingTicks === 0
+      ) {
         syncBotObservation();
         resolved[1] = bot.update(botObs as BotObservation);
       } else {

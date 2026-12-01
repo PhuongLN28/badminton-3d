@@ -72,3 +72,52 @@ describe('SimHost PvE bot seeding (nghiệm thu Phase 5, A1)', () => {
     expect(sameAsDrawRng).toBeLessThanOrEqual(Math.ceil(seeds.length * 0.1));
   });
 });
+
+describe('SimHost MENU sandbox after a PvE match (nghiệm thu Phase 5, A2)', () => {
+  it('hồi quy: sau khi rời trận PvE về MENU, phím P2 điều khiển P2 (sân tập D-025), phím P1 vẫn chạy', () => {
+    const host = createSimHost();
+    expect(host.startMatch({ mode: 'pve', difficulty: 'normal', pointsToWin: 5, seed: 7 })).toBe(true);
+    stepUntilPhase(host, 'AWAIT_SERVE');
+    expect(host.pause()).toBe(true);
+    expect(host.quitToMenu()).toBe(true);
+    expect(host.match.state.phase).toBe('MENU');
+    expect(host.match.state.cfg.mode).toBe('pve');
+
+    const p1Before = host.rally.players[0].x;
+    const p2Before = host.rally.players[1].x;
+    const keys: readonly [InputFrame, InputFrame] = [
+      { moveX: -1, jump: false, swing: null, aim: 0 },
+      { moveX: -1, jump: false, swing: null, aim: 0 },
+    ];
+    for (let t = 0; t < 60; t += 1) {
+      host.step(keys);
+    }
+    // P1 runs back (-x), P2 runs toward the net (-x); both must move at least half a metre.
+    expect(p1Before - host.rally.players[0].x).toBeGreaterThanOrEqual(0.5);
+    expect(p2Before - host.rally.players[1].x).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('đối chứng: trong RALLY của trận PvE, phím P2 bị bỏ qua (bot điều khiển P2)', () => {
+    const [seed] = seedsWithServer(0, 1);
+    if (seed === undefined) throw new Error('no seed with P1 serving');
+    const host = createSimHost();
+    expect(host.startMatch({ mode: 'pve', difficulty: 'normal', pointsToWin: 5, seed })).toBe(true);
+    stepUntilPhase(host, 'AWAIT_SERVE');
+    expect(host.match.state.server).toBe(0);
+    const serveKeys: readonly [InputFrame, InputFrame] = [
+      { moveX: 0, jump: false, swing: 'high', aim: 0 },
+      IDLE,
+    ];
+    host.step(serveKeys);
+    stepUntilPhase(host, 'RALLY');
+
+    const p2Before = host.rally.players[1].x;
+    const keys: readonly [InputFrame, InputFrame] = [IDLE, { moveX: -1, jump: false, swing: null, aim: 0 }];
+    // The normal bot reacts after 240 ms (29 ticks) and stands still until then; 20 ticks stay inside that window.
+    for (let t = 0; t < 20; t += 1) {
+      host.step(keys);
+    }
+    expect(host.match.state.phase).toBe('RALLY');
+    expect(Math.abs(host.rally.players[1].x - p2Before)).toBeLessThan(0.01);
+  });
+});
