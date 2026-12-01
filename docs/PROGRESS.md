@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (chờ bắt đầu Phase 6) |
-| Phase đã xong | 5 |
-| Tag gần nhất | `phase-5-done` |
+| Phase đang làm | — (chờ bắt đầu Phase 7) |
+| Phase đã xong | 6 |
+| Tag gần nhất | `phase-6-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -22,10 +22,69 @@
 | 3 Cú đánh | ✅ | 20/20 | 2/2 (chập chờn khi máy tải nặng, xem nợ) | 2026-11-27 |
 | 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
 | 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
-| 6 Đồ họa + âm thanh | ⬜ | – | – | – |
+| 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
 | 7 Online | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 6 — Nhân vật, animation, âm thanh, giao diện — 2026-12-01
+
+**Đã làm**
+- WP1 (`dc8a805`): thêm hằng số & kiểu Phase 6 (`src/shared/config.ts`, `src/shared/types.ts`), phát hiện tiếng giày `squeak` kèm cooldown `0.35 s` (`src/shared/player/playerSim.ts`, `rallyState.ts`, `rallySim.ts`, `P6-U04`), tách hàm thuần `isInBounds` (`src/shared/rules/rallyJudge.ts`), theo dõi thống kê trận `MatchStats` và `lastRallyWinner` (`src/shared/match/matchStats.ts`, `matchState.ts`, `matchFlow.ts`, `matchSim.ts`, `servePhase.ts`, `matchStats.test.ts`), ghi `D-051..D-053` vào `docs/DECISIONS.md`.
+- WP2 (`b88eb39`): state machine animation 10 trạng thái (`src/client/anim/types.ts`, `stateMachine.ts`, `P6-U01`), hệ thống keyframe xoay khớp 3D + động học thuận kiểm tra đầu vợt (`src/client/anim/keyframes.ts`, `P6-U02`) và bộ trộn crossfade `0.10 s` không cấp phát (`src/client/anim/animController.ts`).
+- WP3 (`0a0e452`): dựng nhân vật người que 3D + vợt bằng hình học Three.js (`src/client/render/stickFigure.ts`, `playerMesh.ts`), hiệu ứng `InstancedMesh` tia lửa chạm cầu / vệt smash / bụi sàn (`src/client/render/vfx.ts`), làm nổi vệt smash (`trail.ts`), rung camera khi smash (`camera.ts`), bật/tắt bóng đổ (`scene.ts`), và mũi tên chỉ báo cầu bay vượt mép trên khung nhìn (`src/client/ui/offscreenIndicator.ts`).
+- WP4 (`6a42b5d`): ánh xạ thuần `SimEvent → SoundTrigger` kèm pan stereo `±0.6` và dời `swing` `0.05 s` (`src/client/audio/soundMap.ts`, `P6-U03`), tổng hợp 10 SFX bằng Web Audio API không dùng file ngoài (`src/client/audio/synth.ts`), `AudioManager` tự mở khóa khi tương tác đầu tiên và chạy im lặng khi thiếu/lỗi `AudioContext` (`src/client/audio/audioManager.ts`, `P6-U05`).
+- WP5 (`41e7c6a`): lưu/đọc cài đặt qua `localStorage` (`src/client/ui/settingsStore.ts`, `P6-U06`), bổ sung màn hình Cài đặt (`settingsScreen.ts`), Hướng dẫn (`guideScreen.ts`), giữ chỗ Chơi online Phase 7 (`onlineScreen.ts`), mở rộng menu chính (`menu.ts`) và màn kết quả kèm bảng thống kê `THỐNG KÊ TRẬN ĐẤU` (`resultScreen.ts`), cập nhật từ điển tiếng Việt (`src/client/ui/i18n/vi.ts`, `P6-U07`), nối hoàn chỉnh vào `matchUi.ts`, `appWiring.ts`, `testHooks.ts`, `main.ts` (đồng thời xử lý 2 món nợ Phase 4: vòng IN/OUT theo `rallyEnd`/`isInBounds` và dừng `shotPopup` khi `PAUSED`).
+- WP6 (`c34b3d4`): viết `tests/e2e/phase6.spec.ts` (`P6-E01`..`P6-E03`) và sửa lỗi `onSettingsChange` ẩn nhầm bảng debug `/?debug=1` khi bấm chọn điểm ở menu.
+
+**Kết quả test**
+
+| ID | Mô tả ngắn | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P6-U01 | Ánh xạ animation | ✅ | Kiểm đủ cả 10 trạng thái (`idle`, `run_forward`, `run_back`, `jump`, `swing_overhead`, `swing_mid`, `swing_underhand`, `serve`, `celebrate`, `disappointed`) cho cả P1 (`facing=+1`) và P2 (`facing=-1`), gồm ưu tiên vung khi đang nhảy |
+| P6-U02 | Khung chạm cầu | ✅ | Cả 4 clip vung (`swing_overhead`, `swing_mid`, `swing_underhand`, `serve`) có khung chạm tại đúng `0.15 s` (`0` tick lệch so với `SWING_WINDUP + SWING_ACTIVE / 2`), đầu vợt FK nằm trong bán kính hitbox tương ứng; crossfade `0.10 s` hoàn tất trước mốc chạm |
+| P6-U03 | Ánh xạ âm thanh | ✅ | Đủ 9 `ShotType` (`SMASH` → `hit_smash`, `DROP/NET_SHOT/BLOCK/LOW_SERVE` → `hit_soft`, `CLEAR/LIFT/DRIVE/HIGH_SERVE` → `hit_normal`), `rallyEnd` → `whistle`, `gameEnd/matchEnd` → `applause`, `netHit` → `net`, `land` → `land`, `squeak` → `squeak`, `swing` dời `0.05 s` với âm lượng `power > high > soft`, pan stereo `±0.6` tại `±6.7 m` |
+| P6-U04 | Giới hạn squeak | ✅ | Đổi hướng liên tục `2 s` (`240` tick) ở `5 m/s` trên `stepPlayer` và `stepRally` → tối đa `6` lần `squeak` (cooldown `0.35 s` = `42` tick); không phát khi `|vx| ≤ 3.0 m/s`, trên không, tăng tốc cùng chiều, hoặc kẹp tường |
+| P6-U05 | Không có AudioContext | ✅ | Trong Node (không `AudioContext`) và mock constructor/`resume` ném lỗi → `getState() = 'unavailable'` / `'suspended'`, mọi lời gọi `unlock`/`play`/`handleEvents`/`dispose` chạy im lặng không ném lỗi |
+| P6-U06 | Cài đặt `localStorage` | ✅ | Lưu và đọc lại đủ 7 trường cài đặt; JSON hỏng/giá trị sai được chuẩn hóa về mặc định; `localStorage` ném `SecurityError`/`QuotaExceededError` → trả mặc định, `saveSettings` trả `false` |
+| P6-U07 | Kiểm tra i18n `vi.ts` | ✅ | Quét tĩnh toàn bộ `src/client/ui/**/*.ts` → `0` key thiếu trong `vi.ts`, mọi chuỗi lá không rỗng, đủ key cho toàn bộ enum (`ShotType`, `RallyEndReason`, `SwingPhase`, `SwingKind`, `DifficultyPreset`) |
+| P6-E01 | Ảnh màn hình trận đấu | ✅ | Chụp `<canvas>` `1280×720` trong `RALLY`: `stdDev = 20.79`, `colorBuckets = 87` (không trống), `0 console.error`, `0 pageerror` |
+| P6-E02 | Điều hướng mọi màn hình menu | ✅ | Chuột + bàn phím (`Enter`, `Escape`) qua Menu chính, Cài đặt (lưu bền `pointsToWin=21`, `gameSpeed=1.15`, `shadowsEnabled=false` qua `page.reload()`), Hướng dẫn, Chơi online (Phase 7), Tạm dừng, Kết quả (đủ `result-stats`), `0 console.error`, `0 pageerror` |
+| P6-E03 | Mở khóa AudioContext | ✅ | Bấm nút đầu tiên (`menu-guide`) trên Chromium → `getAudioState()` chuyển từ `uninitialized` sang `'running'`, `0 console.error`, `0 pageerror` |
+
+Test không ID mới (5 test): `tests/unit/match/matchStats.test.ts` (2 test đếm `MatchStats` và tích hợp `MatchSim`), `tests/unit/anim/keyframes.test.ts` (1 test tất cả keyframe hữu hạn + crossfade `0.10 s`), `tests/unit/audio/audioManager.test.ts` (1 test kẹp âm lượng `[0, 1]` + reject `resume`).
+
+Tổng cổng: `npm run check` **164/164 xanh (41 file)** · `npm run test:e2e` **19/19 xanh (1.9 phút)** · `npm run build` xanh: JS `193.71 kB` gzip (`723.76 kB` raw), CSS `2.43 kB` gzip (`8.81 kB` raw) · `0 console.error`, `0 pageerror`.
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1&test=1`, WebGL thật)
+- [x] **FPS trên debug overlay**: `60.0 FPS` ở Menu và khi `RALLY` (`60.0 / 60.0 / 60.0 / 46.3 (trùng lúc chụp ảnh) / 60.0`, `58.2 FPS` khi cầu rơi từ `y = 48.1 m`, `58.0 FPS` ở `MATCH_END`, bước mô phỏng `0.100 ms`), đạt yêu cầu `≥ 55 FPS`.
+- [x] **Người que 3D, vợt, animation & VFX**: người que 3D P1 (áo/băng đầu xanh dương) và P2 (cam) cầm vợt khung elip + mặt lưới có bóng đổ trên sân; animation vung/chạy/hồi vợt đồng bộ khung chạm hitbox; trail và marker điểm rơi hiển thị rõ.
+- [x] **Camera động & mũi tên ngoài khung**: bắn `Clear cuối sân` camera lùi theo đỉnh `8.25 m` mượt mà; thả cầu ở `y = 50 m` hiện mũi tên chỉ báo `▲ 48.1 m` ở mép trên màn hình.
+- [x] **UI đầy đủ & thống kê**: Menu chính, Cài đặt, Hướng dẫn, Chơi online (giữ chỗ Phase 7), Tạm dừng, Kết quả `0–5` hiển thị đúng `THỐNG KÊ TRẬN ĐẤU` (`Số cú Smash`, `Smash nhanh nhất`, `Pha cầu dài nhất: 2 cú`, `Tỷ lệ PERFECT: P1: — / Máy: 100%`). `0 console.error`.
+- [ ] **Nghe âm thanh trên loa thật**: trình duyệt tự động không nghe được âm thanh vật lý từ loa (đã kiểm `AudioContext.state === 'running'` tự động ở `P6-E03` và `0` lỗi Web Audio); chuyển phần đánh giá chất lượng âm thanh sang mục "Người dùng nên tự thử".
+- Ảnh bằng chứng lưu ngoài repo: `C:\Users\Admin\.gemini\antigravity\brain\6c8a6fd7-efa7-4fa1-92d0-87361b5b96d4\browser_evidence\c459b26e-a4db-4fa1-92d0-87361b5b96d4\final_step_24.png` (màn kết quả `0–5` kèm `FPS 58.0`), cùng các ảnh chụp từng bước trong phiên kiểm tra (`step_4_shot_1.png` menu, `step_6_shot_1.png` cài đặt, `step_6_shot_2.png` hướng dẫn, `step_14_shot_1.png` mũi tên ngoài khung `▲ 48.1 m`, `step_20_shot_1.png` pha cầu RALLY `CLEAR 249 km/h PERFECT!` ở `60.0 FPS`).
+
+**Người dùng nên tự thử**
+- Chạy `npm run dev`, mở `http://localhost:5173/?debug=1` (bật loa), bấm **Cài đặt** / **Hướng dẫn** để nghe tiếng click UI, đổi thử tốc độ / bóng đổ / âm lượng và tải lại trang để kiểm tra lưu `localStorage`.
+- Vào **Chơi với máy** (hoặc **2 người 1 máy**) để trực tiếp đánh giá:
+  - Chuyển động người que 3D, vợt chạm cầu khi vung cao/giữa/thấp/giao cầu, bước chân chạy không trượt rõ rệt.
+  - 10 âm thanh Web Audio tổng hợp: tiếng vút `swing` khớp pha vung, `hit_smash` ("chát" đanh kèm rung camera + vệt sáng), `hit_soft` ("bộp" nhẹ khi Drop/Net shot), tiếng rít giày `squeak` khi đổi hướng gấp ở tốc độ cao, tiếng lưới `net`, còi `whistle` khi hết pha và vỗ tay `applause` khi hết ván, kèm hiệu ứng pan stereo trái/phải theo vị trí trên sân.
+  - Camera động theo cầu Clear cao và mũi tên chỉ báo khi cầu vượt mép trên màn hình.
+
+**Lỗi đã biết / nợ kỹ thuật**
+- Đã xử lý xong 2 món nợ từ Phase 4: vòng IN/OUT debug dùng kết quả `rallyEnd` trong trận (`isInBounds` ở sandbox MENU), và `shotPopup` tạm dừng đếm ngược khi `PAUSED`.
+- Một số file Phase 6 vượt ngưỡng gợi ý ~300 dòng (`src/client/anim/keyframes.ts` 677 dòng, `src/client/render/stickFigure.ts` 352 dòng, `src/client/ui/matchUi.ts` 323 dòng, `src/client/ui/matchUi.css` 467 dòng) — ghi nhận để tách gọn khi cần.
+- Các nợ giữ nguyên từ các phase trước (`D-046` `P3-U20` có thể vọt > 3 ms nếu chạy song song với tác vụ CPU nặng; `TestSnapshot.lastEvents` giữ lịch sử tới 512 sự kiện; `HIGH_SERVE` từ biên chạm trần 120 m/s; `autoPause` khi ẩn tab chưa có e2e riêng).
+
+**Lệch so với spec** (chi tiết trong `docs/DECISIONS.md`)
+- `D-051` (**Đã duyệt**): bổ sung `getAudioState()` tùy chọn vào `BadmintonTestHooks` cho `P6-E03`.
+- `D-052` (**Đã duyệt**): giữ nguyên sự kiện `swing` phát ở đầu `WINDUP`, dời lịch SFX `swing` `+0.05 s` ở `AudioManager`; hoãn slow-motion tùy chọn sang Phase 8f.
+- `D-053` (**Đã duyệt**): thêm màn hình giữ chỗ `Chơi online` (`online-screen`) cho Phase 7.
+
+**Chuyển sang phase sau**
+- Phase 7 — PvP online: `src/shared/net/protocol.ts`, `validate.ts`, interface `NetTransport` + transport giả lập, Colyseus `MatchRoom` server-authoritative, client `onlineSession.ts` (prediction + reconciliation + interpolation), mở khóa giao diện phòng chơi thay thế màn giữ chỗ `online-screen`.
 
 ---
 
