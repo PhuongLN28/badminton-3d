@@ -176,8 +176,9 @@ describe('Bot vs Bot Integration (P5-U09)', () => {
 
     expect(hardVsHard.rallies).toBe(20);
     expect(hardVsHard.avgHitsPerRally).toBeGreaterThanOrEqual(3);
-    // The serve alone is one hit per rally, so also require real exchanges: >= 2 non-serve hits per rally.
-    expect(hardVsHard.nonServeHits / hardVsHard.rallies).toBeGreaterThanOrEqual(2);
+    // Every rally has exactly one serve hit, so `avgHitsPerRally >= 3` above only means >= 2 non-serve hits per
+    // rally. Require a real exchange on top: >= 3 non-serve hits per rally (measured 9.0).
+    expect(hardVsHard.nonServeHits / hardVsHard.rallies).toBeGreaterThanOrEqual(3);
 
     const hardVsEasy = simulateBotMatches('hard', 'easy', {
       games: 30,
