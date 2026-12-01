@@ -30,6 +30,8 @@ export interface SideCameraController {
   setMode(mode: CameraViewMode): void;
   /** Return active camera viewing mode. */
   getMode(): CameraViewMode;
+  /** Trigger a short damped camera shake (e.g. on SMASH), per GAME_SPEC §10.6. */
+  triggerShake(durationS: number, amplitudeM: number): void;
   /**
    * Update camera position and look-at target for the current frame without heap allocations.
    * @param shuttlePos Current shuttlecock world position in meters.
@@ -54,6 +56,11 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
     CAMERA_DEFAULT_LOOK_AT.y,
     CAMERA_DEFAULT_LOOK_AT.z,
   );
+  const basePos = new THREE.Vector3(
+    CAMERA_DEFAULT_POS.x,
+    CAMERA_DEFAULT_POS.y,
+    CAMERA_DEFAULT_POS.z,
+  );
   const targetPos = new THREE.Vector3(
     CAMERA_DEFAULT_POS.x,
     CAMERA_DEFAULT_POS.y,
@@ -68,9 +75,21 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
   let mode: CameraViewMode = 'side';
   let minAspectDistanceZ: number = CAMERA_DEFAULT_POS.z;
   let highShuttleActive = false;
+  let shakeElapsedS = 0;
+  let shakeDurationS = 0;
+  let shakeAmplitudeM = 0;
 
-  camera.position.set(CAMERA_DEFAULT_POS.x, CAMERA_DEFAULT_POS.y, CAMERA_DEFAULT_POS.z);
+  camera.position.copy(basePos);
   camera.lookAt(currentLookAt);
+
+  const triggerShake = (durationS: number, amplitudeM: number): void => {
+    if (!Number.isFinite(durationS) || durationS <= 0 || !Number.isFinite(amplitudeM) || amplitudeM <= 0) {
+      return;
+    }
+    shakeElapsedS = 0;
+    shakeDurationS = durationS;
+    shakeAmplitudeM = amplitudeM;
+  };
 
   const halfVerticalRad = (CAMERA_FOV_DEG * Math.PI) / 360;
   const tanHalfVertical = Math.tan(halfVerticalRad);
@@ -88,7 +107,8 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
       const desiredZ = highShuttleActive
         ? Math.max(minAspectDistanceZ, CAMERA_HIGH_SHUTTLE_Z)
         : minAspectDistanceZ;
-      camera.position.z = desiredZ;
+      basePos.z = desiredZ;
+      camera.position.copy(basePos);
       camera.lookAt(currentLookAt);
     }
     camera.updateProjectionMatrix();
@@ -103,7 +123,8 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
       const desiredZ = highShuttleActive
         ? Math.max(minAspectDistanceZ, CAMERA_HIGH_SHUTTLE_Z)
         : minAspectDistanceZ;
-      camera.position.set(CAMERA_DEFAULT_POS.x, CAMERA_DEFAULT_POS.y, desiredZ);
+      basePos.set(CAMERA_DEFAULT_POS.x, CAMERA_DEFAULT_POS.y, desiredZ);
+      camera.position.copy(basePos);
       currentLookAt.set(
         CAMERA_DEFAULT_LOOK_AT.x,
         CAMERA_DEFAULT_LOOK_AT.y,
@@ -157,8 +178,22 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
     const safeDtS = Number.isFinite(frameDtS) ? frameDtS : 1;
     const alpha = safeDtS >= 1 || safeDtS <= 0 ? 1 : 1 - Math.exp(-CAMERA_DAMPING_RATE * safeDtS);
 
-    camera.position.lerp(targetPos, alpha);
+    basePos.lerp(targetPos, alpha);
     currentLookAt.lerp(targetLookAt, alpha);
+
+    camera.position.copy(basePos);
+    if (shakeDurationS > 0 && shakeElapsedS < shakeDurationS) {
+      const stepS = safeDtS > 0 && safeDtS < 1 ? safeDtS : 0;
+      shakeElapsedS += stepS;
+      if (shakeElapsedS < shakeDurationS) {
+        const decay = 1 - shakeElapsedS / shakeDurationS;
+        const amp = shakeAmplitudeM * decay;
+        camera.position.x += Math.sin(shakeElapsedS * 95) * amp;
+        camera.position.y += Math.cos(shakeElapsedS * 125) * amp * 0.85;
+      } else {
+        shakeDurationS = 0;
+      }
+    }
     camera.lookAt(currentLookAt);
   };
 
@@ -169,6 +204,7 @@ export function createSideCamera(widthPx: number, heightPx: number): SideCameraC
     resize,
     setMode,
     getMode,
+    triggerShake,
     update,
   };
 }

@@ -5,6 +5,8 @@ import type { ReadonlyVec3 } from '@shared/types';
 const MAX_TRAIL_SAMPLES = 96;
 const TRAIL_HEAD_COLOR_HEX = 0xe0f2fe;
 const TRAIL_MID_COLOR_HEX = 0x0284c7;
+const TRAIL_SMASH_HEAD_COLOR_HEX = 0xffffff;
+const TRAIL_SMASH_MID_COLOR_HEX = 0xfef08a;
 const TRAIL_MID_SPLIT_RATIO = 0.45;
 
 /** Managed Three.js short fading flight ribbon behind the shuttlecock. */
@@ -17,6 +19,8 @@ export interface ShuttleTrailHandle {
    * @param timeS Monotonic sample timestamp in seconds.
    */
   recordSample(pos: ReadonlyVec3, timeS: number): void;
+  /** Highlight trail in crisp white-gold after a SMASH hit, per GAME_SPEC §10.6. */
+  setSmashHighlight(active: boolean): void;
   /** Reset all recorded trail samples immediately. */
   clear(): void;
   /** Release GPU buffer geometry and material resources. */
@@ -41,6 +45,11 @@ export function createShuttleTrail(): ShuttleTrailHandle {
 
   const headColor = new THREE.Color(TRAIL_HEAD_COLOR_HEX);
   const midColor = new THREE.Color(TRAIL_MID_COLOR_HEX);
+
+  const setSmashHighlight = (active: boolean): void => {
+    headColor.setHex(active ? TRAIL_SMASH_HEAD_COLOR_HEX : TRAIL_HEAD_COLOR_HEX);
+    midColor.setHex(active ? TRAIL_SMASH_MID_COLOR_HEX : TRAIL_MID_COLOR_HEX);
+  };
 
   const geometry = new THREE.BufferGeometry();
   const positionAttr = new THREE.BufferAttribute(positions, 3);
@@ -69,6 +78,7 @@ export function createShuttleTrail(): ShuttleTrailHandle {
     head = 0;
     count = 0;
     lastSampleTimeS = Number.NaN;
+    setSmashHighlight(false);
     geometry.setDrawRange(0, 0);
     line.visible = false;
   };
@@ -148,6 +158,7 @@ export function createShuttleTrail(): ShuttleTrailHandle {
   return {
     line,
     recordSample,
+    setSmashHighlight,
     clear,
     dispose,
   };

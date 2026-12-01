@@ -14,6 +14,8 @@ import { createNetGroup } from './net';
 export interface ArenaScene {
   readonly scene: THREE.Scene;
   readonly renderer: THREE.WebGLRenderer;
+  /** Toggle directional shadow casting at runtime (from Settings). */
+  setShadowsEnabled(enabled: boolean): void;
   /** Update renderer backing size after viewport resize. */
   resize(widthPx: number, heightPx: number): void;
   /** Release GPU geometries, materials, and renderer resources. */
@@ -78,6 +80,12 @@ export function createArenaScene(container: HTMLElement): ArenaScene {
   const net = createNetGroup(maxAnisotropy);
   scene.add(net.group);
 
+  const setShadowsEnabled = (enabled: boolean): void => {
+    dirLight.castShadow = enabled;
+    renderer.shadowMap.enabled = enabled;
+    renderer.shadowMap.needsUpdate = true;
+  };
+
   const resize = (nextWidthPx: number, nextHeightPx: number): void => {
     const w = Math.max(1, nextWidthPx);
     const h = Math.max(1, nextHeightPx);
@@ -97,6 +105,7 @@ export function createArenaScene(container: HTMLElement): ArenaScene {
   return {
     scene,
     renderer,
+    setShadowsEnabled,
     resize,
     dispose,
   };
