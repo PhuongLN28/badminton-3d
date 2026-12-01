@@ -1,29 +1,79 @@
 import './ui/styles.css';
-import { COURT_HALF_LENGTH, DEFAULT_GAME_SPEED, DT, MAX_FRAME_DELTA } from '@shared/config';
+import {
+  CAMERA_SHAKE_SMASH_AMPLITUDE_M,
+  CAMERA_SHAKE_SMASH_DURATION_S,
+  DEFAULT_GAME_SPEED,
+  DT,
+  MAX_FRAME_DELTA,
+} from '@shared/config';
 import { copyQuatOut, quatIdentity, slerpQuatOut } from '@shared/math/quat';
 import { copyOut, length, lerpOut, vec3 } from '@shared/math/vec3';
 import { simulateFlight } from '@shared/physics/flight';
 import type { PhysicsConfig, ShuttleState } from '@shared/physics/shuttle';
-import type { Quat, ReadonlyVec3, Vec3 } from '@shared/types';
+import { isInBounds } from '@shared/rules/rallyJudge';
+import type { MatchPhase, PlayerIndex, Quat, ReadonlyVec3, SwingKind, SwingPhase, Vec3 } from '@shared/types';
 import { attachGlobalInput, createMatchBridge, wireTestHooks } from './appWiring';
+import { attachAudioUnlock, createAudioManager } from './audio/audioManager';
 import { KeyboardInputController, attachKeyboardListeners } from './input/keyboard';
 import { GameLoop } from './loop';
-import { createSideCamera } from './render/camera';
 import { createAiDebug } from './render/aiDebug';
+import { createSideCamera } from './render/camera';
 import { createDebugDraw } from './render/debugDraw';
 import { createHitboxDebug } from './render/hitboxDebug';
-import { createPlayerMesh } from './render/playerMesh';
+import { createPlayerMesh, type PlayerVisualInput } from './render/playerMesh';
 import { createArenaScene } from './render/scene';
 import { createShuttleMesh } from './render/shuttleMesh';
 import { createShuttleTrail } from './render/trail';
+import { createVfxSystem } from './render/vfx';
 import { createSimHost } from './simHost';
 import {
   createDebugOverlay,
   type DebugOverlayData,
   type DebugOverlayShuttleData,
 } from './ui/debugOverlay';
+import { VI } from './ui/i18n/vi';
+import { createOffscreenIndicator } from './ui/offscreenIndicator';
+import { loadSettings, saveSettings, type GameSettings } from './ui/settingsStore';
 import { createShotPopup } from './ui/shotPopup';
 import { createShuttleLabGui } from './ui/shuttleLabGui';
+
+interface MutableVisualInput {
+  grounded: boolean;
+  vx: number;
+  facing: 1 | -1;
+  swingPhase: SwingPhase;
+  swingKind: SwingKind | null;
+  swingElapsedTicks: number;
+  matchPhase: MatchPhase;
+  outcome: 'win' | 'lose' | null;
+}
+
+function createVisualInput(facing: 1 | -1): MutableVisualInput {
+  return {
+    grounded: true,
+    vx: 0,
+    facing,
+    swingPhase: 'READY',
+    swingKind: null,
+    swingElapsedTicks: 0,
+    matchPhase: 'MENU',
+    outcome: null,
+  };
+}
+
+function outcomeForPlayer(
+  idx: PlayerIndex,
+  winner: PlayerIndex | null,
+  phase: MatchPhase,
+): 'win' | 'lose' | null {
+  if (winner === null) {
+    return null;
+  }
+  if (phase !== 'POINT_END' && phase !== 'GAME_END' && phase !== 'MATCH_END') {
+    return null;
+  }
+  return winner === idx ? 'win' : 'lose';
+}
 
 function computePredictedLanding(
   shuttle: Readonly<ShuttleState>,
@@ -47,15 +97,20 @@ function bootstrap(): void {
   }
 
   const params = new URLSearchParams(window.location.search);
-  const debugEnabled = params.get('debug') === '1';
+  const urlDebug = params.get('debug') === '1';
+  const savedSettings = loadSettings();
+  const initialDebugVisible = urlDebug || savedSettings.debugEnabled;
+  const initialSettings: GameSettings = { ...savedSettings };
 
   const host = createSimHost();
+  host.setGameSpeed(initialSettings.gameSpeed);
   const match = host.match.state;
   const rally = host.rally;
   const shuttle = rally.shuttle;
   let flightElapsedS = 0;
 
   const arena = createArenaScene(container);
+  arena.setShadowsEnabled(initialSettings.shadowsEnabled);
   const p1Mesh = createPlayerMesh(0, 1);
   const p2Mesh = createPlayerMesh(1, -1);
   p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, 0);
@@ -63,12 +118,13 @@ function bootstrap(): void {
 
   const shuttleMesh = createShuttleMesh();
   const shuttleTrail = createShuttleTrail();
+  const vfx = createVfxSystem();
   const debugDraw = createDebugDraw();
-  debugDraw.setDebugVisible(debugEnabled);
+  debugDraw.setDebugVisible(initialDebugVisible);
   const aiDebug = createAiDebug();
-  aiDebug.setVisible(debugEnabled);
+  aiDebug.setVisible(initialDebugVisible);
   const hitboxDebug = createHitboxDebug();
-  hitboxDebug.setVisible(debugEnabled);
+  hitboxDebug.setVisible(initialDebugVisible);
   shuttleMesh.updateTransform(shuttle.pos, shuttle.quat, false);
 
   arena.scene.add(
@@ -77,6 +133,7 @@ function bootstrap(): void {
     shuttleMesh.group,
     shuttleMesh.shadowMesh,
     shuttleTrail.line,
+    vfx.group,
     debugDraw.group,
     aiDebug.group,
     hitboxDebug.group,
@@ -86,8 +143,15 @@ function bootstrap(): void {
     container.clientWidth || window.innerWidth,
     container.clientHeight || window.innerHeight,
   );
-  const debugOverlay = createDebugOverlay(container, debugEnabled);
+  const debugOverlay = createDebugOverlay(container, initialDebugVisible);
   const shotPopup = createShotPopup(container);
+  const offscreenIndicator = createOffscreenIndicator(container, VI.hud.offscreenArrow);
+
+  const audio = createAudioManager({
+    masterVolume: initialSettings.masterVolume,
+    sfxVolume: initialSettings.sfxVolume,
+  });
+  const detachAudioUnlock = attachAudioUnlock(window, audio);
 
   /** Restart the trail, the debug path and the predicted landing ring from the current shuttle. */
   const beginTrackedFlight = (startPos: ReadonlyVec3): void => {
@@ -104,7 +168,6 @@ function bootstrap(): void {
     sideCamera.update(shuttle.pos, true, 1.0);
   };
 
-  /** Launch a shuttle in the MENU sandbox (D-025); other phases ignore the request. */
   const launchShuttle = (
     p0: ReadonlyVec3,
     v0: ReadonlyVec3,
@@ -115,24 +178,22 @@ function bootstrap(): void {
     }
   };
 
-  /** Practice toss in the MENU sandbox: the shuttle rises from the hand of `player`. */
   const launchToss = (player: 0 | 1): void => {
     if (host.toss(player)) {
       snapShuttleVisuals();
     }
   };
 
-  /** Drop the old flight visuals; used when players and shuttle jump to a new place. */
   const resetFlightVisuals = (): void => {
     flightElapsedS = 0;
     shuttleTrail.clear();
     debugDraw.clearTrajectory();
+    vfx.clear();
+    p1Mesh.resetAnimation();
+    p2Mesh.resetAnimation();
   };
 
-  const bridge = createMatchBridge(host, container, resetFlightVisuals);
-  const refreshMatch = bridge.refresh;
-
-  const shuttleLabGui = createShuttleLabGui(debugEnabled, {
+  const shuttleLabGui = createShuttleLabGui(initialDebugVisible, {
     onLaunch: (req) => {
       launchShuttle(req.p0, req.v0, {
         gravityEnabled: req.gravityEnabled,
@@ -161,12 +222,39 @@ function bootstrap(): void {
     },
   });
 
+  const setAllDebugVisible = (visible: boolean): void => {
+    debugOverlay.setVisible(visible);
+    shuttleLabGui.setVisible(visible);
+    debugDraw.setDebugVisible(visible);
+    aiDebug.setVisible(visible);
+    hitboxDebug.setVisible(visible);
+  };
+
+  const bridge = createMatchBridge(host, container, resetFlightVisuals, {
+    initialSettings,
+    onUiClick: () => {
+      audio.unlock();
+      audio.play('ui_click');
+    },
+    onSettingsChange: (next) => {
+      saveSettings(next);
+      host.setGameSpeed(next.gameSpeed);
+      audio.setMasterVolume(next.masterVolume);
+      audio.setSfxVolume(next.sfxVolume);
+      arena.setShadowsEnabled(next.shadowsEnabled);
+      setAllDebugVisible(next.debugEnabled);
+    },
+  });
+  const refreshMatch = bridge.refresh;
+
   const keyboard = new KeyboardInputController();
   const detachKeyboard = attachKeyboardListeners(window, keyboard, document);
 
+  let viewportWidthPx = container.clientWidth || window.innerWidth;
   const onResize = (): void => {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    viewportWidthPx = width;
     arena.resize(width, height);
     sideCamera.resize(width, height);
   };
@@ -180,6 +268,7 @@ function bootstrap(): void {
       aiDebug.setVisible(visible);
       hitboxDebug.setVisible(visible);
     },
+    onEscapeMenu: () => bridge.ui.closeSubScreenOnEscape(),
     onTogglePause: () => {
       host.togglePause();
       refreshMatch();
@@ -192,6 +281,9 @@ function bootstrap(): void {
 
   const interpShuttlePos: Vec3 = vec3(0, 0, 0);
   const interpShuttleQuat: Quat = quatIdentity();
+  const playerXPair: [number, number] = [rally.players[0].x, rally.players[1].x];
+  const p1Vis = createVisualInput(1);
+  const p2Vis = createVisualInput(-1);
   const hudShuttleData: DebugOverlayShuttleData = {
     x: 0,
     y: 0,
@@ -221,22 +313,44 @@ function bootstrap(): void {
     onStep: () => {
       const frames = keyboard.consumeFrames();
       if (match.phase === 'PAUSED') {
-        return; // nothing moves while paused; the keys read above are dropped, not queued
+        return;
       }
       const stepDtS = match.stepDtS;
       const wasFlying = shuttle.state === 'flying';
       const events = host.step(frames);
 
+      playerXPair[0] = rally.players[0].x;
+      playerXPair[1] = rally.players[1].x;
+      audio.handleEvents(events, playerXPair);
+
+      let rallyEndIsIn: boolean | null = null;
+      for (const ev of events) {
+        if (ev.type === 'rallyEnd') {
+          rallyEndIsIn = ev.reason === 'IN';
+        }
+      }
+
       let flightRestarted = false;
       let landed = false;
       for (const ev of events) {
         if (ev.type === 'hit') {
+          const isSmash = ev.shot === 'SMASH';
           shotPopup.show(ev);
           beginTrackedFlight(ev.contact);
+          shuttleTrail.setSmashHighlight(isSmash);
+          vfx.spawnHitSparks(ev.contact, isSmash, ev.timing === 'PERFECT');
+          if (isSmash) {
+            vfx.spawnSmashStreak(ev.contact, ev.v0);
+            sideCamera.triggerShake(CAMERA_SHAKE_SMASH_DURATION_S, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
+          }
           flightRestarted = true;
         } else if (ev.type === 'land') {
           flightElapsedS += ev.subTickFraction * stepDtS;
-          debugDraw.markLanding(ev.x, ev.z, Math.abs(ev.x) <= COURT_HALF_LENGTH);
+          // Use the authoritative rallyEnd reason during matches; fall back to pure isInBounds in MENU sandbox.
+          const markIn = rallyEndIsIn !== null ? rallyEndIsIn : isInBounds(ev.x, ev.z);
+          debugDraw.markLanding(ev.x, ev.z, markIn);
+          shuttleTrail.setSmashHighlight(false);
+          vfx.spawnLandingDust(ev.x, ev.z);
           landed = true;
         }
       }
@@ -248,7 +362,7 @@ function bootstrap(): void {
         debugDraw.recordFlightStep(shuttle.pos, flightElapsedS);
       }
       bridge.ui.onEvents(events);
-      bridge.ui.update(stepDtS); // the rally popup runs on game time, so it waits while paused
+      bridge.ui.update(stepDtS);
       refreshMatch();
     },
     onRender: (alpha, stats) => {
@@ -269,6 +383,42 @@ function bootstrap(): void {
         0,
       );
 
+      const nowMs = performance.now();
+      const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
+      lastRenderNowMs = nowMs;
+      const clampedRenderDtS = Math.min(MAX_FRAME_DELTA, Math.max(0, rawRenderDtS));
+      const matchPaused = match.phase === 'PAUSED';
+
+      p1Vis.grounded = p1Curr.grounded;
+      p1Vis.vx = p1Curr.vx;
+      p1Vis.swingPhase = rally.swings[0].phase;
+      p1Vis.swingKind = rally.swings[0].kind;
+      p1Vis.swingElapsedTicks = rally.swings[0].elapsedTicks;
+      p1Vis.matchPhase = match.phase;
+      p1Vis.outcome = outcomeForPlayer(0, match.lastRallyWinner, match.phase);
+      p1Mesh.updateAnimation(
+        p1Vis as PlayerVisualInput,
+        clampedRenderDtS,
+        match.stepDtS,
+        alpha,
+        matchPaused,
+      );
+
+      p2Vis.grounded = p2Curr.grounded;
+      p2Vis.vx = p2Curr.vx;
+      p2Vis.swingPhase = rally.swings[1].phase;
+      p2Vis.swingKind = rally.swings[1].kind;
+      p2Vis.swingElapsedTicks = rally.swings[1].elapsedTicks;
+      p2Vis.matchPhase = match.phase;
+      p2Vis.outcome = outcomeForPlayer(1, match.lastRallyWinner, match.phase);
+      p2Mesh.updateAnimation(
+        p2Vis as PlayerVisualInput,
+        clampedRenderDtS,
+        match.stepDtS,
+        alpha,
+        matchPaused,
+      );
+
       const held = match.shuttleHeld;
       if (shuttle.state === 'flying' || held) {
         lerpOut(host.prevShuttle.pos, shuttle.pos, alpha, interpShuttlePos);
@@ -280,16 +430,21 @@ function bootstrap(): void {
       const shuttleVisible = shuttle.state !== 'idle' || held;
       shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
 
-      const nowMs = performance.now();
-      const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
-      lastRenderNowMs = nowMs;
       const cameraDtS = stats.paused ? 1.0 : Math.min(MAX_FRAME_DELTA, Math.max(DT, rawRenderDtS));
       sideCamera.update(interpShuttlePos, shuttle.state === 'flying', cameraDtS);
+      vfx.update(matchPaused ? 0 : clampedRenderDtS);
+      offscreenIndicator.update(
+        interpShuttlePos,
+        shuttle.state === 'flying',
+        sideCamera.camera,
+        viewportWidthPx,
+      );
       const aiPlan = host.getAiDebugPlan();
       aiDebug.update(aiPlan, p2Curr.x);
       hitboxDebug.update(rally);
-      shotPopup.update(Math.min(MAX_FRAME_DELTA, rawRenderDtS));
-      // The panel mirrors the real flag: a toggle refused outside MENU, or a new match, resets the checkbox.
+      if (!matchPaused) {
+        shotPopup.update(clampedRenderDtS);
+      }
       shuttleLabGui.setAutoReturn(rally.autoReturnEnabled);
 
       arena.renderer.render(arena.scene, sideCamera.camera);
@@ -316,6 +471,7 @@ function bootstrap(): void {
     launchShuttle: (p, v) => launchShuttle(p, v),
     launchToss,
     afterControl: refreshMatch,
+    getAudioState: () => audio.getState(),
   });
 
   window.addEventListener(
@@ -325,13 +481,17 @@ function bootstrap(): void {
       detachKeyboard();
       window.removeEventListener('resize', onResize);
       detachGlobalInput();
+      detachAudioUnlock();
+      audio.dispose();
       shuttleLabGui.dispose();
+      offscreenIndicator.dispose();
       shotPopup.dispose();
       bridge.ui.dispose();
       debugOverlay.dispose();
       hitboxDebug.dispose();
       aiDebug.dispose();
       debugDraw.dispose();
+      vfx.dispose();
       shuttleTrail.dispose();
       shuttleMesh.dispose();
       p1Mesh.dispose();

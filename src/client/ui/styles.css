@@ -169,3 +169,33 @@ body {
     animation: none;
   }
 }
+
+.offscreen-indicator {
+  position: fixed;
+  top: 10px;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  background: rgba(15, 23, 42, 0.85);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.offscreen-indicator[hidden] {
+  display: none !important;
+}
+
+.offscreen-indicator__arrow {
+  font-size: 13px;
+}

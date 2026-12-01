@@ -1,11 +1,27 @@
 import './matchUi.css';
-import type { DifficultyPreset, GameMode, MatchPhase, PlayerIndex, SimEvent } from '@shared/types';
+import type {
+  DifficultyPreset,
+  GameMode,
+  MatchPhase,
+  MatchStats,
+  PlayerIndex,
+  SimEvent,
+} from '@shared/types';
 import { createEl, fillTemplate, formatScorePair, playerLabel } from './domUtil';
+import { createGuideScreen } from './guideScreen';
 import { createHud } from './hud';
 import { VI } from './i18n/vi';
-import { createMenu, type LocalMatchChoice, type PveMatchChoice } from './menu';
+import {
+  createMenu,
+  type LocalMatchChoice,
+  type MenuFocusTarget,
+  type PveMatchChoice,
+} from './menu';
+import { createOnlineScreen } from './onlineScreen';
 import { createPauseMenu } from './pauseMenu';
 import { createResultScreen } from './resultScreen';
+import { createSettingsScreen } from './settingsScreen';
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from './settingsStore';
 
 /**
  * Read-only match numbers the UI needs. The caller copies them from the simulation after every step
@@ -32,42 +48,34 @@ export interface MatchUiView {
   matchWinner: PlayerIndex | null;
   /** Final score of every finished game, [P1, P2] per game, oldest first. */
   gameScores: readonly (readonly [number, number])[];
+  /** Whole-match statistics for the result screen. */
+  stats?: Readonly<MatchStats> | undefined;
 }
 
-/** Actions the UI asks for; the caller maps each to a match control command. */
+/** Actions the UI asks for; the caller maps each to a match control command or setting change. */
 export interface MatchUiCallbacks {
-  /** "Chơi với máy" with the difficulty, points and games picked in the menu. */
+  initialSettings?: Readonly<GameSettings>;
   onStartPve?(choice: PveMatchChoice): void;
-  /** Difficulty preset toggled in the menu. */
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
-  /** "2 người 1 máy" with the points and games picked in the menu. */
   onStartLocal(choice: LocalMatchChoice): void;
-  /** Pause menu: continue. */
   onResume(): void;
-  /** Pause menu: restart the match. */
   onRestart(): void;
-  /** Pause menu or result screen: back to the main menu. */
   onQuitToMenu(): void;
-  /** Result screen: play again. */
   onRematch(): void;
+  onSettingsChange?(next: GameSettings): void;
+  onUiClick?(): void;
 }
 
-/** Match UI: menu, HUD, pause menu and result screen driven by `sync` and `onEvents`. */
+type MenuSubScreen = 'main' | 'settings' | 'guide' | 'online';
+
+/** Match UI: menu, sub-screens (settings/guide/online), HUD, pause menu and result screen. */
 export interface MatchUi {
-  /**
-   * Show or hide each screen from the view and refresh the HUD. Updates the DOM synchronously,
-   * so a test can read it right after a simulation step.
-   */
   sync(view: Readonly<MatchUiView>): void;
-  /** Feed the events of a step; `rallyEnd` shows the reason popup, `gameEnd` feeds the banner. */
+  syncSettings(settings: Readonly<GameSettings>): void;
+  /** Close any open MENU sub-screen on Escape; returns `true` if one was closed. */
+  closeSubScreenOnEscape(): boolean;
   onEvents(events: readonly SimEvent[]): void;
-  /**
-   * Advance the rally popup hide timer by game time: call once per simulation step (not per rendered frame),
-   * so the popup waits while the match is paused. Without it the popup still disappears when the next point starts.
-   * @param dtS Duration of the simulation step (s).
-   */
   update(dtS: number): void;
-  /** Remove every UI element. */
   dispose(): void;
 }
 
@@ -76,7 +84,6 @@ interface GameEndInfo {
   scores: readonly [number, number];
 }
 
-/** The rally end popup belongs to the points that just finished, so a new point clears it. */
 function keepsRallyPopup(phase: MatchPhase | null): boolean {
   return (
     phase === 'POINT_END' || phase === 'GAME_END' || phase === 'MATCH_END' || phase === 'PAUSED'
@@ -85,32 +92,115 @@ function keepsRallyPopup(phase: MatchPhase | null): boolean {
 
 /**
  * Create the match UI inside `root` and import its stylesheet.
- * @param root Element that receives the UI (the `#app` container).
- * @param callbacks Actions requested by the player.
  */
 export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): MatchUi {
   const ui = createEl('div', 'match-ui');
   root.appendChild(ui);
 
+  let currentSettings: GameSettings = {
+    ...(callbacks.initialSettings ?? DEFAULT_GAME_SETTINGS),
+  };
+  let subScreen: MenuSubScreen = 'main';
+  let lastOpener: MenuFocusTarget = 'pve';
+  let latestPhase: MatchPhase = 'MENU';
+
+  const clickSfx = (): void => callbacks.onUiClick?.();
+
+  const setSubScreen = (next: MenuSubScreen, opener?: MenuFocusTarget): void => {
+    if (opener !== undefined) {
+      lastOpener = opener;
+    }
+    const wasSub = subScreen !== 'main';
+    subScreen = next;
+    syncSubScreens();
+    if (next === 'settings') {
+      settingsScreen.focusPrimary();
+    } else if (next === 'guide') {
+      guideScreen.focusPrimary();
+    } else if (next === 'online') {
+      onlineScreen.focusPrimary();
+    } else if (wasSub && latestPhase === 'MENU') {
+      menu.focusTarget(lastOpener);
+    }
+  };
+
   const menu = createMenu(ui, {
+    initialPointsToWin: currentSettings.pointsToWin,
+    initialGamesToWin: currentSettings.gamesToWin,
     onStartLocal: (choice) => callbacks.onStartLocal(choice),
     onStartPve: (choice) => callbacks.onStartPve?.(choice),
     onSelectDifficulty: (difficulty) => callbacks.onSelectDifficulty?.(difficulty),
+    onChangeMatchRules: (choice) => {
+      currentSettings = {
+        ...currentSettings,
+        pointsToWin: choice.pointsToWin,
+        gamesToWin: choice.gamesToWin,
+      };
+      settingsScreen.sync(currentSettings);
+      callbacks.onSettingsChange?.(currentSettings);
+    },
+    onOpenOnline: () => setSubScreen('online', 'online'),
+    onOpenSettings: () => setSubScreen('settings', 'settings'),
+    onOpenGuide: () => setSubScreen('guide', 'guide'),
+    onUiClick: clickSfx,
   });
+
+  const settingsScreen = createSettingsScreen(ui, currentSettings, {
+    onChange: (next) => {
+      currentSettings = { ...next };
+      menu.syncChoices(currentSettings.pointsToWin, currentSettings.gamesToWin);
+      callbacks.onSettingsChange?.(currentSettings);
+    },
+    onBack: () => setSubScreen('main'),
+    onUiClick: clickSfx,
+  });
+
+  const guideScreen = createGuideScreen(ui, {
+    onBack: () => setSubScreen('main'),
+    onUiClick: clickSfx,
+  });
+
+  const onlineScreen = createOnlineScreen(ui, {
+    onBack: () => setSubScreen('main'),
+    onUiClick: clickSfx,
+  });
+
   const hud = createHud(ui);
   const pauseMenu = createPauseMenu(ui, {
-    onResume: callbacks.onResume,
-    onRestart: callbacks.onRestart,
-    onQuitToMenu: callbacks.onQuitToMenu,
+    onResume: () => {
+      clickSfx();
+      callbacks.onResume();
+    },
+    onRestart: () => {
+      clickSfx();
+      callbacks.onRestart();
+    },
+    onQuitToMenu: () => {
+      clickSfx();
+      callbacks.onQuitToMenu();
+    },
   });
   const result = createResultScreen(ui, {
-    onRematch: callbacks.onRematch,
-    onQuitToMenu: callbacks.onQuitToMenu,
+    onRematch: () => {
+      clickSfx();
+      callbacks.onRematch();
+    },
+    onQuitToMenu: () => {
+      clickSfx();
+      callbacks.onQuitToMenu();
+    },
   });
+
+  function syncSubScreens(): void {
+    const inMenu = latestPhase === 'MENU';
+    menu.setVisible(inMenu && subScreen === 'main');
+    settingsScreen.setVisible(inMenu && subScreen === 'settings');
+    guideScreen.setVisible(inMenu && subScreen === 'guide');
+    onlineScreen.setVisible(inMenu && subScreen === 'online');
+  }
 
   let prevPhase: MatchPhase | null = null;
   let gameEnd: GameEndInfo | null = null;
-  // Banner cache: text is rebuilt only when one of these inputs changes.
   let bannerPhase: MatchPhase | null = null;
   let bannerServer: PlayerIndex = 0;
   let bannerGame = 0;
@@ -160,10 +250,13 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
   const sync = (view: Readonly<MatchUiView>): void => {
     const phase = view.phase;
-    // While paused the screen behind the pause menu keeps showing what the paused phase shows.
+    latestPhase = phase;
+    if (phase !== 'MENU' && subScreen !== 'main') {
+      subScreen = 'main';
+    }
     const shown = phase === 'PAUSED' ? view.pausedFrom : phase;
 
-    menu.setVisible(phase === 'MENU');
+    syncSubScreens();
     hud.setVisible(phase !== 'MENU');
     pauseMenu.setVisible(phase === 'PAUSED');
     if (phase === 'MATCH_END' && prevPhase !== 'MATCH_END') {
@@ -184,6 +277,21 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     syncBanner(shown, view);
   };
 
+  const syncSettings = (next: Readonly<GameSettings>): void => {
+    currentSettings = { ...next };
+    settingsScreen.sync(currentSettings);
+    menu.syncChoices(currentSettings.pointsToWin, currentSettings.gamesToWin);
+  };
+
+  const closeSubScreenOnEscape = (): boolean => {
+    if (latestPhase === 'MENU' && subScreen !== 'main') {
+      clickSfx();
+      setSubScreen('main');
+      return true;
+    }
+    return false;
+  };
+
   const onEvents = (events: readonly SimEvent[]): void => {
     for (const ev of events) {
       if (ev.type === 'rallyEnd') {
@@ -197,10 +305,15 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
   return {
     sync,
+    syncSettings,
+    closeSubScreenOnEscape,
     onEvents,
     update: (dtS) => hud.tick(dtS),
     dispose: () => {
       menu.dispose();
+      settingsScreen.dispose();
+      guideScreen.dispose();
+      onlineScreen.dispose();
       hud.dispose();
       pauseMenu.dispose();
       result.dispose();

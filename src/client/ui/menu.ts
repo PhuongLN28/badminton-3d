@@ -29,12 +29,31 @@ export interface MenuCallbacks {
   onStartPve?(choice: PveMatchChoice): void;
   /** Called when the player toggles the AI difficulty preset in the menu. */
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
+  /** Called when the player changes points/games pickers in the menu. */
+  onChangeMatchRules?(choice: LocalMatchChoice): void;
+  /** Called when "Chơi online" is clicked. */
+  onOpenOnline?(): void;
+  /** Called when "Cài đặt" is clicked. */
+  onOpenSettings?(): void;
+  /** Called when "Hướng dẫn" is clicked. */
+  onOpenGuide?(): void;
+  /** Called on menu button clicks to play UI click SFX. */
+  onUiClick?(): void;
+  /** Optional initial points/games loaded from saved settings. */
+  initialPointsToWin?: PointsToWin;
+  initialGamesToWin?: GamesToWin;
 }
 
-/** Main menu (`data-testid="menu"`): PvE and local 2-player entries plus difficulty, points and games pickers. */
+export type MenuFocusTarget = 'online' | 'settings' | 'guide' | 'pve';
+
+/** Main menu (`data-testid="menu"`): PvE, local, online, settings, guide, and pickers. */
 export interface Menu {
   /** Show or hide the menu. */
   setVisible(visible: boolean): void;
+  /** Keep points/games buttons synchronized with Settings changes. */
+  syncChoices(pointsToWin: PointsToWin, gamesToWin: GamesToWin): void;
+  /** Focus one of the menu buttons when returning from a sub-screen. */
+  focusTarget(target: MenuFocusTarget): void;
   /** Remove the menu element. */
   dispose(): void;
 }
@@ -79,7 +98,7 @@ function createChoiceGroup<T>(
   options: readonly { value: T; testId: string; text: string }[],
   initial: T,
   onChange: (value: T) => void,
-): HTMLElement {
+): { root: HTMLElement; refresh: (selected: T) => void } {
   const group = createEl('div', 'menu-group');
   group.setAttribute('role', 'group');
   const caption = createEl('div', 'menu-caption');
@@ -107,7 +126,7 @@ function createChoiceGroup<T>(
   }
   refresh(initial);
   group.append(caption, row);
-  return group;
+  return { root: group, refresh };
 }
 
 /**
@@ -129,8 +148,8 @@ export function createMenu(
   title.textContent = VI.menu.title;
 
   let difficulty: DifficultyPreset = DEFAULT_MATCH_CONFIG.difficulty;
-  let pointsToWin: PointsToWin = DEFAULT_MATCH_CONFIG.pointsToWin;
-  let gamesToWin: GamesToWin = DEFAULT_MATCH_CONFIG.gamesToWin;
+  let pointsToWin: PointsToWin = resolved.initialPointsToWin ?? DEFAULT_MATCH_CONFIG.pointsToWin;
+  let gamesToWin: GamesToWin = resolved.initialGamesToWin ?? DEFAULT_MATCH_CONFIG.gamesToWin;
 
   const difficultyGroup = createChoiceGroup<DifficultyPreset>(
     VI.menu.difficultyLabel,
@@ -141,6 +160,7 @@ export function createMenu(
     })),
     difficulty,
     (value) => {
+      resolved.onUiClick?.();
       difficulty = value;
       resolved.onSelectDifficulty?.(value);
     },
@@ -155,7 +175,9 @@ export function createMenu(
     })),
     pointsToWin,
     (value) => {
+      resolved.onUiClick?.();
       pointsToWin = value;
+      resolved.onChangeMatchRules?.({ pointsToWin, gamesToWin });
     },
   );
 
@@ -168,7 +190,9 @@ export function createMenu(
     })),
     gamesToWin,
     (value) => {
+      resolved.onUiClick?.();
       gamesToWin = value;
+      resolved.onChangeMatchRules?.({ pointsToWin, gamesToWin });
     },
   );
 
@@ -177,26 +201,90 @@ export function createMenu(
   const startPve = createEl('button', 'match-btn match-btn--primary', 'menu-pve');
   startPve.type = 'button';
   startPve.textContent = VI.menu.pve;
-  startPve.addEventListener('click', () =>
-    resolved.onStartPve?.({ difficulty, pointsToWin, gamesToWin }),
-  );
+  startPve.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onStartPve?.({ difficulty, pointsToWin, gamesToWin });
+  });
 
   const startLocal = createEl('button', 'match-btn', 'menu-local');
   startLocal.type = 'button';
   startLocal.textContent = VI.menu.local;
-  startLocal.addEventListener('click', () => resolved.onStartLocal({ pointsToWin, gamesToWin }));
+  startLocal.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onStartLocal({ pointsToWin, gamesToWin });
+  });
 
-  actions.append(startPve, startLocal);
+  const openOnline = createEl('button', 'match-btn', 'menu-online');
+  openOnline.type = 'button';
+  openOnline.textContent = VI.menu.online;
+  openOnline.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onOpenOnline?.();
+  });
+
+  const secondaryRow = createEl('div', 'menu-row');
+  const openSettings = createEl('button', 'match-btn match-btn--choice', 'menu-settings');
+  openSettings.type = 'button';
+  openSettings.textContent = VI.menu.settings;
+  openSettings.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onOpenSettings?.();
+  });
+
+  const openGuide = createEl('button', 'match-btn match-btn--choice', 'menu-guide');
+  openGuide.type = 'button';
+  openGuide.textContent = VI.menu.guide;
+  openGuide.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onOpenGuide?.();
+  });
+  secondaryRow.append(openSettings, openGuide);
+
+  actions.append(startPve, startLocal, openOnline, secondaryRow);
 
   const hint = createEl('p', 'match-hint');
   hint.append(VI.menu.controlsP1, document.createElement('br'), VI.menu.controlsP2);
 
-  panel.append(title, difficultyGroup, pointsGroup, gamesGroup, actions, hint);
+  panel.append(
+    title,
+    difficultyGroup.root,
+    pointsGroup.root,
+    gamesGroup.root,
+    actions,
+    hint,
+  );
   root.appendChild(panel);
   parent.appendChild(root);
 
+  const syncChoices = (nextPoints: PointsToWin, nextGames: GamesToWin): void => {
+    pointsToWin = nextPoints;
+    gamesToWin = nextGames;
+    pointsGroup.refresh(nextPoints);
+    gamesGroup.refresh(nextGames);
+  };
+
+  const focusTarget = (target: MenuFocusTarget): void => {
+    switch (target) {
+      case 'online':
+        openOnline.focus();
+        break;
+      case 'settings':
+        openSettings.focus();
+        break;
+      case 'guide':
+        openGuide.focus();
+        break;
+      case 'pve':
+      default:
+        startPve.focus();
+        break;
+    }
+  };
+
   return {
     setVisible: (visible) => setVisible(root, visible),
+    syncChoices,
+    focusTarget,
     dispose: () => root.remove(),
   };
 }

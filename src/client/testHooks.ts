@@ -1,4 +1,5 @@
 import type {
+  AudioContextStatus,
   BadmintonTestHooks,
   InputFrame,
   MatchConfig,
@@ -37,6 +38,7 @@ export interface TestHooksContext {
   setPlayerX?(player: PlayerIndex, x: number): void;
   forceLanding?(x: number): void;
   setInput?(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
+  getAudioState?(): AudioContextStatus;
 }
 
 /** Warn (never throw) when a hook is called before the client runtime has wired its callback. */
@@ -102,6 +104,7 @@ export function installTestHooks(
     setInput: (player: PlayerIndex, input: Partial<InputFrame>, ticks?: number) => {
       context.setInput?.(player, input, ticks);
     },
+    getAudioState: () => context.getAudioState?.() ?? 'unavailable',
   };
 
   window.__BADMINTON__ = hooks;

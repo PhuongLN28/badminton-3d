@@ -1,8 +1,9 @@
-import type { PlayerIndex, ReadonlyVec3 } from '@shared/types';
+import type { AudioContextStatus, PlayerIndex, ReadonlyVec3 } from '@shared/types';
 import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
 import { createMatchUi, type MatchUi, type MatchUiView } from './ui/matchUi';
+import type { GameSettings } from './ui/settingsStore';
 
 /** Match UI plus the glue that keeps it in step with the simulation. */
 export interface MatchBridge {
@@ -15,6 +16,13 @@ export interface MatchBridge {
   refresh(): void;
 }
 
+/** Optional settings and SFX callbacks passed to `createMatchBridge`. */
+export interface MatchBridgeOptions {
+  initialSettings?: Readonly<GameSettings>;
+  onSettingsChange?(next: GameSettings): void;
+  onUiClick?(): void;
+}
+
 /**
  * Create the match UI inside `container` and wire its buttons to the host (menu start, resume, restart,
  * quit, rematch). The UI only reads the match through one reused view object (AGENTS §5.2).
@@ -25,6 +33,7 @@ export function createMatchBridge(
   host: SimHost,
   container: HTMLElement,
   onTeleport: () => void,
+  options: MatchBridgeOptions = {},
 ): MatchBridge {
   const state = host.match.state;
   const view: MatchUiView = {
@@ -38,6 +47,7 @@ export function createMatchBridge(
     gameNumber: state.gameNumber,
     matchWinner: state.matchWinner,
     gameScores: state.gameScores,
+    stats: state.stats,
   };
   let lastPhase = state.phase;
 
@@ -55,10 +65,16 @@ export function createMatchBridge(
     view.server = state.server;
     view.gameNumber = state.gameNumber;
     view.matchWinner = state.matchWinner;
+    view.stats = state.stats;
     ui.sync(view);
   };
 
   const ui = createMatchUi(container, {
+    ...(options.initialSettings !== undefined ? { initialSettings: options.initialSettings } : {}),
+    ...(options.onSettingsChange !== undefined
+      ? { onSettingsChange: options.onSettingsChange }
+      : {}),
+    ...(options.onUiClick !== undefined ? { onUiClick: options.onUiClick } : {}),
     onStartPve: (choice) => {
       host.startMatch({ ...choice, mode: 'pve' });
       refresh();
@@ -96,6 +112,8 @@ export function createMatchBridge(
 export interface GlobalInputDeps {
   /** F3 pressed: the debug overlay already toggled itself, show or hide the other debug visuals. */
   onToggleDebug(): void;
+  /** Escape pressed in MENU while a sub-screen is open; returns `true` when consumed. */
+  onEscapeMenu?(): boolean;
   /** Escape pressed (not a key repeat): pause or resume the match. */
   onTogglePause(): void;
   /** The tab became hidden: pause the match (GAME_SPEC §3, D-039). */
@@ -117,6 +135,9 @@ export function attachGlobalInput(deps: GlobalInputDeps): () => void {
     if (event.code === 'F3') {
       deps.onToggleDebug();
     } else if (event.code === 'Escape' && !event.repeat && !isTextEntryTarget(event.target)) {
+      if (deps.onEscapeMenu?.()) {
+        return;
+      }
       deps.onTogglePause();
     }
   };
@@ -144,6 +165,8 @@ export interface TestHookDeps {
   launchToss(player: PlayerIndex): void;
   /** Refresh the UI and the visuals after a control command changed the match state. */
   afterControl(): void;
+  /** Read current Web Audio context state (D-051). */
+  getAudioState?(): AudioContextStatus;
 }
 
 /**
@@ -177,5 +200,6 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
       deps.afterControl();
     },
     setInput: (player, input, ticks) => host.setInput(player, input, ticks),
+    ...(deps.getAudioState !== undefined ? { getAudioState: deps.getAudioState } : {}),
   });
 }
