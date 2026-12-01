@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (chờ bắt đầu Phase 5) |
-| Phase đã xong | 4 |
-| Tag gần nhất | `phase-4-done` |
+| Phase đang làm | — (chờ bắt đầu Phase 6) |
+| Phase đã xong | 5 |
+| Tag gần nhất | `phase-5-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -21,11 +21,86 @@
 | 2 Vật lý cầu | ✅ | 18/18 | 2/2 | 2026-11-27 |
 | 3 Cú đánh | ✅ | 20/20 | 2/2 (chập chờn khi máy tải nặng, xem nợ) | 2026-11-27 |
 | 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
-| 5 AI | ⬜ | – | – | – |
+| 5 AI | ✅ | 11/11 (+13 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ⬜ | – | – | – |
 | 7 Online | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 5 — AI đối thủ — 2026-12-01
+
+**Đã làm**
+- WP1 (`234032e`): thêm kiểu `AiDifficultyParams`, `AiSwingKind`, `InterceptCandidate`, `FlightPrediction`, `BotObservation`, `BotDebugPlan`, `BotController` (`src/shared/types.ts`, `src/shared/ai/types.ts`), hằng số AI (`src/shared/config.ts`: `AI_BASE_X`, `AI_DIFFICULTY_PARAMS`, `AI_SHOT_WEIGHTS`, màu debug...), mở rộng `TestSnapshot` (`mode`, `difficulty`) và `MatchSim.setDifficulty()` (chỉ MENU, `matchControl.ts`, `matchSim.ts`), ghi D-046..D-048 vào `docs/DECISIONS.md`.
+- WP2b (`10a9b59`): `src/shared/ai/difficulty.ts` (`getDifficultyParams`, `getNormalizedShotWeights`, `chooseShotType`, `shotToSwingButton`, `chooseAim`) và `tests/unit/ai/difficulty.test.ts` (`P5-U07` + 5 test không ID).
+- WP2a (`3b47056`): `src/shared/ai/predictor.ts` (`predictIntercepts`, `selectCandidate`, `standXForCandidate`, `estimateTravelTimeS`, `clampBotStandX`, `hitboxSpecForKind`) và `tests/unit/ai/predictor.test.ts` (`P5-U01`, `P5-U02` + 5 test không ID).
+- WP3a (`4e617ba`): `src/shared/ai/bot.ts` (`createBotController` tái dùng buffer, vòng quyết định §8.2 hai chặng PLAN #1/#2, phanh chống rung lắc `steerMoveX`, giao cầu, bỏ cầu ra ngoài, nhảy smash, về vị trí cơ sở), `tests/unit/ai/bot.test.ts` (`P5-U03`..`P5-U06`, `P5-U10`..`P5-U11` + 2 test không ID) và `tests/unit/ai/noCheat.test.ts` (`P5-U08` runtime + static).
+- WP3b (`e8551ff`): `tests/integration/botVsBot.test.ts` (`simulateBotMatches` và test tích hợp `P5-U09`).
+- WP4a (`aa33daa`): chọn độ khó PvE ở menu (`Dễ / Thường / Khó`), nút `Chơi với máy`, nhãn HUD/kết quả `Máy`, dòng `Kế hoạch AI` trên debug overlay, chuỗi tiếng Việt trong `src/client/ui/i18n/vi.ts`.
+- WP4b (`f4f6407`): vẽ 3D kế hoạch AI `src/client/render/aiDebug.ts` (vòng đứng tím/đỏ `AiDebugStandRing`, cầu dây cyan điểm chạm `AiDebugInterceptSphere`, đường nối `AiDebugTargetPath`, cấp phát trước 100%).
+- WP4c (`35e15e2`): nối bot P2 vào `src/client/simHost.ts` (tái dùng `botObs`, `setDifficulty`, `getAiDebugPlan`), `appWiring.ts`, `main.ts`, và `tests/e2e/phase5.spec.ts` (`P5-E01`, `P5-E02`).
+
+**Kết quả test**
+
+| ID | Mô tả ngắn | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P5-U01 | Độ chính xác dự đoán (nhiễu 0) | ✅ | 50/50 cú ngẫu nhiên (`CLEAR`, `DROP`, `DRIVE`, `SMASH`, `LIFT`, `NET_SHOT`, seed `20260501`): `landX` và tọa độ các ứng viên khớp `stepShuttle` trong `≤ 0.02 m` |
+| P5-U02 | Chọn ứng viên | ✅ | `clear_from_back` rơi `≈ 6.0 m`: Normal kịp → `overhead` đứng; trễ → `mid`/`underhand`; Easy (`preferLatestCandidate`) → `underhand` |
+| P5-U03 | Bot Khó di chuyển | ✅ | `clear_from_back` từ `x = 3.4`: bot Khó tới trong `±0.3 m` quanh `standX` và đánh trả thành công trước khi cầu chạm sàn |
+| P5-U04 | Về vị trí cơ sở | ✅ | Cả P1 và P2 từ `±6.0 m` và `±1.0 m`: sau `1.2 s` (`144` tick) đều nằm trong `±0.5 m` quanh `±3.4 m` |
+| P5-U05 | Bỏ cầu ra ngoài | ✅ | Cầu rơi `x = 7.3 m` (ngoài `0.6 m`), 100 seed: bot Khó không vung `≥ 95/100`; bot Dễ vung `≥ 30/100` |
+| P5-U06 | Thời gian phản xạ | ✅ | Bot Dễ không đổi `InputFrame` trước `380 ms` (`45` tick) ở cả `CLEAR` và `SMASH` qua lưới trước `380 ms` (~`110 ms`), chỉ phản xạ sau `380 ms` |
+| P5-U07 | Phân phối cú | ✅ | 1000 quyết định `"overhead, x = 3.0 m"` trên Easy, Normal, Hard: tần suất mọi loại cú nằm trong `±5%` trọng số chuẩn hóa |
+| P5-U08 | Không gian lận | ✅ | Runtime: `bot.update(obs)` chỉ trả `InputFrame` hợp lệ, không đột biến `BotObservation` đã `deepFreeze`. Static: `src/shared/ai/*.ts` không import `../player`/`../match`, không chứa symbol ghi state |
+| P5-U09 | Bot đấu bot | ✅ | Khó vs Khó (20 pha, seed `20260510`): `200` cú (`180` non-serve), TB `10.00` cú/pha (`IN:13, NET:4, OUT:3`). Khó vs Dễ (30 ván 5 điểm, seed `20260601`): Khó thắng `30/30` (`100%`), TB `4.38` cú/pha (`IN:160, NET:10, OUT:5`) |
+| P5-U10 | Bot giao cầu | ✅ | Easy, Normal, Hard (cả P1 & P2): đều giao cầu và vào `RALLY` trong `≤ 2.0 s` (`240` tick) |
+| P5-U11 | Không rung lắc | ✅ | Chờ ở base và sau khi tới `standX` giữ vị trí trong `1.0 s` (`120` tick): `moveX` đổi dấu `≤ 2` lần |
+| P5-E01 | PvE Thường, P1 đứng yên 20 s | ✅ | Seed draws server 1, bấm Thường + `Chơi với máy`, `step(2400)`: `mode = pve`, bot ghi điểm (`points[1] >= 1 || games[1] >= 1`), `0 console.error`, `0 pageerror` |
+| P5-E02 | Đổi độ khó trong menu | ✅ | Chọn Dễ → `aria-pressed="true"`, `difficulty = 'easy'`; chọn Khó → vào trận `hard`; thoát menu chọn Thường → vào trận `normal`; `0 console.error`, `0 pageerror` |
+
+Test không ID đáng kể (13 test mới trong 24 test Phase 5): `difficulty.test.ts` 5 test (khớp 6 hàng bảng §8.3, `contactY < SMASH_MIN_CONTACT_Y` triệt tiêu `SMASH`, ánh xạ 9 `ShotType`, smart aim); `predictor.test.ts` 5 test (`hitsNet`/`crossesToBot = false`, ứng viên khẩn cấp `underhand`, kẹp `standX`/`estimateTravelTimeS`, kẹp `tContact` trong dải cao `SwingKind` và jump smash, lọc ngoài tầm và fallback); `bot.test.ts` 2 test (jump smash chỉ ở Thường/Khó, không nhảy ở Dễ; tất định cùng seed); `noCheat.test.ts` tách thành 2 test runtime + static cho `P5-U08`.
+
+**Thống kê bot đấu bot (30 ván 5 điểm mỗi cặp)** (chạy bằng `createMatchSim` + `createBotController`, baseSeed `5000 + idx*10000`)
+
+| Cặp đấu (P1 vs P2) | Tỷ lệ thắng (P1–P2) | Số pha / Tổng cú | TB cú/pha (cả giao / không giao) | Phân phối cú (% tổng cú: CL / LI / SM / DR / DP / BL / NT / HS / LS) | Timing không giao (% P / G / O) | Timing tổng (% P / G / O) |
+|---|---|---|---|---|---|---|
+| Khó vs Khó | 11–19 (36.7% – 63.3%) | 223 / 1911 | 8.57 / 7.57 | 22.3 / 22.1 / 10.3 / 1.3 / 15.4 / 6.8 / 10.3 / 5.0 / 6.6 | 74.9 / 18.8 / 6.3 | 77.9 / 16.6 / 5.5 |
+| Khó vs Thường | 26–4 (86.7% – 13.3%) | 199 / 1384 | 6.95 / 5.95 | 23.8 / 19.0 / 8.8 / 1.0 / 16.0 / 7.0 / 10.0 / 6.9 / 7.5 | 60.8 / 28.0 / 11.1 | 66.5 / 24.0 / 9.5 |
+| Khó vs Dễ | 30–0 (100% – 0%) | 181 / 776 | 4.29 / 3.29 | 11.9 / 29.6 / 4.8 / 0.4 / 10.8 / 10.6 / 8.6 / 12.8 / 10.6 | 56.0 / 22.9 / 21.2 | 66.2 / 17.5 / 16.2 |
+| Thường vs Thường | 12–18 (40.0% – 60.0%) | 221 / 1388 | 6.28 / 5.28 | 23.6 / 19.7 / 7.2 / 0.5 / 19.2 / 5.3 / 8.6 / 8.1 / 7.8 | 53.6 / 31.6 / 14.7 | 61.0 / 26.6 / 12.4 |
+| Thường vs Dễ | 28–2 (93.3% – 6.7%) | 195 / 789 | 4.05 / 3.05 | 14.4 / 28.6 / 4.4 / 0.1 / 10.1 / 9.4 / 8.1 / 13.6 / 11.2 | 42.9 / 31.1 / 25.9 | 57.0 / 23.4 / 19.5 |
+| Dễ vs Dễ | 15–15 (50.0% – 50.0%) | 246 / 1196 | 4.86 / 3.86 | 0.2 / 53.6 / 0.0 / 0.0 / 0.2 / 19.1 / 6.4 / 14.3 / 6.3 | 24.5 / 31.6 / 43.9 | 40.1 / 25.1 / 34.9 |
+
+Tổng cổng: `npm run check` 148/148 xanh, 32 file (P0: 6 + P1: 8 + P2: 18 + P3: 20 + P4: 72 + P5: 24) · `npm run test:e2e` 16/16 xanh (1.5 phút, `workers: 1`) · `npm run build` xanh: JS `178.96 kB` gzip (`676.83 kB` raw), CSS `1.99 kB` gzip (`6.63 kB` raw) · `console.error: 0`, `pageerror: 0`.
+
+**Kiểm tra trên trình duyệt** (Playwright Chromium headless, SwiftShader WebGL ~11–14 FPS, `http://localhost:5173/?debug=1&test=1`)
+- [x] Chơi 3 trận 5 điểm bằng phím thật (`KeyA`/`KeyD`/`KeyJ`/`KeyK`/`KeyL`) với Dễ, Thường, Khó (giới hạn: P1 điều khiển qua script Playwright ~11–14 FPS nên phản xạ chậm hơn người thật, mất các pha nhanh; bù lại kiểm chứng bot hoạt động liên tục và đúng luật trên trình duyệt thật).
+  - **Dễ** (45 s, dừng ở `0–4` sang `AWAIT_SERVE`, rồi chụp `phase5_easy_result.png` khi hết ván `0–5`): phản xạ chậm (`380 ms`), hay đợi cầu xuống thấp mới đánh (`LIFT`/`BLOCK`), pha cầu tối đa 5 cú, dễ đánh thắng hơn nếu người chơi di chuyển chủ động.
+  - **Thường** (45 s, dừng ở `0–4`, rồi chụp `phase5_normal_result.png` `0–5`): di chuyển và đánh đều đặn hơn, biết `CLEAR`/`DROP`, pha cầu tối đa 8 cú; giữ nhịp vừa phải cho người chơi phổ thông.
+  - **Khó** (30.5 s, thua `0–5` `MATCH_END`): di chuyển sát điểm rơi, phản xạ nhanh, hay dùng `DROP`/`CLEAR`/`SMASH` (trong kiểm deterministic xác nhận `SMASH 227 km/h PERFECT!` từ `x = 3.35, y = 2.78` và nhảy đánh `CLEAR 239 km/h` ở `y = 3.34`).
+- [x] Bot đứng ổn định không rung lắc, về giữa `x = 3.40` sau khi đánh; phần bỏ cầu ra ngoài ở Khó (`≥ 95/100`) và đập cầu near-net đã kiểm chứng ở cả `P5-U05` lẫn script deterministic trên trình duyệt (`SMASH 227 km/h`).
+- [x] Debug `?debug=1` và phím `F3`: `F3` ẩn/hiện đồng thời bảng overlay + 3D AI markers (`hidden=true`, `visible=true`); `debug-ai-plan` cập nhật đủ các trạng thái (`Chờ`, `Giao cầu (@ 2.60)`, `Phản xạ`, `Đón cầu (overhead/CLEAR @ 5.88)`, `Về giữa (@ 3.40)`); trên canvas hiện rõ vòng đứng tím `AiDebugStandRing`, đường đi `AiDebugTargetPath` và cầu dây cyan `AiDebugInterceptSphere`.
+- [x] `0 console.error` và `0 pageerror` suốt toàn bộ phiên kiểm tra.
+- Ảnh chụp và video lưu ngoài repo trong `C:\Users\Admin\.gemini\antigravity\brain\6e83d8ef-3d38-44dd-aac4-7684a914c585\`: `phase5_pve_menu.png` (menu PvE với chọn độ khó), `phase5_hard_intercept_debug.png` (3D AI debug: vòng tím, đường đi, cầu dây cyan + `Khó · Đón cầu`), `phase5_hard_smash_debug.png` (`SMASH 227 km/h PERFECT!` của bot Khó), `phase5_hard_ai_debug.png` (`LIFT 146 km/h PERFECT!` + `Khó · Về giữa`), `phase5_easy_result.png` / `phase5_normal_result.png` / `phase5_hard_result.png` (`KẾT QUẢ` `Máy THẮNG! 0–5`), và video WebM `phase5_long_rally.webm` (`2.89 MB`).
+
+**Người dùng nên tự thử**
+- Chạy `npm run dev`, mở `http://localhost:5173/?debug=1` (GPU thật 60 FPS), lần lượt chọn **Dễ**, **Thường**, **Khó** (5 điểm, 1 ván) và bấm **Chơi với máy** để đánh trực tiếp bằng tay (`A`/`D` chạy, `W` nhảy, `J`/`K`/`L` đánh) và đánh giá độ vui / độ khó từng mức.
+- Quan sát khi đánh sâu ra sát biên cuối (hoặc bấm sớm để cầu đi quá `6.7 m`): bot Khó có bỏ cầu hợp lý không, khi câu cao gần lưới bot Khó có smash mạnh không, và di chuyển của bot có mượt không.
+- Bấm `F3` trong trận để bật/tắt lớp gỡ lỗi xem `Kế hoạch AI` và 3 marker 3D (`AiDebugStandRing`, `AiDebugInterceptSphere`, `AiDebugTargetPath`).
+
+**Lỗi đã biết / nợ kỹ thuật**
+- Kích thước file vượt ngưỡng ~300 dòng (AGENTS §9): `src/client/simHost.ts` (457 dòng), `src/client/main.ts` (347 dòng), `src/shared/config.ts` (776 dòng), `src/shared/types.ts` (348 dòng), `src/client/ui/matchUi.css` (327 dòng), `src/shared/match/matchState.ts` (302 dòng), `src/shared/physics/shuttle.ts` (352 dòng) — ghi nhận để tách gọn khi phù hợp.
+- Trong thống kê 30 ván 5 điểm cùng cấp: `Khó vs Khó` (11–19) và `Thường vs Thường` (12–18) hơi lệch về P2 do số ván nhỏ (`30` ván) và phương sai seed; `Dễ vs Dễ` chủ yếu đánh `LIFT` (53.6%) và `BLOCK` (19.1%) vì `preferLatestCandidate: true` luôn đợi ứng viên thấp tay muộn nhất theo §8.4.
+- Mục giữ nguyên từ các phase trước (D-046: `P3-U20` có thể đỏ thoáng qua khi CPU bị tranh bởi tác vụ nặng song song; vòng IN/OUT debug trong render; `shotPopup` chạy theo giờ thật; `shuttleHeld` hiện "Chờ" trên overlay; `HIGH_SERVE` chạm trần `120 m/s`; `NET_SHOT` với cầu rơi từ cao; `autoPause` khi ẩn tab chưa có e2e).
+
+**Lệch so với spec** (chi tiết trong DECISIONS.md)
+- `D-046`: giữ nguyên `vitest.config.ts` và `shotSolver.test.ts` cho `P3-U20` theo xác nhận của người dùng.
+- `D-047`: điểm chạm mục tiêu của bot kẹp trong dải cao của `SwingKind` (`AI_KIND_HEIGHT_MARGIN_M = 0.02 m`) và PLAN #2 khi cầu qua lưới chờ hết `reactionMs`.
+- `D-048`: mở rộng `TestSnapshot` thêm `mode`, `difficulty` và thêm `MatchSim.setDifficulty()`.
+
+**Chuyển sang phase sau**
+- Phase 6 — Nhân vật, animation, âm thanh, giao diện: thay khối hộp bằng người que 3D có vợt + state machine animation đồng bộ hitbox; âm thanh Web Audio tổng hợp (`AudioManager`, `synth.ts`); camera động, hiệu ứng; UI đầy đủ (cài đặt `localStorage`, hướng dẫn, màn kết quả kèm thống kê trận); dời `swing` SFX nếu cần và chuyển vòng IN/OUT debug sang theo `rallyEnd`.
 
 ---
 
