@@ -7,7 +7,23 @@ import type { BotObservation } from '@shared/ai/types';
 import { DEFAULT_RNG_SEED, DT } from '@shared/config';
 import type { InputFrame, MatchPhase, PlayerIndex } from '@shared/types';
 
-const FORBIDDEN_IMPORTS = ['../player', '../match'] as const;
+const FORBIDDEN_IMPORTS = ['../player', '../match', '@shared/player', '@shared/match'] as const;
+
+/**
+ * Fields of a `hit` event that a human opponent cannot see (launch velocity, aimed depth, solver adjustment): the
+ * bot may only react to the shuttle position and velocity it observes.
+ */
+const HIDDEN_HIT_FIELDS = ['v0', 'targetDepth', 'adjusted'] as const;
+
+const HIDDEN_FIELD_NAMES = HIDDEN_HIT_FIELDS.join('|');
+const PROPERTY_READ = new RegExp(`\\??\\.(?:${HIDDEN_FIELD_NAMES})\\b`);
+const DESTRUCTURED_READ = new RegExp(`\\{[^{}]*\\b(?:${HIDDEN_FIELD_NAMES})\\b[^{}]*\\}\\s*=`);
+const INDEXED_READ = new RegExp(`\\[\\s*['"\`](?:${HIDDEN_FIELD_NAMES})['"\`]\\s*\\]`);
+
+/** Source without block and line comments, so prose that names a field does not count as a read. */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
 
 const FORBIDDEN_SYMBOLS = [
   'stepPlayer',
@@ -156,5 +172,41 @@ describe('AI Anti-Cheat & Architectural Isolation (P5-U08)', () => {
     }
 
     expect(violations).toEqual([]);
+  });
+
+  it('P5-U08 (static): src/shared/ai không đọc các trường hit mà người chơi không thấy (v0, targetDepth, adjusted)', () => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const aiDir = path.resolve(currentDir, '../../../src/shared/ai');
+    const files = fs
+      .readdirSync(aiDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+      .map((entry) => path.join(aiDir, entry.name));
+    expect(files.length).toBeGreaterThanOrEqual(4);
+
+    const violations: string[] = [];
+    for (const filePath of files) {
+      const code = stripComments(fs.readFileSync(filePath, 'utf8'));
+      const rel = path.relative(aiDir, filePath);
+      for (const [label, regex] of [
+        ['property read', PROPERTY_READ],
+        ['destructuring', DESTRUCTURED_READ],
+        ['indexed access', INDEXED_READ],
+      ] as const) {
+        const found = regex.exec(code);
+        if (found !== null) {
+          violations.push(`${rel}: hidden hit field via ${label}: "${found[0]}"`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+
+    // Self-check of the scanner: it flags a read of each hidden field and ignores comments.
+    for (const field of HIDDEN_HIT_FIELDS) {
+      expect(PROPERTY_READ.test(stripComments(`const x = ev.${field};`)), field).toBe(true);
+      expect(PROPERTY_READ.test(stripComments(`const x = ev?.${field};`)), field).toBe(true);
+      expect(PROPERTY_READ.test(stripComments(`// ev.${field}\n/* ev.${field} */`)), field).toBe(false);
+    }
+    expect(DESTRUCTURED_READ.test('const { v0, shot } = ev;')).toBe(true);
+    expect(INDEXED_READ.test("ev['targetDepth']")).toBe(true);
   });
 });
