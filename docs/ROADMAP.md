@@ -15,8 +15,15 @@
 | 4 | Luật, tính điểm, luồng trận | một phần Bước 5 (đưa lên sớm vì AI và online đều cần) | Chơi hết một trận 2 người 1 máy |
 | 5 | AI | Bước 4 | Đấu máy 3 mức độ |
 | 6 | Nhân vật, animation, âm thanh, UI | Bước 5 | Trông và nghe như một game thật |
-| 7 | PvP online | — | 2 người chơi qua mạng |
-| 8 | Hoàn thiện và mở rộng (tùy chọn) | — | 3D đầy đủ, cảm ứng, triển khai |
+| 7 | Mô phỏng 3D, 2 nút đánh | DESIGN_CONCEPT §1, §5, §6.5 | Đi dọc và ngang sân, đánh chéo sân, giao cầu chéo (camera ngang) |
+| 8 | Camera sau lưng, điều khiển mới | DESIGN_CONCEPT §4, §5 | Chơi PvE ở góc nhìn thứ 3, chạy nhanh có thể lực |
+| 9 | Nhân vật thú bông Minh và Lan | DESIGN_CONCEPT §2 | Gấu Minh, thỏ Lan có animation riêng, chọn nhân vật và màu áo |
+| 10 | Chỉ số, trang bị, hai loại cầu | DESIGN_CONCEPT §2, §3 | Nhân vật khác nhau thật sự, chọn trang bị, Luyện tập với Cầu Nhựa Vàng |
+| 11 | Chế độ Vui, vật phẩm trong trận | DESIGN_CONCEPT §3 | Hộp quà, 4 vật phẩm |
+| 12 | PvP online (Phase 7 cũ) | — | 2 người chơi qua mạng, bản 3D |
+| 13 | Hoàn thiện và mở rộng (tùy chọn, Phase 8 cũ) | — | Cảm ứng, triển khai, nội dung thêm |
+
+> Từ Phase 7 lộ trình theo bản thiết kế 3D góc nhìn thứ 3 (`docs/DESIGN_CONCEPT.md`, D-054, đã duyệt 2026-12-08). Xem mục "Ghi chú chuyển hướng 3D" trước Phase 7.
 
 ---
 
@@ -319,53 +326,287 @@ Từ Phase 1 trở đi, "Definition of Done: như trên" cũng bao gồm điều
 
 ---
 
-## Phase 7 — PvP online
+## Ghi chú chuyển hướng 3D (từ Phase 7)
 
-**Mục tiêu**: 2 người chơi qua mạng, server có thẩm quyền, chơi mượt với độ trễ ≤ 150 ms.
+> **Trạng thái: ĐÃ DUYỆT** ngày 2026-12-08 (D-054..D-064 trong `docs/DECISIONS.md`).
+> Nguồn: `docs/DESIGN_CONCEPT.md` và `docs/thiet-ke-nhan-vat-vat-pham.pdf` (bản phác thảo v0.1). Mọi con số đã chép vào **GAME_SPEC §15**, test đọc số từ đó (và từ `config.ts`), không đọc từ PDF.
+
+- Phase 0–6 giữ nguyên (đã xong, đã tag). Chúng là bản 2.5D nhìn ngang, vẫn là nền của bản 3D.
+- Lộ trình mới làm 3D **trước** online, vì giao thức mạng (`snap`, `input`) phụ thuộc trục z, chỉ số nhân vật và vật phẩm. Làm online trước rồi mới mở trục z thì phải viết lại giao thức.
+- Đánh số lại: Phase 7 (online cũ) thành **Phase 12**, Phase 8 (tùy chọn cũ) thành **Phase 13**. Mục 8a cũ (3D đầy đủ) được tách ra thành Phase 7 và 8. Test ID của phase cũ chưa làm đổi theo số phase mới.
+- **Giữ nguyên** (DESIGN_CONCEPT §1): vật lý cầu (RK4, lực cản v², `shuttle_reference.json`), kích thước sân, luật tính điểm, AI 3 cấp độ.
+- **Test của phase đã xong**: phần lớn vẫn chạy không đổi (chỉ số trung tính = hằng số hiện tại, z = 0 trùng từng bit với 2.5D). Các test mô tả hành vi mà thiết kế mới cố ý đổi (bộ phím, bỏ nút Power, bảng phân loại cú) được **cập nhật giữ nguyên ID**, mỗi test ghi rõ trong D-055 và PROGRESS. Không test nào bị xóa, skip hay nới tolerance (AGENTS §7).
+
+---
+
+## Phase 7 — Mô phỏng 3D: di chuyển 2 chiều, cầu bay 3D, 2 nút đánh
+
+**Mục tiêu**: toàn bộ `src/shared` chạy trong không gian 3D: nhân vật đi dọc và ngang sân, cầu bay theo cả trục z, shot solver nhắm đích (x, z), luật có biên dọc sân đơn và ô giao cầu chéo, AI dự đoán và di chuyển 2 chiều. Bộ phím 2 nút đánh. Camera vẫn nhìn ngang (camera sau lưng làm ở Phase 8), nhân vật vẫn là người que.
 
 **Việc cần làm**
-1. `src/shared/net/protocol.ts`, `validate.ts` (§9.2). Interface `NetTransport` + transport giả lập trong bộ nhớ (cấu hình được độ trễ, jitter, mất gói).
-2. Server Colyseus: `MatchRoom` chạy `MatchSim`, nhận input, gửi `snap` 30 Hz và `ev`, mã phòng, ghép ngẫu nhiên, ready, reconnect 20 s, bỏ cuộc. `/health`.
-3. Client `onlineSession.ts`: prediction + reconciliation (người chơi mình), interpolation (đối thủ), mô phỏng cầu từ sự kiện `hit` (§9.3). Ping.
-4. UI online: Tạo phòng (hiện mã + nút copy), Nhập mã, Ghép ngẫu nhiên, phòng chờ (ready), thông báo mất kết nối.
+1. `types.ts`: mở rộng `InputFrame` thêm `moveZ`, `aimSide`, `sprint` (GAME_SPEC §15.2); `SwingButton` còn `'high' | 'soft' | null` (bỏ `'power'`, D-055). Hàm `normalizeInputFrame` điền mặc định cho trường thiếu.
+2. `player/playerSim.ts`: gia tốc/giảm tốc trên vector (x, z), độ lớn vận tốc tối đa không đổi khi đi chéo, biên ngang `PLAYER_SIDE_LIMIT` (§15.4). Cờ `sprint` mới chỉ được đọc, chưa có tác dụng (làm ở Phase 8).
+3. `physics/collision.ts`: lưới chỉ chặn khi điểm cắt có `|z| ≤ NET_HALF_SPAN` (= 3.05 m, cột lưới); ngoài cột thì cầu bay qua (§15.5).
+4. `shots/shotSolver.ts`: giải trong mặt phẳng đứng chứa điểm chạm và đích (x, z), độ cao qua lưới đo tại điểm quỹ đạo cắt x = 0 (§15.6). `targetDepth` thêm `targetSide`. Solver dùng VT của quả cầu đang chơi (chuẩn bị cho Phase 10).
+5. `shots/shotTypes.ts`: bảng phân loại 2 nút (§15.3). Smash chỉ khi bấm **Đánh cao** lúc đang nhảy.
+6. `shots/timing.ts`: aim ngang `aimSide` (±1.8 m), kẹp trong sân đơn; nhiễu đích ngang theo bảng timing (§15.7).
+7. `player/hitbox.ts`: hitbox thành **capsule nằm ngang** theo trục vai của nhân vật (§15.8), swept test đoạn–đoạn (chỉ `+ - * /`, `Math.sqrt`).
+8. `rules/rallyJudge.ts`, `rules/serve.ts`, `match/*`: biên dọc sân đơn trong trận, ô giao cầu chéo theo `serviceCourt(score)` (đã có từ P4-U10), lý do mới `SERVE_WRONG_COURT`, vị trí giao/nhận có z (§15.9).
+9. `ai/*`: dự đoán điểm đánh và điểm rơi theo (x, z), điểm đứng 2D, `steerMove` 2D (giữ phanh dự báo và vùng chết của D-049 cho từng trục theo hướng di chuyển), chọn cú theo bảng 2 nút, `aimSmart` theo cả chiều sâu và chiều ngang (§15.10).
+10. `client/input/keyboard.ts`: Local 2P và sân tập MENU dùng bảng "Camera ngang / Local 2P" (§15.11); PvE dùng bộ phím chính (mũi tên, `Space`, `A`, `S`) đổi theo màn hình của camera ngang. Phần đổi theo camera sau lưng, `Shift`, `Q`/`E`, `C` làm ở Phase 8.
+11. Render: nhân vật, bóng, vòng điểm rơi, trail đặt theo z (hiện đang ghi cứng z = 0 ở nhiều chỗ). Debug vẽ capsule hitbox, ô giao cầu đang hợp lệ.
+12. Hook test: `setPlayerPos(player, x, z)` (giữ `setPlayerX` làm bí danh), `forceLanding(x, z = 0)`, `spawnShuttle` nhận p, v có z (đã là Vec3).
+13. Cập nhật test cũ theo D-055 (giữ nguyên ID, ghi lý do trong PROGRESS): danh sách dự kiến `P1-E02` (nhảy bằng `Space` thay `W`), `P3-U05` (bảng 2 nút), `P3-U18` (smash nhảy bằng nút cao), `P3-E01`/`P3-E02` (input `swing: 'high'` khi nhảy), `P4-E01` (giao bằng `F`), `P5-U07` (trọng số §15.10), `P6-E02` (bảng phím trong Hướng dẫn). Kiến trúc sư rà lại danh sách đầy đủ khi lập Implementation Plan.
+
+**Test tự động**
+
+| ID | Kiểm tra | Kỳ vọng |
+|---|---|---|
+| P7-U01 | `InputFrame` mở rộng | mặc định `moveZ = 0`, `aimSide = 0`, `sprint = false`; `normalizeInputFrame` điền đủ trường thiếu, kẹp `moveX`, `moveZ` vào [−1, 1]; bàn phím, bot, hook đều tạo frame đủ trường |
+| P7-U02 | Di chuyển chéo | giữ (1, 0) 1 s → \|v\| = 5.0 (±1%, như P1-U02); giữ (1, 1) 1 s → \|v\| = 5.0 (±1%), hướng 45° (±0.5°), không nhanh hơn khi đi chéo |
+| P7-U03 | Phanh 2D | thả phím khi đang 5 m/s theo hướng chéo → dừng sau 0.3125 m (±0.03), hướng trượt không đổi |
+| P7-U04 | Biên ngang | giữ phím ngang 600 tick → \|z\| dừng đúng ở `PLAYER_SIDE_LIMIT` (3.6 m); biên x giữ như P1-U05 |
+| P7-U05 | Lưới 3D | cầu cắt x = 0 ở y = 1.3: tại \|z\| = 3.0 → đúng 1 `netHit`; tại \|z\| = 3.10 → 0 `netHit` (bay ngoài cột) |
+| P7-U06 | Bất biến khi quay | 6 case bay tự do của fixture (`clear_from_back`, `smash_jump`, `drop_shot`, `net_shot`, `low_serve`, `drive_flat`) quay quanh trục y qua điểm chạm 15°, 30°, −30° (`collideNet: false`): quãng bay ngang, đỉnh y, `tLand` khớp case gốc (±1 mm, ±1 tick); với góc 0° trùng từng bit kết quả Phase 2 |
+| P7-U07 | Solver 3D CLEAR | chạm (−5.0, 2.6, 0), đích (6.0, z 2.0) → rơi trong 5 cm quanh (6.0, 2.0), tốc độ lớn hơn ca thẳng; đích z = 0 → kết quả trùng P3-U06 (46.9 ± 0.3 m/s) |
+| P7-U08 | Solver 3D + lưới | SMASH 60 m/s từ (−4.0, 2.7, −1.5), yêu cầu đích (3.0, z 1.5) → `adjusted = true`, độ cao **tại điểm quỹ đạo cắt x = 0** ≥ 1.624 m, rơi trong sân đơn |
+| P7-U09 | TWO_POINT chéo | NET_SHOT từ (−0.5, 1.2, 0.8), clearance 0.08, đích (0.5, z −0.8) → qua lưới trong [1.584, 1.624], rơi trong 5 cm quanh đích |
+| P7-U10 | Hitbox capsule | cầu bay qua độ cao tâm overhead, lệch ngang 0.90 m so với tâm nhân vật → 1 `hit`; lệch 1.00 m → 0 `hit`; cầu 60 m/s bay chéo xuyên capsule giữa 2 tick vẫn được phát hiện (như P3-U03) |
+| P7-U11 | Phân loại 2 nút | đủ mọi ô bảng GAME_SPEC §15.3: (overhead, cao, đang nhảy, chạm 2.6 m) → SMASH; (overhead, cao, đứng, 2.6 m) → CLEAR; (overhead, cao, đang nhảy, 2.1 m) → CLEAR; (mid, cao) → DRIVE; (underhand, cao) → LIFT; (overhead, sát lưới) → DROP; (mid, sát lưới) → BLOCK; (underhand, sát lưới, \|x\| = 1.5) → NET_SHOT; (underhand, sát lưới, \|x\| = 4) → BLOCK; (serve, cao) → HIGH_SERVE; (serve, sát lưới) → LOW_SERVE |
+| P7-U12 | Aim ngang | P1 `aimSide = +1` → đích z = +1.8; P2 `aimSide = +1` → z = −1.8 (luôn là bên phải của người đánh khi nhìn về lưới); `aimSide = 0` → z = 0; đích kẹp \|z\| ≤ 2.39 trước khi cộng nhiễu |
+| P7-U13 | Nhiễu ngang | 2000 cú OK cùng đầu vào: độ lệch chuẩn đích ngang trong ±10% của 0.60 m; 100 cú PERFECT: điểm rơi giống hệt từng bit |
+| P7-U14 | Biên dọc sân đơn | trong RALLY: rơi (3.0, 2.59) → IN; (3.0, 2.591) → OUT; (3.0, −2.60) → OUT, người vừa đánh thua |
+| P7-U15 | Giao cầu chéo | P1 giao ở điểm chẵn (ô phải, z > 0): rơi (3.0, −1.0) → hợp lệ; (3.0, 0.0) → hợp lệ (vạch giữa tính trong); (3.0, +0.3) → `SERVE_WRONG_COURT`, người giao thua; điểm lẻ đối xứng; P2 giao đối xứng; luật SERVE_SHORT, OUT của P4-U05 giữ nguyên |
+| P7-U16 | Vị trí giao/nhận 3D | sau SERVE_SETUP: người giao ở (∓2.6, z theo ô), người nhận ở ô chéo (±3.0, z) với \|z\| = `SERVER_Z` = 0.8 m; người giao bị kẹp trong ô giao của mình |
+| P7-U17 | AI dự đoán 3D (nhiễu 0) | 50 cú ngẫu nhiên có seed, đích có z: điểm đánh dự đoán khớp thực tế theo (x, z) trong 2 cm |
+| P7-U18 | AI di chuyển 2D | Clear tới (6.0, z 2.0): bot Khó tới điểm đứng (khoảng cách 2D ≤ 0.3 m) trước khi cầu tới và đánh trả; bot đứng chờ: mỗi trục `moveX`, `moveZ` đổi dấu ≤ 2 lần trong 1 s |
+| P7-U19 | Bot đấu bot 3D | Khó vs Khó, 20 pha: trung bình ≥ 3 cú mỗi pha. Khó vs Dễ, 30 ván 5 điểm: Khó thắng ≥ 80% |
+| P7-U20 | Tất định và bền 3D | input ngẫu nhiên có seed (có `moveZ`, `aimSide`), 20 000 tick: không exception, tọa độ hữu hạn, bất biến điểm; chạy 2 lần → chuỗi sự kiện giống hệt |
+| P7-E01 | Local 2P, camera ngang, bộ phím tạm | P1 giữ `D` 500 ms → x tăng; P1 giữ `S` 500 ms → z tăng (về phía camera); P1 `Space` → có lúc y > 0; P2 giữ `←` → x giảm; 0 `console.error` |
+| P7-E02 | Giao cầu và biên dọc | P1 giao bằng `F` → RALLY; `forceLanding(3.0, 2.8)` + `step(1)` → POINT_END, popup "CẦU RA NGOÀI", HUD đúng điểm |
+| P7-E03 | Hook 3D | `setPlayerPos(0, −3, 1.2)` ở MENU → `getState().players[0]` có x = −3, z = 1.2; `spawnShuttle` có vz ≠ 0 → cầu rơi đúng điểm `simulateFlight` (±1 cm) |
+
+**Kiểm tra trên trình duyệt**
+- [ ] Local 2P camera ngang: đi chéo, đi ngang, đánh đủ 2 nút ở 3 độ cao, smash bằng nút cao khi đang nhảy. Popup đúng tên cú.
+- [ ] Aim trái/phải: cầu rơi lệch sang bên tương ứng. Giao cầu chéo đúng ô, giao sai ô hiện "GIAO SAI Ô".
+- [ ] Cầu bay ra ngoài biên dọc sân đơn bị xử OUT. Cầu bay ngoài cột lưới không chạm lưới.
+- [ ] PvE 3 độ khó: bot đi ngang đón cầu, không rung lắc. Debug: capsule hitbox, kế hoạch AI có z.
+- [ ] Chụp ảnh, quay recording một pha cầu có cú chéo sân.
+
+**Definition of Done**: như trên, tag `phase-7-done`.
+
+---
+
+## Phase 8 — Camera sau lưng (góc nhìn thứ 3) và điều khiển mới
+
+**Mục tiêu**: chơi PvE bằng camera sau lưng nhân vật đúng thông số thiết kế, bộ phím chính (mũi tên, Space, A, S, Shift, Q/E, C), chạy nhanh có thể lực, vòng điểm rơi luôn hiện. Camera ngang cũ vẫn dùng được bằng phím `C` và là camera bắt buộc của Local 2P.
+
+**Việc cần làm**
+1. `client/render/chaseCamera.ts`: hàm thuần `computeChaseCamera(player, facing, yawOffsetDeg, shuttleY, out)` theo GAME_SPEC §15.12 (sau lưng 4.2 m, cao 2.6 m, lệch vai phải 0.4 m, nghiêng xuống 12°, FOV 60°, luôn hướng về lưới, lùi thêm 1.5 m và ngẩng lên khi cầu cao hơn 6 m). Làm mượt (damping), rung 0.08 s khi smash (dùng lại Phase 6).
+2. `client/render/camera.ts`: hai chế độ `chase` / `side`, phím `C` đổi chế độ (Local 2P khóa ở `side`); lưu lựa chọn vào cài đặt.
+3. `client/input/keyboard.ts`: bộ phím chính (§15.11): mũi tên di chuyển **theo hướng camera** (đổi sang trục thế giới bằng yaw camera hiện tại, kể cả khi đang xoay Q/E), `Space` nhảy, `A` đánh cao, `S` đánh sát lưới, `Shift` chạy nhanh, `Q`/`E` xoay camera ±30° (thả ra tự về giữa). Aim lấy từ mũi tên lúc bấm A/S. Hàm thuần `cameraRelativeToWorld` để test.
+4. `player/playerSim.ts` + `player/stamina.ts`: chạy nhanh `SPRINT_SPEED_MULT = 1.2` tiêu thể lực, hồi khi không chạy nhanh, hết thể lực thì về tốc độ thường (§15.13). Thể lực nằm trong state mô phỏng (tất định, AI và online dùng được).
+5. AI: bot dùng `sprint` khi thời gian chạy tới điểm đứng không kịp ở tốc độ thường và còn thể lực (Thường, Khó); Dễ không chạy nhanh.
+6. Vòng điểm rơi dự đoán và bóng dưới cầu **luôn hiện** khi cầu bay, không chỉ ở debug (§15.12). Vòng chỉ là hiển thị, tính bằng `predictUntil` ở client.
+7. Animation: thêm `run_side` (chạy ngang, trái/phải), `lunge` (lao bắt cầu, Phase 6 chưa làm). Ánh xạ chạy tới/lùi/ngang theo vận tốc tương đối với hướng mặt. Áp lên người que hiện tại.
+8. HUD: thanh thể lực (`data-testid="stamina-p1"`, `stamina-p2`), biểu tượng chế độ camera. Hướng dẫn và `vi.ts` cập nhật bảng phím mới.
+9. Mũi tên chỉ báo cầu ngoài khung (Phase 6) hoạt động ở cả hai chế độ camera.
+
+**Test tự động**
+
+| ID | Kiểm tra | Kỳ vọng |
+|---|---|---|
+| P8-U01 | Vị trí camera sau lưng | P1 đứng (−3, 0, 0), không xoay, cầu thấp → camera (−7.2, 2.6, +0.4), nghiêng xuống 12° (±0.1°), FOV 60°; P2 đứng (3, 0, 0) → (7.2, 2.6, −0.4) (lệch về vai phải của P2) |
+| P8-U02 | Cầu cao | cầu y = 7 m → camera lùi thêm 1.5 m (x = −8.7 với P1 ở −3) và điểm nhìn ngẩng lên; cầu xuống dưới 6 m → quay lại; với damping, không bước nhảy vị trí > 0.2 m giữa 2 khung 1/60 s |
+| P8-U03 | Xoay Q/E | giữ Q → yaw đích +30° (về bên trái), giữ E → −30°; thả ra → về 0° (sai < 1° sau 0.5 s); camera luôn hướng về phía lưới (thành phần hướng nhìn theo trục x cùng dấu `facing`) |
+| P8-U04 | Phím theo camera | P1, yaw 0: ↑ → (moveX, moveZ) = (+1, 0); → → (0, +1); P2: ↑ → (−1, 0); → → (0, −1); P1 giữ Q (yaw +30°): ↑ → (0.866, −0.5) (±0.001); ↑ + → → vector độ dài 1 |
+| P8-U05 | Aim từ phím | bấm A khi giữ ↑ → `aim = +1`; giữ ↓ → `aim = −1`; giữ ← → `aimSide = −1`; giữ → → `aimSide = +1`; đúng cho cả P1 và P2 |
+| P8-U06 | Chạy nhanh | giữ `sprint` + tiến 1 s → \|v\| = 6.0 m/s (±1%); thể lực giảm `SPRINT_DRAIN_PER_S`/s; thể lực = 0 → \|v\| về 5.0; nhả `sprint` → hồi `STAMINA_REGEN_PER_S`/s; trên không: `sprint` không có tác dụng |
+| P8-U07 | Thể lực bền và tất định | thể lực luôn trong [0, 1], không NaN; cùng input 2 lần → giống hệt; P7-U02, P1-U02 vẫn xanh khi không giữ `sprint` |
+| P8-U08 | Chế độ camera | `C` đổi `chase` ↔ `side`; Local 2P luôn `side`, phím `C` bị bỏ qua; lựa chọn lưu và đọc lại từ cài đặt |
+| P8-U09 | Vòng điểm rơi | khi cầu `flying`: luôn hiện (không cần debug), tâm vòng trùng điểm rơi `predictUntil` (±1 cm); cầu `grounded`/`idle`: ẩn |
+| P8-U10 | Ánh xạ animation 2D | đứng yên → idle; vận tốc chủ yếu về lưới → run_forward; chủ yếu lùi → run_back; chủ yếu ngang → run_side (trái/phải đúng theo hướng mặt) ; cầu thấp xa tầm với khi vung → lunge; P6-U01 vẫn xanh |
+| P8-U11 | Bot chạy nhanh | Clear sâu tới góc xa: bot Khó bật `sprint` khi không kịp và tới điểm đứng trước khi cầu tới; bot Dễ không bao giờ bật `sprint` |
+| P8-E01 | PvE điều khiển chính | ↑ 500 ms → P1 x tăng; → 500 ms → P1 z tăng; `Space` → y > 0; tung cầu cao (hook) + `Space` rồi `A` đúng lúc → `hit` SMASH; 0 `console.error` |
+| P8-E02 | Đổi camera | `C` → hook báo `cameraMode` từ `chase` sang `side` và ngược lại; ảnh canvas không trống ở cả hai chế độ |
+| P8-E03 | Chạy nhanh trên HUD | giữ `Shift` + ↑ 1 s → `players[0]` tốc độ > 5.5 m/s, `stamina-p1` giảm |
+
+**Kiểm tra trên trình duyệt**
+- [ ] Camera sau lưng luôn thấy sân đối thủ, không chóng mặt, xoay Q/E rồi thả tự về giữa. Cầu Clear cao: camera lùi và ngẩng lên.
+- [ ] Ước lượng điểm rơi nhờ vòng tròn và bóng dưới cầu. Ghi cảm nhận độ khó đón cầu so với camera ngang.
+- [ ] Shift chạy nhanh, thanh thể lực giảm rồi hồi. `C` đổi camera giữa trận không lỗi.
+- [ ] FPS ≥ 55 ở `?debug=1`. Chụp ảnh hai chế độ camera, quay recording một pha cầu ở camera sau lưng.
+
+**Definition of Done**: như trên, tag `phase-8-done`.
+
+---
+
+## Phase 9 — Nhân vật thú bông: gấu Minh và thỏ Lan
+
+**Mục tiêu**: thay người que bằng hai nhân vật chibi theo bản vẽ (GAME_SPEC §15.14), cùng cấu trúc xương với rig hiện tại, vợt gắn `hand_R`, keyframe chỉnh lại cho tay chân ngắn, animation riêng (tai, ăn mừng), màn chọn nhân vật và màu áo.
+
+**Việc cần làm**
+1. `src/shared/characters.ts`: định nghĩa `CharacterId = 'minh' | 'lan'`, chiều cao vùng chạm, chỉ số gốc (dùng ở Phase 10), bảng màu, 4 màu áo mỗi nhân vật. Không phụ thuộc Three.
+2. `client/render/characters/`: `toonMaterial.ts` (MeshToonMaterial 2 tông, gradient map tự tạo), `bear.ts`, `rabbit.ts` dựng bằng khối hình học Three.js (D-058): đầu to khoảng 2/5 chiều cao, mõm, má hồng, đường chỉ khâu, tai (Lan: tai dài 2 xương, lót hồng, nơ cam; Minh: tai tròn, băng đầu xanh giữa hai tai), áo đấu có số và tên in lưng (`CanvasTexture`), quần short / váy quần xếp ly, đuôi, giày trắng to tròn đế viền màu đội, băng cổ tay (Lan). Vợt: khung `#14202E` (Minh), `#5B2A86` (Lan).
+3. Rig: cùng tên xương với `stickFigure.ts` (đầu, thân, 2 tay 2 khớp, 2 chân 2 khớp, `hand_R`) + `ear_L`, `ear_R`. `playerMesh.ts` chọn rig theo nhân vật.
+4. `client/anim/keyframes.ts`: bộ keyframe riêng cho tay chân ngắn (theo tỷ lệ từng nhân vật), giữ quy tắc khung vợt chạm cầu trùng tâm ACTIVE. Thêm kênh tai: dựng khi tập trung (RALLY), cụp khi mất điểm, vẫy khi chờ. Ăn mừng riêng: Minh vỗ bụng, Lan vẫy tai.
+5. Hitbox theo nhân vật (D-059, đề xuất): tâm hitbox overhead nhân `chiều cao / 1.75` (Lan 2.169 m), mid và underhand giữ nguyên.
+6. UI: màn **Chọn nhân vật** (Minh / Lan, xem trước 3D xoay, chọn màu áo) trước trận PvE và Local; bot nhận nhân vật còn lại. Lưu `localStorage`. `MatchConfig.characters`, `MatchConfig.jerseys`.
+7. Ánh sáng/đổ bóng hợp với vật liệu toon. Bỏ màu áo cố định P1 xanh / P2 cam của Phase 6, màu theo nhân vật.
+8. `public/CREDITS.md`: ghi mô hình tự dựng (không dùng tài nguyên ngoài).
+
+**Test tự động**
+
+| ID | Kiểm tra | Kỳ vọng |
+|---|---|---|
+| P9-U01 | Cấu hình nhân vật | Minh: cao 1.75 m, chỉ số 8/6/7/5, lông `#B07A4F`, mõm `#EBCDA6`, áo `#257DE0`, quần `#1B2A41`, vợt `#14202E`; Lan: 1.65 m, 6/8/6/8, lông `#F4ECE2`, lót tai `#F6B8C4`, áo `#F47230`, váy `#FFFFFF`, vợt `#5B2A86`; mỗi nhân vật đúng 4 màu áo, màu đầu tiên là màu mặc định |
+| P9-U02 | Rig chung | cả hai rig có đủ xương của `stickFigure` (đầu, thân, vai/khuỷu/bàn tay × 2, hông/gối/bàn chân × 2) cùng tên, vợt là con của `hand_R`; có `ear_L`, `ear_R`; chiều cao bounding box khớp chiều cao vùng chạm (±2 cm) |
+| P9-U03 | Khung chạm cầu theo nhân vật | mọi clip vung (`swing_overhead`, `swing_mid`, `swing_underhand`, `serve`, `lunge`) của Minh và Lan: khung chạm = tâm ACTIVE (±1 tick), đầu vợt tính bằng FK nằm trong hitbox của nhân vật đó (mở rộng P6-U02) |
+| P9-U04 | Trạng thái tai | RALLY hoặc đang vung → `ears_up`; nhân vật vừa thua pha cầu → `ears_down` đến hết POINT_END; còn lại → `ears_idle` (vẫy); hàm thuần, đủ mọi phase |
+| P9-U05 | Ăn mừng riêng | thắng điểm: Minh → `celebrate_belly`, Lan → `celebrate_ears`; thua: cả hai `disappointed` |
+| P9-U06 | Ngân sách hình học | dựng mesh trong Node (không WebGL): mỗi nhân vật kèm vợt ≤ 12 000 tam giác và ≤ 20 mesh; cả cảnh trận đấu < 80 draw call (GAME_SPEC §14) |
+| P9-U07 | Hitbox theo chiều cao | Lan: tâm overhead 2.30 × 1.65 / 1.75 = 2.169 m (±1 mm); Minh: 2.30 m; mid/underhand như nhau; nhân vật trung tính (test cũ) dùng 2.30 m |
+| P9-U08 | Chọn nhân vật | `MatchConfig` nhận `characters`, `jerseys`; PvE: bot nhận nhân vật còn lại; lưu và đọc lại từ `localStorage`, dữ liệu hỏng → mặc định (Minh, màu đầu) |
+| P9-E01 | Chọn nhân vật vào trận | chọn Lan → vào PvE: `getState().players[0].character === 'lan'`, `players[1].character === 'minh'`; canvas không trống; 0 `console.error` |
+| P9-E02 | Màu áo bền | đổi màu áo Minh sang màu thứ 3, `page.reload()` → vẫn được chọn |
+
+**Kiểm tra trên trình duyệt**
+- [ ] So với `docs/thiet-ke-nhan-vat-vat-pham.pdf` trang 2, 3: tỷ lệ đầu/thân, màu, số áo, tên in lưng, phụ kiện. Chụp ảnh mặt trước, bên, sau của cả hai trong màn chọn nhân vật.
+- [ ] Vợt chạm cầu đúng lúc nhìn thấy ở camera sau lưng và camera ngang; tay chân ngắn không xuyên thân.
+- [ ] Tai Lan dựng khi vào pha cầu, cụp khi mất điểm; Minh vỗ bụng khi thắng điểm.
+- [ ] FPS ≥ 55, draw call và số tam giác trên debug overlay trong ngân sách.
+
+**Definition of Done**: như trên, tag `phase-9-done`.
+
+---
+
+## Phase 10 — Chỉ số, trang bị, thể lực và hai loại cầu
+
+**Mục tiêu**: chỉ số Lực đập / Tốc độ / Bật nhảy / Kiểm soát (và Thể lực) quy đổi ra hằng số vật lý, 6 món trang bị chọn trước trận, Cầu Nhựa Vàng cho chế độ Luyện tập. AI dùng đúng chỉ số của nhân vật nó cầm.
+
+**Việc cần làm**
+1. `src/shared/player/stats.ts`: `PlayerStats`, `resolvePlayerParams(stats, equipment) → PlayerParams` theo công thức GAME_SPEC §15.15. **Chỉ số trung tính** (6/6/6/6, không trang bị) cho ra đúng hằng số hiện tại (test cũ không đổi).
+2. Mọi chỗ đang đọc thẳng hằng số (`PLAYER_MAX_SPEED`, `PLAYER_ACCEL`, `JUMP_V0`, tốc độ smash/drive, σ timing, bán kính hitbox, `SWING_WINDUP`, hồi thể lực) chuyển sang đọc `PlayerParams` của từng người chơi. Hằng số gốc vẫn ở `config.ts`.
+3. `src/shared/items/equipment.ts`: 6 món (§15.16), ô trang bị: vợt (bắt buộc, mặc định Vợt Gió Nhẹ), giày (tùy chọn), băng đầu (tùy chọn). Vợt hiện trên mô hình (màu khung theo món), giày và băng đầu đổi mô hình.
+4. Quả cầu: `ShuttleType = 'feather' | 'plastic'`; `PhysicsConfig.vt` lấy theo loại cầu; solver, `predictUntil`, AI, vòng điểm rơi đều dùng VT của cầu đang chơi. Mesh Cầu Nhựa Vàng.
+5. Chế độ **Luyện tập** trên menu: sân tập tự do (MENU sandbox của D-025) ẩn menu, có nút tung cầu, chọn loại cầu; Thi đấu luôn dùng Cầu Lông Vũ (D-063).
+6. AI: ước tính thời gian chạy, nhảy smash, ngưỡng smash theo `PlayerParams` của bot.
+7. UI: màn **Trang bị** (sau Chọn nhân vật), hiện chỉ số gốc và chỉ số sau trang bị dạng thanh (giống bản vẽ trang 2, 3). Lưu `localStorage`.
+8. Hook: `getState().players[i].stats`, `equipment`, `stamina`; `setEquipment(player, eq)` (chỉ ở MENU).
+
+**Test tự động**
+
+| ID | Kiểm tra | Kỳ vọng |
+|---|---|---|
+| P10-U01 | Chỉ số trung tính | `resolvePlayerParams(6/6/6/6, không trang bị)` trả đúng từng bit các hằng số hiện tại (`PLAYER_MAX_SPEED = 5.0`, `JUMP_V0 = 4.2`, smash 60 m/s, σ timing gốc, bán kính hitbox gốc, `SWING_WINDUP = 0.05`) |
+| P10-U02 | Quy đổi chỉ số (không trang bị) | Minh (8/6/7/5): smash 64.8 m/s, tốc độ tối đa 5.0, `JUMP_V0` 4.368 (đỉnh 0.596 m), σ timing × 1.08; Lan (6/8/6/8): smash 60.0, tốc độ 5.5, `JUMP_V0` 4.2 (đỉnh 0.551 m), σ × 0.84 |
+| P10-U03 | Trang bị | Vợt Gió Nhẹ: kiểm soát +1; Vợt Sấm Sét: lực +2, `SWING_WINDUP` 0.06 s (ACTIVE vẫn 0.20 s); Vợt Lông Vũ: bán kính hitbox × 1.15, lực −1; Giày Tốc Độ: tốc độ +1; Giày Bật Cao: bật nhảy +1; Băng Đầu Bền Bỉ: hồi thể lực × 1.2. Cộng dồn đúng; chỉ số kẹp trong [1, 10] |
+| P10-U04 | Khung chạm khi đổi tốc độ vung | với Vợt Sấm Sét, mọi clip vung của Minh và Lan: khung chạm vẫn = tâm ACTIVE (±1 tick) (animation phát chậm lại đúng tỷ lệ WINDUP) |
+| P10-U05 | Cầu Nhựa Vàng | VT = 6.12 m/s; rơi tự do 3 s → vận tốc khớp `VT·tanh(g t / VT)` (±0.5%); solver CLEAR từ (−5.0, 2.6) đích 6.0 với cầu nhựa → mô phỏng lại rơi trong 5 cm quanh đích |
+| P10-U06 | Loại cầu theo chế độ | Thi đấu: cấu hình `plastic` bị chuẩn hóa về `feather` (kèm `console.warn`); Luyện tập: chọn được cả hai |
+| P10-U07 | AI dùng chỉ số | bot cầm Lan ước tính thời gian chạy với 5.5 m/s, bot cầm Minh với 5.0 m/s; P7-U17 (dự đoán khớp 2 cm) vẫn đạt với cầu nhựa |
+| P10-U08 | Cân bằng nhân vật | bot Thường cầm Minh vs bot Thường cầm Lan, trang bị mặc định, 30 ván 5 điểm (đổi bên giữa các ván): tỷ lệ thắng mỗi bên trong [30%, 70%] |
+| P10-U09 | Tất định | cùng seed, nhân vật, trang bị và input → cùng chuỗi sự kiện |
+| P10-E01 | Màn trang bị | chọn Vợt Sấm Sét cho Minh → `getState().players[0].stats.power === 10`; tải lại trang vẫn giữ |
+| P10-E02 | Luyện tập với cầu nhựa | vào Luyện tập, chọn Cầu Nhựa Vàng, tung cầu → `getState().shuttle.type === 'plastic'`; 0 `console.error` |
+
+**Kiểm tra trên trình duyệt**
+- [ ] Minh đập nhanh rõ rệt hơn Lan; Lan chạy nhanh hơn, cú nhẹ chính xác hơn. Ghi cảm nhận cân bằng.
+- [ ] Từng món trang bị: thấy trên mô hình, chỉ số trên màn trang bị đổi đúng.
+- [ ] Cầu Nhựa Vàng bay chậm hơn, dễ đỡ hơn ở Luyện tập.
+
+**Definition of Done**: như trên, tag `phase-10-done`.
+
+---
+
+## Phase 11 — Chế độ Vui và vật phẩm trong trận
+
+**Mục tiêu**: thêm luật chơi `Thi đấu` (giữ luật chuẩn, không vật phẩm) và `Vui` (hộp quà rơi ngẫu nhiên xuống sân, chạy tới nhặt). 4 vật phẩm: Cầu Lửa, Đồng Hồ Chậm, Khiên Lưới, Nam Châm Vợt (GAME_SPEC §15.17).
+
+**Việc cần làm**
+1. `MatchConfig.ruleset: 'competitive' | 'fun'` (mặc định `competitive`). Menu chọn Thi đấu / Vui.
+2. `src/shared/items/giftBox.ts`: sinh hộp bằng RNG có seed riêng (không dùng chung RNG timing/bot), rơi xuống sân, thời hạn, nhặt khi người chơi tới gần; sự kiện `itemSpawn`, `itemPickup`, `itemUse`, `itemExpire`.
+3. `src/shared/items/powerups.ts`: hiệu ứng từng vật phẩm, trạng thái hiệu ứng trong `MatchState` (tất định, server dùng được ở Phase 12).
+4. Đồng Hồ Chậm làm chậm **quả cầu** (bước vật lý của cầu nhân 0.6 trong 2 s), người chơi giữ tốc độ thường (D-062). Hình dạng quỹ đạo không đổi (như P2-U15).
+5. AI: bot Thường/Khó đi nhặt hộp khi không có kế hoạch đón cầu và tới kịp trước khi hộp hết hạn; Dễ bỏ qua. Bot biết hiệu ứng đang có (thông tin hiện trên HUD) và dùng cho dự đoán (vd. cầu bị làm chậm).
+6. Render: hộp quà rơi, biểu tượng vật phẩm trên HUD cạnh tên người chơi, vệt lửa cho Cầu Lửa, vòng màu quanh vợt khi có Nam Châm, khiên mờ trên lưới khi có Khiên Lưới, lọc màu khi Đồng Hồ Chậm chạy.
+7. Âm thanh tổng hợp: `item_spawn`, `item_pickup`, `item_use` (ánh xạ thuần, mở rộng P6-U03).
+8. Hook: `spawnGiftBox(x, z, item)` (chỉ ở chế độ Vui, trong RALLY), `getState().items`.
+
+**Test tự động**
+
+| ID | Kiểm tra | Kỳ vọng |
+|---|---|---|
+| P11-U01 | Thi đấu không có vật phẩm | `competitive`, input ngẫu nhiên 20 000 tick: 0 `itemSpawn`; mọi test Phase 0–10 chạy ở `competitive` không đổi |
+| P11-U02 | Sinh hộp tất định | `fun`, cùng seed → cùng tick, vị trí, loại hộp; vị trí trong sân đơn, cách lưới ≥ 1.0 m, cách biên ≥ 0.3 m; tối đa 1 hộp trên sân |
+| P11-U03 | Nhặt hộp | khoảng cách 2D tâm người chơi–hộp ≤ 0.6 m khi hộp đã chạm sàn → đúng 1 `itemPickup`; không ai nhặt sau 8 s → `itemExpire`; đang giữ cùng loại thì làm mới thời hạn, không cộng dồn |
+| P11-U04 | Cầu Lửa | cú SMASH kế tiếp của người giữ: tốc độ × 1.20 (sau mọi hệ số khác); cú không phải smash không tiêu hao; dùng xong mất hiệu ứng |
+| P11-U05 | Đồng Hồ Chậm | trong 240 tick, cầu bước với dt × 0.6; người chơi không đổi tốc độ; điểm rơi giống cầu không bị làm chậm (±1 cm); hết 2 s trở lại bình thường |
+| P11-U06 | Khiên Lưới | cú của người giữ khiên chạm lưới → cầu vẫn sang và rơi ở sân đối thủ (`x · facing > 0`), phát `netHit` và `itemUse`; khiên mất sau 1 lần; lần chạm lưới sau xử như cũ |
+| P11-U07 | Nam Châm Vợt | bán kính hitbox × 1.25 trong 960 tick (8 s) rồi về như cũ; cộng dồn đúng với Vợt Lông Vũ (× 1.15 × 1.25) |
+| P11-U08 | Luật và bất biến | `fun`, 20 000 tick: không exception, bất biến điểm, chuỗi sự kiện tất định theo seed |
+| P11-U09 | AI nhặt hộp | hộp rơi ở sân bot khi bot đang chờ: bot Khó/Thường tới nhặt trong thời hạn; bot Dễ không đi nhặt; không bot nào bỏ cầu để đi nhặt |
+| P11-E01 | Chế độ Vui | `startMatch({ ruleset: 'fun' })`, `spawnGiftBox(−3, 1, 'magnet')`, đưa P1 tới hộp → HUD hiện biểu tượng Nam Châm; 0 `console.error` |
+| P11-E02 | Chọn luật trên menu | chọn Vui → `getState().ruleset === 'fun'`; tải lại trang giữ lựa chọn |
+
+**Kiểm tra trên trình duyệt**
+- [ ] Chơi 1 ván 5 điểm chế độ Vui với bot Thường: thấy đủ 4 vật phẩm (dùng hook nếu cần), hiệu ứng nhìn và nghe rõ.
+- [ ] Chế độ Thi đấu: không có hộp quà.
+- [ ] Ghi cảm nhận: vật phẩm có làm trận vui hơn mà không phá cân bằng không.
+
+**Definition of Done**: như trên, tag `phase-11-done`.
+
+---
+
+## Phase 12 — PvP online (Phase 7 cũ, mở rộng cho bản 3D)
+
+**Mục tiêu**: 2 người chơi qua mạng, server có thẩm quyền, chơi mượt với độ trễ ≤ 150 ms, đủ trục z, nhân vật, trang bị và chế độ Vui.
+
+**Việc cần làm**
+1. `src/shared/net/protocol.ts`, `validate.ts` (GAME_SPEC §9.2, đã cập nhật cho 3D). Interface `NetTransport` + transport giả lập trong bộ nhớ (cấu hình được độ trễ, jitter, mất gói).
+2. Server Colyseus: `MatchRoom` chạy `MatchSim`, nhận input, gửi `snap` 30 Hz và `ev`, mã phòng, ghép ngẫu nhiên, ready, reconnect 20 s, bỏ cuộc. `/health`. Phòng chờ chọn nhân vật, trang bị, luật; server kiểm tra hợp lệ.
+3. Client `onlineSession.ts`: prediction + reconciliation (người chơi mình, cả x và z, cả thể lực), interpolation (đối thủ), mô phỏng cầu từ sự kiện `hit` (§9.3). Ping. Camera sau lưng theo người chơi của mình.
+4. UI online: Tạo phòng (hiện mã + nút copy), Nhập mã, Ghép ngẫu nhiên, phòng chờ (chọn nhân vật, ready), thông báo mất kết nối.
 5. `npm run dev:all`. Ghi hướng dẫn chạy và triển khai vào README.
 
 **Test tự động**
 
 | ID | Kiểm tra | Kỳ vọng |
 |---|---|---|
-| P7-U01 | Protocol | encode/decode giữ nguyên dữ liệu. Input sai kiểu / ngoài khoảng (vd. `mx = 5`, `sw = 'hack'`) bị kẹp hoặc bỏ |
-| P7-U02 | Thứ tự input | `seq` cũ hơn seq đã xử lý bị bỏ; > 120 input/s bị cắt |
-| P7-U03 | Reconciliation | sau khi nhận state server và áp dụng lại input chưa xác nhận: vị trí client = vị trí server mô phỏng cùng input (±1 mm) |
-| P7-U04 | Interpolation | đối thủ được vẽ ở thời điểm (hiện tại − 100 ms); thiếu snapshot thì ngoại suy tối đa 250 ms rồi đứng yên |
-| P7-U05 | Mã phòng | 5 ký tự, chỉ trong bảng chữ cho phép, không trùng giữa các phòng đang mở |
-| P7-I01 | Mạng giả lập 80 ms ± 20 ms, mất 2% gói, 30 s chơi kịch bản | sai lệch vị trí người chơi client–server p95 < 5 cm; vị trí cầu p95 < 10 cm; điểm số 2 client giống nhau |
-| P7-I02 | Server thật (cổng ngẫu nhiên) + 2 client Node | tạo phòng → mã; vào bằng mã; cả hai ready → bắt đầu; P1 giao → cả hai nhận `ev.hit`; `debug:forceLanding` → cả hai nhận cùng tỷ số |
-| P7-I03 | Client thứ 3 vào phòng đủ người | bị từ chối, lỗi `ROOM_FULL` |
-| P7-I04 | P2 mất kết nối | phòng PAUSED; vào lại trong 20 s → tiếp tục đúng tỷ số; quá 20 s → P1 thắng do bỏ cuộc |
-| P7-I05 | Thẩm quyền server | client gửi message lạ (vd. `setScore`, `pos`) → bị bỏ qua, state server không đổi |
-| P7-I06 | Băng thông | đo trong 30 s: < 15 KB/s mỗi client |
-| P7-E01 | Playwright 2 browser context | A tạo phòng, đọc mã từ UI; B nhập mã; cả hai ready; A giao cầu; sau `forceLanding` cả hai HUD hiện cùng tỷ số |
+| P12-U01 | Protocol | encode/decode giữ nguyên dữ liệu. Input sai kiểu / ngoài khoảng (vd. `mx = 5`, `mz = NaN`, `sw = 'power'`, `sw = 'hack'`) bị kẹp hoặc bỏ |
+| P12-U02 | Thứ tự input | `seq` cũ hơn seq đã xử lý bị bỏ; > 120 input/s bị cắt |
+| P12-U03 | Reconciliation | sau khi nhận state server và áp dụng lại input chưa xác nhận: vị trí (x, z) và thể lực client = server mô phỏng cùng input (±1 mm, ±1e-6) |
+| P12-U04 | Interpolation | đối thủ được vẽ ở thời điểm (hiện tại − 100 ms); thiếu snapshot thì ngoại suy tối đa 250 ms rồi đứng yên |
+| P12-U05 | Mã phòng | 5 ký tự, chỉ trong bảng chữ cho phép, không trùng giữa các phòng đang mở |
+| P12-U06 | Phòng chờ | nhân vật, trang bị, luật không hợp lệ (id lạ, Cầu Nhựa ở Thi đấu) bị từ chối, giữ giá trị cũ |
+| P12-I01 | Mạng giả lập 80 ms ± 20 ms, mất 2% gói, 30 s chơi kịch bản | sai lệch vị trí người chơi client–server p95 < 5 cm; vị trí cầu p95 < 10 cm; điểm số 2 client giống nhau |
+| P12-I02 | Server thật (cổng ngẫu nhiên) + 2 client Node | tạo phòng → mã; vào bằng mã; cả hai ready → bắt đầu; P1 giao → cả hai nhận `ev.hit`; `debug:forceLanding` → cả hai nhận cùng tỷ số |
+| P12-I03 | Client thứ 3 vào phòng đủ người | bị từ chối, lỗi `ROOM_FULL` |
+| P12-I04 | P2 mất kết nối | phòng PAUSED; vào lại trong 20 s → tiếp tục đúng tỷ số; quá 20 s → P1 thắng do bỏ cuộc |
+| P12-I05 | Thẩm quyền server | client gửi message lạ (vd. `setScore`, `pos`, `pickup`) → bị bỏ qua, state server không đổi |
+| P12-I06 | Băng thông | đo trong 30 s ở chế độ Vui: < 15 KB/s mỗi client |
+| P12-I07 | Vật phẩm online | chế độ Vui: hộp sinh, nhặt, hiệu ứng do server quyết; hai client nhận cùng `itemSpawn`/`itemPickup` |
+| P12-E01 | Playwright 2 browser context | A tạo phòng, đọc mã từ UI; B nhập mã; cả hai chọn nhân vật, ready; A giao cầu; sau `forceLanding` cả hai HUD hiện cùng tỷ số |
 
 **Kiểm tra trên trình duyệt**
-- [ ] Hai tab cùng máy: tạo phòng, vào phòng, chơi một ván 5 điểm.
-- [ ] DevTools giả lập mạng chậm (thêm độ trễ): vẫn chơi được, người chơi của mình phản hồi tức thì, đối thủ và cầu không giật mạnh.
+- [ ] Hai tab cùng máy: tạo phòng, vào phòng, chọn hai nhân vật khác nhau, chơi một ván 5 điểm.
+- [ ] DevTools giả lập mạng chậm: người chơi của mình phản hồi tức thì (cả đi ngang), đối thủ và cầu không giật mạnh.
 - [ ] Đóng một tab giữa trận rồi mở lại trong 20 s: trận tiếp tục.
 - [ ] **Người dùng tự thử**: hai máy khác nhau trong cùng mạng LAN.
 
-**Definition of Done**: như trên, tag `phase-7-done`.
+**Definition of Done**: như trên, tag `phase-12-done`.
 
 ---
 
-## Phase 8 — Hoàn thiện và mở rộng (tùy chọn, làm theo yêu cầu)
+## Phase 13 — Hoàn thiện và mở rộng (tùy chọn, làm theo yêu cầu)
 
-Mỗi mục là một phase con riêng (8a, 8b…). Cũng phải có plan, test và Phase Gate.
+Mỗi mục là một phase con riêng (13a, 13b…). Cũng phải có plan, test và Phase Gate.
 
 | Mục | Nội dung | Test chính |
 |---|---|---|
-| 8a. 3D đầy đủ | Mở khóa trục Z: di chuyển trái/phải sân, camera sau lưng người chơi (tùy chọn), aim trái/phải, ô giao cầu chéo theo chẵn/lẻ, biên dọc sân đơn | rallyJudge với \|z\| > 2.59 → OUT; giao sai ô chéo → lỗi; AI dự đoán theo cả z |
-| 8b. Cảm ứng | Nút ảo trên mobile (joystick trái, 3 nút đánh phải), layout dọc | e2e với `hasTouch`, giả lập thiết bị di động |
-| 8c. Lag compensation | Server tua lại cầu tối đa 150 ms khi xét hitbox | mạng giả lập 150 ms: tỷ lệ đánh trúng ≥ 90% so với 0 ms |
-| 8d. Triển khai | Client lên host tĩnh, server lên host Node có WebSocket, biến môi trường, CORS | smoke test với URL thật |
-| 8e. Hiệu năng | Kiểm tra theo GAME_SPEC §14 | đo và ghi kết quả vào PROGRESS.md |
-| 8f. Thêm nội dung | Replay pha cầu cuối, slow-motion điểm quyết định, chọn màu nhân vật, bảng xếp hạng | tùy mục |
+| 13a. Cảm ứng | Joystick ảo 2 trục (trái), nút Nhảy, Đánh cao, Đánh sát lưới, Chạy nhanh (phải), layout dọc | e2e với `hasTouch`, giả lập thiết bị di động |
+| 13b. Lag compensation | Server tua lại cầu tối đa 150 ms khi xét hitbox | mạng giả lập 150 ms: tỷ lệ đánh trúng ≥ 90% so với 0 ms |
+| 13c. Triển khai | Client lên host tĩnh, server lên host Node có WebSocket, biến môi trường, CORS | smoke test với URL thật |
+| 13d. Hiệu năng | Kiểm tra theo GAME_SPEC §14 với hai nhân vật thú bông và VFX vật phẩm | đo và ghi kết quả vào PROGRESS.md |
+| 13e. Thêm nội dung | Replay pha cầu cuối, slow-motion điểm quyết định (D-052), thêm nhân vật/màu áo, bảng xếp hạng, đánh trái tay | tùy mục |
+| 13f. Model GLTF | Thay mô hình dựng bằng khối hình học bằng GLTF làm trong Blender (nếu người dùng cung cấp), giữ tên xương | P9-U02, P9-U03 vẫn xanh |

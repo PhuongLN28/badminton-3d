@@ -24,6 +24,7 @@ Làm **từng phase một** theo `docs/ROADMAP.md`. Mỗi phase phải qua **Pha
 | 3 | @docs/ROADMAP.md | Các phase, việc cần làm, **test case có ID**, checklist trình duyệt, Definition of Done |
 | 4 | @docs/PROGRESS.md | Trạng thái hiện tại. **Đọc trước khi làm, cập nhật sau mỗi phase** |
 | 5 | @docs/DECISIONS.md | Nhật ký quyết định (mọi chỗ lệch spec phải ghi ở đây) |
+| 5b | `docs/DESIGN_CONCEPT.md`, `docs/thiet-ke-nhan-vat-vat-pham.pdf` | Bản thiết kế nhân vật, vật phẩm, camera (v0.1). Số liệu đã chép vào GAME_SPEC §15; test đọc số từ GAME_SPEC/`config.ts`, không đọc từ PDF |
 | 6 | `tests/fixtures/shuttle_reference.json` | Đáp án vật lý, sinh từ `tools/shuttle_reference.py`. **Không sửa tay** |
 | 7 | `docs/img/trajectories.png` | Hình quỹ đạo chuẩn để so sánh bằng mắt |
 
@@ -34,9 +35,12 @@ Nếu vẫn không rõ: dừng lại và hỏi, đừng đoán ở những chỗ
 
 - **Ngôn ngữ / build**: TypeScript `strict`, Vite, Node LTS. Một repo, **một `package.json`**.
 - **Render**: Three.js (WebGL). HUD và menu dùng **DOM + CSS thuần**, không thêm React/Vue.
-- **Góc nhìn và gameplay**: render 3D, camera nhìn ngang như *Stick Figure Badminton*.
-  MVP là **2.5D**: nhân vật chạy tới/lui theo trục X và nhảy, quả cầu bay trong mặt phẳng z = 0.
-  Mọi code vẫn dùng vector 3D (x, y, z) để Phase 8 có thể mở khóa di chuyển theo trục Z.
+- **Góc nhìn và gameplay** (đổi từ Phase 7, D-054, đã duyệt 2026-12-08): render 3D, **camera sau lưng người chơi**
+  (góc nhìn thứ 3), luôn hướng về lưới. Nhân vật đi dọc và ngang sân, quả cầu bay trong không gian 3D.
+  Camera nhìn ngang sân kiểu cũ giữ làm camera phụ (phím `C`) và là camera của Local 2P.
+  Phase 0–6 là bản **2.5D** (chạy tới/lui theo trục X, cầu trong mặt z = 0); bản 3D xây tiếp trên đó, không viết lại.
+- **Nhân vật**: thú bông chibi (gấu Minh, thỏ Lan), dựng bằng khối hình học Three.js + vật liệu toon, cùng cấu trúc xương
+  với người que Phase 6. Chỉ số nhân vật, trang bị và vật phẩm quy đổi ra hằng số trong `config.ts` (GAME_SPEC §15).
 - **Vật lý**: tự viết, **không dùng physics engine** (cannon, rapier, ammo…).
   Tích phân **RK4**, fixed timestep **120 Hz**. **Cấm Euler / semi-implicit Euler** cho quả cầu
   (sai khoảng 50 cm điểm rơi ở 120 Hz, xem GAME_SPEC §4.3).
@@ -67,20 +71,23 @@ badminton-3d/
 │   │   ├── math/            # vec3.ts, quat.ts, rng.ts (seeded)
 │   │   ├── physics/         # shuttle.ts (RK4), collision.ts, orientation.ts, flight.ts
 │   │   ├── shots/           # shotTypes.ts, shotSolver.ts, timing.ts
-│   │   ├── player/          # playerSim.ts, swing.ts, hitbox.ts
+│   │   ├── player/          # playerSim.ts, swing.ts, hitbox.ts, stamina.ts, stats.ts (Phase 8, 10)
+│   │   ├── items/           # equipment.ts, giftBox.ts, powerups.ts (Phase 10, 11)
+│   │   ├── characters.ts    # Minh, Lan: chiều cao, chỉ số gốc, bảng màu (Phase 9)
 │   │   ├── rules/           # rallyJudge.ts, scoring.ts, serve.ts
 │   │   ├── match/           # matchSim.ts (ghép tất cả), stateMachine.ts
 │   │   ├── ai/              # predictor.ts, bot.ts, difficulty.ts
 │   │   └── net/             # protocol.ts, validate.ts
 │   ├── client/
 │   │   ├── main.ts  loop.ts  testHooks.ts
-│   │   ├── input/           # keyboard.ts, (touch.ts ở Phase 8)
-│   │   ├── render/          # scene, court, net, shuttleMesh, playerMesh, camera, trail, vfx, debugDraw
+│   │   ├── input/           # keyboard.ts, (touch.ts ở Phase 13)
+│   │   ├── render/          # scene, court, net, shuttleMesh, playerMesh, camera, chaseCamera, trail, vfx, debugDraw
+│   │   │   └── characters/  # toonMaterial.ts, bear.ts, rabbit.ts (Phase 9)
 │   │   ├── anim/            # state machine animation + keyframes
 │   │   ├── audio/           # audioManager.ts, synth.ts
 │   │   ├── ui/              # hud.ts, menu.ts, i18n/vi.ts, styles.css
 │   │   └── net/             # onlineSession.ts, interpolation.ts, reconciliation.ts
-│   └── server/              # index.ts, rooms/MatchRoom.ts (Phase 7)
+│   └── server/              # index.ts, rooms/MatchRoom.ts (Phase 12)
 └── tests/
     ├── fixtures/shuttle_reference.json
     ├── unit/                # trùng cấu trúc với src/shared
@@ -140,7 +147,7 @@ badminton-3d/
 | Lệnh | Việc |
 |------|------|
 | `npm run dev` | Vite dev server (client) tại cổng 5173 |
-| `npm run dev:server` | `tsx watch src/server/index.ts` (Phase 7) |
+| `npm run dev:server` | `tsx watch src/server/index.ts` (Phase 12) |
 | `npm run dev:all` | chạy song song client + server (`concurrently`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -148,7 +155,7 @@ badminton-3d/
 | `npm run test:watch` | `vitest` |
 | `npm run test:e2e` | Playwright (tự khởi động Vite qua `webServer`) |
 | `npm run check` | typecheck + lint + test. **Cổng bắt buộc của mọi phase** |
-| `npm run build` | build client (và server từ Phase 7) |
+| `npm run build` | build client (và server từ Phase 12) |
 | `npm run ref:physics` | `python3 tools/shuttle_reference.py` (sinh lại fixture, chỉ khi người dùng yêu cầu) |
 
 ## 9. Quy ước code
@@ -157,7 +164,7 @@ badminton-3d/
 - Không `any` (dùng `unknown` rồi thu hẹp kiểu). Named export. Mỗi file nên dưới khoảng 300 dòng.
 - Hàm public có JSDoc ghi **đơn vị**: `/** @param speed m/s */`. Tên có hậu tố đơn vị khi dễ nhầm: `delayMs`, `radiusM`, `angleDeg`.
 - Kiểu vector trong shared là `{ x: number; y: number; z: number }` (không phụ thuộc Three). Client tự chuyển sang `THREE.Vector3`.
-- **Thư viện được phép**: `three`, `@types/three`, `lil-gui` (debug), `colyseus` / `@colyseus/*` / `colyseus.js` (Phase 7),
+- **Thư viện được phép**: `three`, `@types/three`, `lil-gui` (debug), `colyseus` / `@colyseus/*` / `colyseus.js` (Phase 12),
   `vitest`, `@playwright/test`, `typescript`, `eslint`, `prettier`, `tsx`, `concurrently`.
   Muốn thêm thư viện khác: ghi lý do vào `docs/DECISIONS.md` và hỏi trước.
 - Kiểm tra API đúng với **phiên bản đã cài** (đặc biệt Colyseus và Three.js thay đổi API giữa các bản). Không viết theo trí nhớ.
@@ -182,7 +189,7 @@ badminton-3d/
 | Thuật ngữ | Nghĩa |
 |-----------|-------|
 | **Tick** | 1 bước mô phỏng = 1/120 s (× `GAME_SPEED`) |
-| **InputFrame** | `{ moveX: -1..1, jump: boolean, swing: 'high' \| 'power' \| 'soft' \| null, aim: -1 \| 0 \| 1 }` |
+| **InputFrame** | Phase 0–6: `{ moveX: -1..1, jump: boolean, swing: 'high' \| 'power' \| 'soft' \| null, aim: -1 \| 0 \| 1 }`. Từ Phase 7 (GAME_SPEC §15.2): thêm `moveZ`, `aimSide`, `sprint`; `swing` còn `'high' \| 'soft' \| null` |
 | **SimEvent** | sự kiện do mô phỏng phát ra: `hit`, `netHit`, `land`, `rallyEnd`, `score`, `gameEnd`, `matchEnd`, `squeak`, `swing`, `serve` |
 | **Rally** | một pha cầu, từ lúc giao đến khi có điểm |
 | **Shot** | loại cú đánh: `CLEAR`, `LIFT`, `SMASH`, `DRIVE`, `DROP`, `BLOCK`, `NET_SHOT`, `HIGH_SERVE`, `LOW_SERVE` |

@@ -17,7 +17,7 @@
 
 ## Các quyết định ban đầu (đã duyệt cùng spec)
 
-### D-001 — Render 3D, gameplay 2.5D ở MVP — Đã duyệt
+### D-001 — Render 3D, gameplay 2.5D ở MVP — Đã duyệt (từ Phase 7: thay thế bởi D-054)
 - **Bối cảnh**: yêu cầu "3D trên web" nhưng điều khiển kiểu side view (*Stick Figure Badminton*) dễ chơi nhất.
 - **Quyết định**: Three.js, camera nhìn ngang, nhân vật di chuyển theo trục X + nhảy, cầu bay trong mặt phẳng z = 0.
   Code dùng vector 3D để mở khóa trục Z ở Phase 8a.
@@ -375,3 +375,97 @@
 - **Quyết định**: Chọn A.
 - **Hệ quả**: `src/client/ui/onlineScreen.ts`, `src/client/ui/menu.ts`, `src/client/ui/matchUi.ts`, `tests/e2e/phase6.spec.ts` (`P6-E02`).
 - **Người duyệt**: người dùng (trong chat ngày 2026-12-01).
+
+---
+
+## Chuyển hướng 3D góc nhìn thứ 3 (từ Phase 7) — đã duyệt ngày 2026-12-08
+
+> Nguồn: `docs/DESIGN_CONCEPT.md` §6 "Việc cần quyết khi lập plan" và bản vẽ `docs/thiet-ke-nhan-vat-vat-pham.pdf`. Mỗi mục dưới đây chọn phương án được đề xuất (đã viết vào GAME_SPEC §15 và ROADMAP Phase 7–13). Người dùng duyệt toàn bộ D-054..D-064 trong chat ngày 2026-12-08.
+
+### D-054 — Chuyển sang 3D góc nhìn thứ 3, làm 3D trước online, đánh số lại phase — 2026-12-08 — Trạng thái: Đã duyệt (thay thế D-001)
+
+- **Bối cảnh**: D-001 chốt camera ngang và gameplay 2.5D cho MVP. Bản thiết kế v0.1 chuyển sang camera sau lưng, nhân vật đi 2 chiều, cầu bay 3D, thêm nhân vật thú bông, chỉ số, trang bị, vật phẩm. ROADMAP cũ đặt Phase 7 = online, 3D đầy đủ là mục tùy chọn 8a. Giao thức online (`input`, `snap`) và reconciliation phụ thuộc trục z, thể lực, nhân vật và vật phẩm.
+- **Phương án đã cân nhắc**: A: làm online (Phase 7 cũ) trước, 3D sau (phải viết lại giao thức, validate, reconciliation và test P7 khi mở trục z) / B: làm 3D và nội dung thiết kế trước (Phase 7–11), online thành Phase 12 / C: chỉ đổi camera, giữ gameplay 2.5D (không đúng thiết kế: "nhân vật di chuyển 2 chiều, cầu phải bay 3D").
+- **Quyết định**: B. Phase 7 mô phỏng 3D (camera ngang), Phase 8 camera sau lưng và điều khiển, Phase 9 nhân vật Minh/Lan, Phase 10 chỉ số/trang bị/cầu, Phase 11 chế độ Vui, Phase 12 online, Phase 13 tùy chọn (8b–8f cũ). Giữ nguyên vật lý cầu, sân, luật tính điểm, AI 3 cấp độ.
+- **Hệ quả**: `AGENTS.md` §3 (góc nhìn), §4 (thư mục), §11 (`InputFrame`); `GAME_SPEC.md` §15 mới và ghi chú dẫn ở §1, §5.3, §6, §7.2, §8, §9, §10.4, §10.5, §13.2; `ROADMAP.md` Phase 7–13; test ID online đổi `P7-*` → `P12-*` (chưa có test nào được viết).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-055 — Hai nút đánh (A cao, S sát lưới), bỏ `'power'`, smash chỉ khi nhảy; cập nhật test cũ giữ nguyên ID — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §5 thay `J`/`K`/`L` bằng `A` (đánh cao; bấm khi đang nhảy thành cú đập) và `S` (sát lưới), "không còn phím đập riêng". GAME_SPEC §5.3 có 3 nút, smash đứng được nếu điểm chạm ≥ 2.2 m, `DRIVE` đến từ nút Power.
+- **Phương án đã cân nhắc**: A: `SwingButton = 'high' | 'soft'`; (overhead, cao) → SMASH nếu đang nhảy và chạm ≥ 2.2 m, ngược lại CLEAR; (mid, cao) → **DRIVE**; (underhand, cao) → LIFT; cột sát lưới như cột Soft cũ / B: như A nhưng (mid, cao) → LIFT, người chơi không còn DRIVE / C: giữ 3 giá trị trong sim, bàn phím tự đổi A thành `power` khi đang nhảy (giữ test cũ nhưng client phải đoán kiểu vung, trái AGENTS §5).
+- **Quyết định**: A (GAME_SPEC §15.3). Bot dùng cùng bảng 2 nút, bảng trọng số mới §15.10, `jumpSmashChance` tăng (Dễ 0.10, Thường 0.40, Khó 0.70) để bù việc bỏ smash đứng.
+- **Hệ quả**: test cũ mô tả hành vi đã đổi được cập nhật, **giữ nguyên ID**, không nới tolerance, ghi số đo mới trong PROGRESS. Danh sách dự kiến: `P1-E02` (nhảy bằng `Space`), `P3-U05` (bảng phân loại), `P3-U18` (smash nhảy bằng nút cao), `P3-E01`, `P3-E02` (input `'high'` khi nhảy), `P4-E01` (giao bằng `F`), `P5-U07` (trọng số mới), `P6-E02` (bảng phím trong Hướng dẫn). Kiến trúc sư rà danh sách đầy đủ trong Implementation Plan Phase 7; mọi test khác phải xanh không sửa. Giao thức online bỏ `'power'`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-056 — Giữ Local 2P: camera ngang bắt buộc, hai bộ phím riêng — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §6.1: bộ phím mới chiếm cả mũi tên lẫn A/S, cần bộ phím thứ hai hoặc bỏ chế độ 2 người 1 bàn phím ở bản 3D. AGENTS §1 nêu Local 2P là một trong ba chế độ (dùng để test và chơi vui); sân tập MENU (D-025) cho cả hai người điều khiển. Camera sau lưng không dùng chung một màn hình cho hai người được.
+- **Phương án đã cân nhắc**: A: giữ Local 2P, luôn dùng camera ngang; P1 `WASD` + `Space` nhảy + `F` cao + `G` sát lưới + `Left Shift`; P2 mũi tên + `Numpad 0`/`Right Ctrl` nhảy + `Numpad 1`/`,` cao + `Numpad 2`/`.` sát lưới + `Right Shift` / B: chia đôi màn hình, mỗi người một camera sau lưng (gấp đôi chi phí render, khó đạt 60 FPS) / C: bỏ Local 2P ở bản 3D (mất công cụ test, phải sửa AGENTS §1, các e2e Phase 1, 4 dùng Local).
+- **Quyết định**: A (GAME_SPEC §15.11). P1-E01 (`D`) và P1-E03 (`←`) giữ nguyên không sửa.
+- **Hệ quả**: `keyboard.ts` có 3 bảng phím (chính, Local P1, Local P2); Hướng dẫn ghi cả hai; lưu ý ghosting bàn phím.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-057 — Giữ camera ngang (phím C); "khóa theo cầu" chỉ là độ ngẩng — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §6.2 hỏi có giữ camera ngang kiểu cũ (phím `C`) không. Thẻ 04 của bản vẽ ghi "điều khiển và khóa theo cầu", nhưng quy tắc camera lại ghi "luôn hướng về lưới, không xoay tự do".
+- **Phương án đã cân nhắc**: A: giữ camera ngang làm chế độ `side` (code Phase 6 có sẵn, Local 2P cần, so sánh khi cân bằng); camera sau lưng giữ hướng ngang về lưới, chỉ ngẩng theo độ cao cầu / B: bỏ camera ngang (phải bỏ hoặc chia màn hình Local 2P) / C: camera sau lưng xoay theo cầu (trái quy tắc "luôn thấy sân đối thủ").
+- **Quyết định**: A (GAME_SPEC §15.12).
+- **Hệ quả**: `camera.ts` hai chế độ, cài đặt lưu camera mặc định, hook `getCameraMode()`.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-058 — Mô hình nhân vật dựng bằng khối hình học Three.js + vật liệu toon — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §6.3: dựng bằng khối hình học trong Three.js (nhanh, giống rig hiện tại) hay làm model GLTF trong Blender. AGENTS §9: tài nguyên phải CC0 hoặc tự tạo. Rig người que Phase 6 (`stickFigure.ts`) là khối hình học có xương và keyframe tự viết, đã có test FK (P6-U02).
+- **Phương án đã cân nhắc**: A: khối hình học (sphere, capsule, lathe) + `MeshToonMaterial` 2 tông, `CanvasTexture` cho số áo và tên; dùng lại hệ keyframe và FK / B: GLTF Blender (đẹp hơn, nhưng cần người làm model, thêm bước xuất và nạp, đổi sang `AnimationMixer` hoặc ánh xạ xương, khó test FK trong Node) / C: GLTF CC0 có sẵn (khó tìm đúng gấu/thỏ chibi theo bản vẽ).
+- **Quyết định**: A ở Phase 9; giữ tên xương để có thể thay bằng GLTF ở Phase 13f nếu người dùng cung cấp model.
+- **Hệ quả**: `client/render/characters/*`; ngân sách ≤ 12 000 tam giác và ≤ 20 mesh mỗi nhân vật (P9-U06).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-059 — Hitbox capsule nằm ngang; tâm overhead theo chiều cao nhân vật — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: hitbox hình cầu bán kính 0.5 m (§5.2) chỉ đủ khi cầu luôn ở z = 0. Ở 3D, cầu lệch ngang khỏi thân là chuyện thường; với camera sau lưng, người chơi khó căn ngang chính xác ±0.5 m. Thiết kế ghi "tay chân ngắn hơn nên phải chỉnh lại vùng chạm" và chiều cao vùng chạm Minh 1.75 m, Lan 1.65 m.
+- **Phương án đã cân nhắc**: A: capsule ngang dọc trục vai, nửa chiều dài 0.45 m, bán kính như cũ (tầm với ngang 0.95–1.00 m); tâm overhead × chiều cao / 1.75 / B: giữ hình cầu, tăng bán kính (vùng chạm phình cả theo chiều cao và chiều sâu, làm lệch phân loại kiểu vung và timing) / C: giữ hình cầu 0.5 m (khó chơi).
+- **Quyết định**: A (GAME_SPEC §15.8, §15.14).
+- **Hệ quả**: `player/hitbox.ts` (khoảng cách đoạn–đoạn), P7-U10, P9-U07; animation cần thuận tay/trái tay theo độ lệch ngang.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-060 — Quy đổi chỉ số tuyến tính quanh chỉ số trung tính 6 — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §6.4: chỉ số (lực, tốc độ, bật nhảy, kiểm soát, thể lực) chưa có trong game, cần quy đổi sang hằng số `config.ts` và cập nhật AI. Toàn bộ test và cân bằng AI Phase 1–6 dựa trên hằng số hiện tại.
+- **Phương án đã cân nhắc**: A: tuyến tính quanh `S_REF = 6`: lực × (1 + 0.04·Δ) cho tốc độ smash/drive, tốc độ × (1 + 0.05·Δ) cho tốc độ/gia tốc/giảm tốc, bật nhảy × (1 + 0.04·Δ) cho `JUMP_V0`, kiểm soát × (1 − 0.08·Δ) cho σ nhiễu; chỉ số trung tính trả đúng hằng số cũ / B: `S_REF = 5` (Minh và Lan đều mạnh hơn hằng số đã cân bằng, phải cân bằng lại AI) / C: bảng tra rời rạc 1..10 (nhiều số hơn, khó giải thích).
+- **Quyết định**: A (GAME_SPEC §15.15). Hệ số là điểm khởi đầu để cân bằng; P10-U08 yêu cầu bot Thường cầm Minh và cầm Lan thắng nhau trong [30%, 70%].
+- **Hệ quả**: `player/stats.ts`, `PlayerParams` trong state; mọi chỗ đọc thẳng hằng số chuyển sang đọc tham số của người chơi; AI dùng tham số của nhân vật nó cầm.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-061 — Chạy nhanh bằng Shift có thể lực — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế có phím `Shift` "giữ để tăng tốc chạy" và Băng Đầu Bền Bỉ "giảm mệt khi rally dài, hồi thể lực +20%", nhưng không cho số. Nếu chạy nhanh không tốn gì thì người chơi giữ Shift suốt trận.
+- **Phương án đã cân nhắc**: A: tốc độ thường giữ 5.0 m/s (test Phase 1 không đổi), Shift × 1.2, tiêu thể lực 0.25/s, hồi 0.15/s, phải hồi tới 0.2 mới chạy nhanh lại / B: tốc độ thường hạ xuống, Shift mới đạt 5.0 m/s (đổi cảm giác chơi đã nghiệm thu, phải cân bằng lại AI) / C: thể lực giảm cả tốc độ thường khi rally dài (phức tạp, khó đoán cho người mới).
+- **Quyết định**: A (GAME_SPEC §15.13), làm ở Phase 8.
+- **Hệ quả**: `player/stamina.ts`, thể lực trong state và `snap` online, thanh thể lực trên HUD, bot Thường/Khó biết chạy nhanh.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-062 — Vật phẩm trong trận tự kích hoạt khi nhặt; Đồng Hồ Chậm chỉ làm chậm quả cầu — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế liệt kê 4 vật phẩm nhưng không có phím dùng vật phẩm. "Thời gian chậm còn 0,6 lần trong 2 giây để kịp chạy tới cầu": nếu làm chậm cả mô phỏng thì người chơi cũng chậm theo, không kịp hơn. "Khiên Lưới: lần chạm lưới kế tiếp vẫn rơi sang sân đối thủ" cần phản hồi va chạm cụ thể.
+- **Phương án đã cân nhắc**: A: tự kích hoạt khi nhặt; Đồng Hồ Chậm nhân dt của quả cầu × 0.6 (người chơi bình thường); Khiên Lưới đặt cầu sang mép lưới phía đối thủ, vận tốc nhỏ hướng sang đối thủ (§15.17) / B: thêm phím dùng vật phẩm (thiết kế không có phím, bàn phím Local 2P đã chật) / C: Đồng Hồ Chậm làm chậm cả trận (không đạt mục đích "kịp chạy tới cầu").
+- **Quyết định**: A. Hộp quà dùng RNG có seed riêng; số lượng, thời hạn, bán kính nhặt là đề xuất trong §15.17.
+- **Hệ quả**: `items/giftBox.ts`, `items/powerups.ts`, sự kiện vật phẩm, AI nhặt hộp (Thường, Khó), P11-U01..U09.
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-063 — Cầu Nhựa Vàng chỉ ở Luyện tập (và Vui); thêm mục Luyện tập dùng sân tập MENU — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế: Cầu Nhựa Vàng "dành cho chế độ luyện tập", nhưng game chưa có chế độ Luyện tập; MENU là sân tập tự do không luật (D-025).
+- **Phương án đã cân nhắc**: A: thêm nút Luyện tập trên menu: vào sân tập MENU, ẩn menu, có nút tung cầu và chọn loại cầu; Thi đấu luôn Cầu Lông Vũ; Vui cho chọn cả hai / B: chế độ Luyện tập mới có bot và tính điểm (nhiều việc hơn, trùng với PvE Dễ) / C: cho chọn loại cầu ở mọi chế độ (lệch "Thi đấu giữ luật chuẩn").
+- **Quyết định**: A (GAME_SPEC §15.18, §15.19), làm ở Phase 10.
+- **Hệ quả**: `ShuttleType`, `PhysicsConfig.vt` theo loại cầu, solver và AI dùng VT đang chơi (P10-U05..U07).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-064 — Mở rộng mô phỏng sang 3D: `InputFrame` trục thế giới, solver theo mặt phẳng đứng, giao cầu chéo, không sinh lại fixture — 2026-12-08 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: thiết kế §6.5: mở rộng vật lý cầu, shot solver và rallyJudge sang 3D, kéo theo sửa test. Hiện `stepShuttle`, va chạm sàn/lưới, `isInBounds(x, z)` và `serviceCourt` đã hỗ trợ z; còn thiếu điều kiện `|z|` của lưới, đích (x, z) cho solver, ô giao chéo, di chuyển và AI 2D. Fixture `shuttle_reference.json` chỉ có case trong mặt z = 0 và không được sửa tay.
+- **Phương án đã cân nhắc**: A: `InputFrame` thêm `moveZ` (trục thế giới, bàn phím tự đổi theo camera), `aimSide`, `sprint`; solver giải trong mặt phẳng đứng chứa điểm chạm và đích (lực cản đẳng hướng nên quỹ đạo không rời mặt phẳng đó); kiểm 3D bằng bất biến khi quay các case fixture (P7-U06), không sinh lại fixture; lý do mới `SERVE_WRONG_COURT`; mỗi cú rút 4 số chuẩn (thêm nhiễu ngang) / B: `InputFrame` theo hệ trục của người chơi (tiến/phải): đối xứng hơn nhưng đổi nghĩa `moveX`, phải sửa nhiều test Phase 1, 5 / C: sinh lại fixture với case 3D (cần người dùng yêu cầu chạy `npm run ref:physics` và sửa `tools/shuttle_reference.py`).
+- **Quyết định**: A (GAME_SPEC §15.2, §15.5–§15.9). Đích z = 0 và điểm chạm z = 0 phải cho kết quả trùng từng bit với Phase 2–3.
+- **Hệ quả**: `types.ts`, `playerSim.ts`, `collision.ts`, `shotSolver.ts`, `timing.ts`, `hitbox.ts`, `rallyJudge.ts`, `serve.ts`, `match/*`, `ai/*`, `testHooks.ts`; chuỗi RNG nhiễu timing đổi (D-013 thành 16 số uniform mỗi cú).
+- **Người duyệt**: người dùng (trong chat ngày 2026-12-08).

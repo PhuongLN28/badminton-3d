@@ -7,7 +7,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (chờ bắt đầu Phase 7) |
+| Phase đang làm | — (plan 3D đã duyệt; chờ bắt đầu Phase 7 — Mô phỏng 3D) |
 | Phase đã xong | 6 |
 | Tag gần nhất | `phase-6-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
@@ -23,9 +23,22 @@
 | 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
 | 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
-| 7 Online | ⬜ | – | – | – |
+| 7 Mô phỏng 3D, 2 nút đánh | ⬜ | – | – | – |
+| 8 Camera sau lưng, điều khiển | ⬜ | – | – | – |
+| 9 Nhân vật Minh, Lan | ⬜ | – | – | – |
+| 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
+| 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
+| 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Điều chỉnh plan theo thiết kế 3D góc nhìn thứ 3 — 2026-12-08 (đã duyệt, chưa sửa code)
+
+- Nguồn: `docs/DESIGN_CONCEPT.md`, `docs/thiet-ke-nhan-vat-vat-pham.pdf` (bản phác thảo v0.1).
+- Đã sửa tài liệu: `ROADMAP.md` (Phase 7–13 mới; online cũ thành Phase 12, tùy chọn cũ thành Phase 13), `GAME_SPEC.md` (§15 mới và ghi chú dẫn ở các mục cũ), `AGENTS.md` (§2, §3, §4, §8, §9, §11), `DECISIONS.md` (D-054..D-064, trạng thái Đề xuất).
+- Người dùng duyệt toàn bộ D-054..D-064 trong chat ngày 2026-12-08. Chưa sửa code. `PROMPTS.md` cập nhật prompt và việc của người dùng cho Phase 7–13.
 
 ---
 
@@ -84,7 +97,7 @@ Tổng cổng: `npm run check` **164/164 xanh (41 file)** · `npm run test:e2e` 
 - `D-053` (**Đã duyệt**): thêm màn hình giữ chỗ `Chơi online` (`online-screen`) cho Phase 7.
 
 **Chuyển sang phase sau**
-- Phase 7 — PvP online: `src/shared/net/protocol.ts`, `validate.ts`, interface `NetTransport` + transport giả lập, Colyseus `MatchRoom` server-authoritative, client `onlineSession.ts` (prediction + reconciliation + interpolation), mở khóa giao diện phòng chơi thay thế màn giữ chỗ `online-screen`.
+- (Đã thay bằng lộ trình 3D, D-054: Phase 7 mới là Mô phỏng 3D; online chuyển sang Phase 12.) Phase 7 — PvP online: `src/shared/net/protocol.ts`, `validate.ts`, interface `NetTransport` + transport giả lập, Colyseus `MatchRoom` server-authoritative, client `onlineSession.ts` (prediction + reconciliation + interpolation), mở khóa giao diện phòng chơi thay thế màn giữ chỗ `online-screen`.
 
 ---
 

@@ -1,4 +1,4 @@
-# PROMPTS.md — Bộ prompt dùng với Antigravity
+# PROMPTS.md — Bộ prompt dùng với Antigravity hoặc Claude Code
 
 > File này dành cho **bạn** (người điều khiển agent). Sao chép prompt trong các khối code, thay phần `{...}`, dán vào ô chat của Antigravity.
 > Luật chi tiết agent phải theo nằm trong `AGENTS.md`; prompt chỉ cần ngắn và chỉ đúng việc.
@@ -32,6 +32,7 @@
    Git for Windows có sẵn Git Credential Manager, lần push đầu sẽ mở trình duyệt để đăng nhập.
    Agent được dặn **không bao giờ tự nhập token**: nếu push lỗi xác thực, nó sẽ dừng và nhờ bạn đăng nhập.
 6. **Mỗi phase mở một conversation mới** để context sạch. Agent biết đang ở đâu nhờ `docs/PROGRESS.md` và git tag.
+7. **Dùng với Claude Code**: `CLAUDE.md` tự nạp `AGENTS.md`, dán đúng các prompt dưới đây. Phiên chính (Opus) tự chia việc cho đội sub-agent theo `CLAUDE.md`. Mở thư mục dự án bằng đường dẫn có ổ `C:` viết HOA (xem `CLAUDE.md`, mục Environment notes).
 
 ---
 
@@ -57,12 +58,12 @@ Sau khi tôi duyệt:
 
 ---
 
-## 2. Prompt chạy một phase (Phase 1 → 7)
+## 2. Prompt chạy một phase (Phase 1 → 12)
 
 Thay `{N}`, `{N-1}`, `{TÊN PHASE}`. Thêm phần "Ghi chú riêng" ở mục 2.1 nếu có.
 
 ```
-Đọc AGENTS.md và docs/PROGRESS.md để nắm trạng thái hiện tại. Sau đó đọc phần Phase {N} trong docs/ROADMAP.md và các mục liên quan trong docs/GAME_SPEC.md.
+Đọc AGENTS.md và docs/PROGRESS.md để nắm trạng thái hiện tại. Sau đó đọc phần Phase {N} trong docs/ROADMAP.md và các mục liên quan trong docs/GAME_SPEC.md. Từ Phase 7: đọc thêm mục "Ghi chú chuyển hướng 3D" trong ROADMAP, GAME_SPEC §15 và docs/DESIGN_CONCEPT.md.
 
 Nhiệm vụ: thực hiện Phase {N} — {TÊN PHASE}.
 
@@ -116,18 +117,61 @@ Ghi chú riêng: bot chỉ được xuất InputFrame. Chạy bot đấu bot và
 Ghi chú riêng: không tải tài nguyên từ Internet. Mặc định dùng người que dựng bằng code và âm thanh tổng hợp. Nếu muốn dùng model hoặc âm thanh CC0, liệt kê nguồn và giấy phép rồi hỏi tôi trước. Đo FPS bằng debug overlay và ghi vào PROGRESS.md.
 ```
 
-**Phase 7 — PvP online**
+> Phase 0–6 đã xong (ghi chú trên giữ làm lịch sử). Từ Phase 7 lộ trình theo bản thiết kế 3D góc nhìn thứ 3 (`docs/DESIGN_CONCEPT.md`, D-054..D-064). Phase online cũ giờ là **Phase 12**, các mục tùy chọn cũ giờ là **Phase 13**.
+
+**Phase 7 — Mô phỏng 3D: di chuyển 2 chiều, cầu bay 3D, 2 nút đánh**
 ```
 Ghi chú riêng:
+- Đọc thêm GAME_SPEC §15.1–§15.11 và DECISIONS D-054..D-064 (đã duyệt). Chưa làm camera sau lưng, chưa làm nhân vật thú bông: camera vẫn nhìn ngang, nhân vật vẫn là người que.
+- Implementation Plan phải có mục "Test cũ phải cập nhật": liệt kê ĐỦ test của Phase 0–6 bị đổi theo D-055 (bộ phím, bỏ nút Power, bảng phân loại cú), mỗi test ghi assert cũ, assert mới và lý do. Giữ nguyên ID, không nới tolerance. Test không có trong danh sách phải xanh mà không sửa.
+- Chứng minh tương thích ngược: điểm chạm và đích có z = 0 thì solver và quỹ đạo trùng từng bit Phase 2–3 (P7-U06, P7-U07). Fixture không đổi: `git diff phase-6-done -- tests/fixtures` phải rỗng.
+- Chạy bot đấu bot sau khi mở trục z, ghi vào PROGRESS.md bảng thống kê giống Phase 5 (tỷ lệ thắng từng cặp độ khó, cú/pha, phân bố cú, tỷ lệ PERFECT/GOOD/OK) để so với trước.
+```
+
+**Phase 8 — Camera sau lưng và điều khiển mới**
+```
+Ghi chú riêng:
+- Đọc GAME_SPEC §15.11–§15.13. Mọi hằng số camera và thể lực nằm trong src/shared/config.ts đúng số của spec.
+- `computeChaseCamera` và `cameraRelativeToWorld` là hàm thuần, có unit test (P8-U01..U05).
+- Kiểm trên trình duyệt: chơi PvE ở camera sau lưng ít nhất 1 ván 5 điểm mỗi độ khó, rồi 1 ván ở camera ngang (phím C) để so. Ghi vào PROGRESS.md tỷ số, cảm nhận độ khó ước lượng điểm rơi, FPS ở cả hai camera.
+```
+
+**Phase 9 — Nhân vật thú bông Minh và Lan**
+```
+Ghi chú riêng:
+- Đọc GAME_SPEC §15.14 và mở docs/thiet-ke-nhan-vat-vat-pham.pdf trang 1–3 để xem hình. Dựng bằng khối hình học Three.js + MeshToonMaterial (D-058), không tải model hay texture từ Internet.
+- Mã màu áo phụ: {dán mã màu bên thiết kế gửi, ví dụ "Minh: lá #xxxxxx, đen #xxxxxx, vàng #xxxxxx; Lan: hồng #xxxxxx, tím #xxxxxx, ngọc #xxxxxx" — nếu chưa có thì ghi: "lấy tạm theo ô màu trong PDF, liệt kê mã đã chọn trong Implementation Plan để tôi duyệt"}.
+- Chụp ảnh mặt trước, bên, sau của cả hai nhân vật trong màn chọn nhân vật, đặt cạnh trang PDF tương ứng để tôi so. Ghi số tam giác và draw call đo được (P9-U06).
+```
+
+**Phase 10 — Chỉ số, trang bị, thể lực và hai loại cầu**
+```
+Ghi chú riêng:
+- Đọc GAME_SPEC §15.15–§15.18. Viết P10-U01 (chỉ số trung tính trùng từng bit hằng số cũ) TRƯỚC khi chuyển code sang PlayerParams.
+- Trong Implementation Plan liệt kê mọi chỗ đang đọc thẳng hằng số (PLAYER_MAX_SPEED, JUMP_V0, tốc độ smash/drive, σ timing, bán kính hitbox, SWING_WINDUP, hồi thể lực), tìm bằng grep.
+- Ghi bảng cân bằng Minh vs Lan (P10-U08): số ván, tỷ lệ thắng, phân bố cú. Nếu ngoài [30%, 70%] thì dừng, đề xuất chỉnh hệ số trong DECISIONS.md, không tự chỉnh.
+```
+
+**Phase 11 — Chế độ Vui và vật phẩm trong trận**
+```
+Ghi chú riêng:
+- Đọc GAME_SPEC §15.17. Hộp quà dùng RNG có seed riêng. Chế độ Thi đấu không được đổi bất kỳ chuỗi sự kiện nào của test cũ (P4-U15, P7-U20 vẫn xanh không sửa).
+- Các số trong §15.17 là giá trị khởi đầu. Sau khi tự chơi chế độ Vui, ghi vào PROGRESS.md 3 điều về cảm giác vật phẩm (quá mạnh, quá yếu, khó thấy) kèm số đo. Chưa sửa, để tôi quyết.
+```
+
+**Phase 12 — PvP online** (Phase 7 cũ)
+```
+Ghi chú riêng:
+- Đọc GAME_SPEC §9 và §15.22 (giao thức bản 3D: mz, as, sp, trục z, thể lực, phòng chờ chọn nhân vật/trang bị/luật).
 - Kiểm tra API Colyseus theo đúng phiên bản đã cài (đọc tài liệu chính thức của phiên bản đó), không viết theo trí nhớ.
-- Làm theo thứ tự: protocol + validate → transport giả lập trong bộ nhớ → test P7-I01 → server thật → client → e2e.
+- Làm theo thứ tự: protocol + validate → transport giả lập trong bộ nhớ → test P12-I01 → server thật → client → e2e.
 - Hook debug phía server chỉ bật khi NODE_ENV=test.
 - Viết hướng dẫn chạy 2 người trên 2 máy cùng mạng LAN vào README.
 ```
 
-**Phase 8 — Mở rộng (chọn từng mục)**
+**Phase 13 — Mở rộng (chọn từng mục)**
 ```
-Thực hiện Phase 8{a|b|c|d|e|f} — {tên mục} trong docs/ROADMAP.md. Vì ROADMAP chỉ có mô tả ngắn, hãy viết trước danh sách test ID chi tiết (P8x-U01…) vào ROADMAP và chờ tôi duyệt cùng Implementation Plan. Sau đó làm theo quy trình AGENTS.md §6 như các phase khác.
+Thực hiện Phase 13{a|b|c|d|e|f} — {tên mục} trong docs/ROADMAP.md. Vì ROADMAP chỉ có mô tả ngắn, hãy viết trước danh sách test ID chi tiết (P13x-U01…) vào ROADMAP và chờ tôi duyệt cùng Implementation Plan. Sau đó làm theo quy trình AGENTS.md §6 như các phase khác.
 ```
 
 ---
@@ -219,3 +263,24 @@ Trả về danh sách vấn đề xếp theo mức: Nghiêm trọng / Nên sửa
 - Xem tiến độ từ bất kỳ đâu: mở https://github.com/PhuongLN28/badminton-3d, xem tab Commits và Tags.
 - Phase 2 quyết định "chất" của game. Nếu cầu bay chưa giống `docs/img/trajectories.png` thì đừng sang Phase 3.
 - Muốn đổi luật chơi hay thông số: sửa `docs/GAME_SPEC.md` trước (hoặc yêu cầu agent sửa và ghi `DECISIONS.md`), rồi mới yêu cầu code. Spec là nguồn sự thật.
+
+---
+
+## 10. Việc của bạn ở từng phase còn lại (Phase 7–13)
+
+Mỗi phase lặp lại cùng một vòng: **mở conversation mới → dán prompt mục 2 + ghi chú riêng mục 2.1 → duyệt Implementation Plan → chờ agent báo xong → tự chơi thử → trả lời các câu agent hỏi → sang phase sau**. Bảng dưới chỉ ghi phần riêng của từng phase.
+
+| Phase | Trước khi dán prompt | Khi duyệt Implementation Plan | Sau khi agent báo xong (tự thử) |
+|---|---|---|---|
+| **7** Mô phỏng 3D | Không cần chuẩn bị gì. Kiểm tag `phase-6-done` đã có trên GitHub | Mục "Test cũ phải cập nhật" có đủ và hợp lý không (dự kiến khoảng 8 test, xem D-055). Đủ 23 ID `P7-*` | Chế độ 2 người 1 máy (camera ngang): đi chéo, đi ngang, đánh chéo sân bằng `F`/`G` và mũi tên + Numpad. Giao cầu phải rơi đúng ô chéo; giao sai ô hiện "GIAO SAI Ô". Chơi với máy 3 độ khó: máy có đi ngang đón cầu không |
+| **8** Camera sau lưng | Không cần | Hằng số camera đúng bản vẽ (4.2 m, 2.6 m, 0.4 m, 12°, FOV 60°). Đủ 14 ID `P8-*` | Chơi với máy bằng mũi tên, `Space`, `A`, `S`, `Shift`, `Q`/`E`, `C`. Trả lời: camera có dễ nhìn không, vòng điểm rơi có giúp ước lượng không, chạy nhanh và thể lực (4 s) có hợp lý không. Muốn chỉnh số nào thì dùng prompt mục 5 |
+| **9** Minh và Lan | **Gửi mã màu** của 6 màu áo phụ (lá, đen, vàng, hồng, tím, ngọc), dán vào ghi chú Phase 9. Chưa có thì để agent lấy tạm và duyệt sau | Danh sách mã màu agent chọn; ngân sách tam giác/draw call. Đủ 10 ID `P9-*` | So ảnh chụp với PDF trang 2–3 (tỷ lệ đầu, màu, số áo, tên in lưng, phụ kiện). Xem tai Lan dựng/cụp, Minh vỗ bụng. Ghi các chi tiết cần sửa rồi gửi bằng prompt mục 4 hoặc 5 |
+| **10** Chỉ số, trang bị | Không cần | Danh sách chỗ đọc thẳng hằng số; hệ số quy đổi đúng GAME_SPEC §15.15. Đủ 11 ID `P10-*` | Chơi Minh rồi Lan: Minh đập mạnh hơn, Lan chạy nhanh và chính xác hơn rõ không. Thử từng món trang bị và mục Luyện tập với Cầu Nhựa Vàng. Quyết định nếu agent báo cân bằng Minh/Lan lệch ngoài [30%, 70%] |
+| **11** Chế độ Vui | Không cần | RNG hộp quà riêng, Thi đấu không đổi gì. Đủ 11 ID `P11-*` | Chơi 1 ván chế độ Vui: đủ 4 vật phẩm, hiệu ứng nhìn/nghe rõ. Đọc 3 điều cảm giác agent ghi trong PROGRESS rồi quyết có chỉnh số (tần suất hộp, thời gian hiệu ứng) không |
+| **12** Online | Chuẩn bị **2 máy cùng mạng LAN** (hoặc 2 tab) để tự thử cuối phase | Thứ tự làm (protocol → transport giả lập → server → client), phiên bản Colyseus. Đủ 14 ID `P12-*` | Hai tab: tạo phòng, nhập mã, chọn 2 nhân vật khác nhau, chơi 1 ván 5 điểm. Giả lập mạng chậm trong DevTools. Đóng/mở lại tab trong 20 s. Thử 2 máy LAN theo README |
+| **13** Mở rộng (tùy chọn) | **Chọn mục** muốn làm (13a cảm ứng, 13b lag compensation, 13c triển khai, 13d hiệu năng, 13e nội dung thêm, 13f model GLTF). 13c cần bạn chọn host và có tài khoản; 13f cần file model Blender | Danh sách test ID agent tự viết cho mục đó | Tùy mục |
+
+**Lưu ý chung**
+- Mỗi phase dừng ở tag `phase-N-done`. Không cho agent làm liền nhiều phase.
+- Thấy bug khi tự chơi: dùng prompt mục 4. Muốn chỉnh cảm giác (tốc độ, camera, cân bằng): prompt mục 5. Nghi ngờ "xong" chưa thật: prompt mục 3.
+- Muốn đổi thiết kế (thêm nhân vật, đổi chỉ số, đổi phím): sửa `docs/DESIGN_CONCEPT.md` hoặc nói với agent, yêu cầu cập nhật GAME_SPEC §15 và DECISIONS.md trước, rồi mới code.

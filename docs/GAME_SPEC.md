@@ -11,11 +11,13 @@
 | Hạng mục | Mô tả |
 |---|---|
 | Thể loại | Thể thao, đánh đơn 1 đấu 1 |
-| Nền tảng | Trình duyệt desktop (Chrome, Edge, Firefox, Safari mới). Mobile/touch là tùy chọn ở Phase 8 |
+| Nền tảng | Trình duyệt desktop (Chrome, Edge, Firefox, Safari mới). Mobile/touch là tùy chọn ở Phase 13 (trước đây Phase 8) |
 | Góc nhìn | 3D, camera nhìn ngang sân (side view). P1 bên trái (x < 0), P2 bên phải (x > 0) |
 | Gameplay MVP | 2.5D: nhân vật chạy tới/lui theo trục X, nhảy; cầu bay trong mặt phẳng z = 0 |
 | Chế độ | `pve` (đấu máy: Dễ / Thường / Khó), `local` (2 người 1 bàn phím), `online` (2 người qua mạng) |
 | Luật | Tính điểm rally (ai thắng pha cầu được điểm và giao cầu tiếp). Mặc định ván 11 điểm, chơi 1 ván |
+
+> **Từ Phase 7** game chuyển sang 3D góc nhìn thứ 3 với nhân vật thú bông, chỉ số, trang bị và vật phẩm: xem **§15** (đã duyệt 2026-12-08). Bảng trên mô tả bản 2.5D của Phase 0–6.
 
 ---
 
@@ -193,6 +195,8 @@ Khi bắt đầu vung, dự đoán vị trí cầu tại `t + SWING_WINDUP + SWI
 
 ### 5.3 Phím đánh và phân loại cú đánh
 
+> Từ Phase 7: 2 nút đánh, smash chỉ khi nhảy, xem §15.3. Hitbox thành capsule ngang (§15.8), aim ngang (§15.7), solver 3D (§15.6).
+
 3 nút đánh: **High** (cao/sâu), **Power** (mạnh), **Soft** (nhẹ). Loại cú = nút × kiểu vung × ngữ cảnh:
 
 | Kiểu vung | High | Power | Soft |
@@ -283,6 +287,8 @@ solveShot(req: {
 
 ## 6. Nhân vật
 
+> Từ Phase 7: di chuyển 2 chiều (§15.4), chạy nhanh và thể lực (§15.13), bộ phím mới (§15.11), nhân vật Minh/Lan và animation mới (§15.14), chỉ số (§15.15). Các hằng số dưới đây là giá trị của chỉ số trung tính.
+
 ### 6.1 Di chuyển
 
 | Hằng số | Giá trị | Hệ quả (dùng trong test) |
@@ -340,6 +346,8 @@ Tính điểm rally: thắng pha cầu được +1 và giao cầu tiếp.
 
 ### 7.2 Phân xử pha cầu (`rallyJudge.ts`)
 
+> Từ Phase 7: biên dọc sân đơn, giao cầu chéo, lý do mới `SERVE_WRONG_COURT`, vị trí giao/nhận có z: xem §15.9.
+
 ```
 Khi cầu chạm sàn tại x:
   owner     = x < 0 ? P1 : P2
@@ -393,6 +401,8 @@ Chuyển trạng thái không hợp lệ bị từ chối và log cảnh báo (t
 ---
 
 ## 8. AI (`src/shared/ai`)
+
+> Từ Phase 7: dự đoán và di chuyển 2D, bảng chọn cú cho 2 nút, `jumpSmashChance` mới: xem §15.10. Từ Phase 10 bot dùng chỉ số nhân vật, từ Phase 11 bot nhặt hộp quà.
 
 ### 8.1 Nguyên tắc
 
@@ -466,7 +476,9 @@ Mục tiêu cân bằng: người mới thắng được bot Dễ; bot Khó th�
 
 ---
 
-## 9. PvP online (Phase 7)
+## 9. PvP online (Phase 12, trước đây là Phase 7)
+
+> Giao thức cho bản 3D (thêm `mz`, `as`, `sp`, trục z trong `snap`, phòng chờ chọn nhân vật): xem §15.22.
 
 ### 9.1 Kiến trúc
 
@@ -542,8 +554,11 @@ Client **không có** message nào để gửi vị trí, điểm số hay va ch
 - Phase 6: **người que 3D** dựng từ capsule và sphere (đầu, thân, 2 tay 2 khớp, 2 chân 2 khớp) cầm vợt
   (cán 0.30 m, khung elip 0.23 × 0.29 m, mặt lưới bán trong suốt). Animation bằng keyframe xoay khớp.
   Tùy chọn: model GLTF CC0 có sẵn animation, dùng `AnimationMixer`.
+- Phase 9: gấu bông Minh và thỏ bông Lan theo §15.14.
 
 ### 10.5 Camera
+
+> Từ Phase 8: camera mặc định là camera sau lưng (§15.12). Camera ngang dưới đây giữ làm chế độ `side` (phím `C`, Local 2P).
 - `PerspectiveCamera` fov 40°, vị trí (0, 3.2, 15.5), nhìn vào (0, 2.2, 0).
 - Động: điểm nhìn theo độ cao cầu `lookY = clamp(lerp(2.2, shuttle.y · 0.6), 2.2, 4.5)`; khi cầu cao hơn 6 m thì lùi camera tới z = 18. Mọi chuyển động làm mượt (damping).
 - Màn hình hẹp (dọc): tăng khoảng cách sao cho thấy đủ x ∈ [−7.6, 7.6].
@@ -617,6 +632,8 @@ interface BadmintonTestHooks {
 }
 ```
 
+Hook bổ sung cho bản 3D: xem §15.21.
+
 ---
 
 ## 14. Ngân sách hiệu năng
@@ -631,3 +648,314 @@ interface BadmintonTestHooks {
 | Bộ nhớ | heap không tăng quá 5 MB sau 5 phút chơi |
 | Bundle client | < 800 KB gzip (không tính tài nguyên tùy chọn) |
 | Băng thông online | < 15 KB/s mỗi client |
+
+---
+
+## 15. Bản 3D góc nhìn thứ 3 (từ Phase 7)
+
+> **Trạng thái: ĐÃ DUYỆT** ngày 2026-12-08 (D-054..D-064). Nguồn: `docs/DESIGN_CONCEPT.md` và `docs/thiet-ke-nhan-vat-vat-pham.pdf` (bản phác thảo v0.1).
+> Mục này **thay thế** các mục cũ ở đúng chỗ ghi "thay §x". Phần không nhắc tới thì giữ nguyên như §1–§14. Các mục cũ giữ lại làm lịch sử và làm chuẩn cho test Phase 0–6.
+> Chỗ nào bản vẽ chưa cho số, con số ở đây là giá trị khởi đầu do bản plan đặt (ghi "đề xuất"), chỉnh trong `config.ts` khi cân bằng và ghi DECISIONS.
+
+### 15.1 Tổng quan (thay §1 dòng Góc nhìn, Gameplay)
+
+| Hạng mục | Mô tả |
+|---|---|
+| Góc nhìn | 3D, **camera sau lưng người chơi** (góc nhìn thứ 3), luôn hướng về lưới. Camera ngang sân kiểu cũ giữ làm camera phụ (phím `C`) và là camera của Local 2P |
+| Gameplay | 3D đầy đủ: nhân vật đi dọc (x) và ngang (z) sân, nhảy, chạy nhanh; cầu bay trong không gian 3D; biên dọc sân đơn; giao cầu chéo |
+| Phong cách | Thú bông chibi mặc đồ thi đấu: đầu to khoảng 2/5 chiều cao, bề mặt vải nhung, đường chỉ khâu, má hồng. Màu phẳng, đổ bóng 2 tông (toon), ít polygon |
+| Nhân vật | Gấu bông Minh (đập lực) và thỏ bông Lan (kỹ thuật), chỉ số khác nhau (§15.14, §15.15) |
+| Chế độ | `pve`, `local`, `online` như cũ + **Luyện tập** (sân tập tự do, chọn loại cầu) |
+| Luật (`ruleset`) | `competitive` = Thi đấu (luật chuẩn, không vật phẩm trong trận, chỉ Cầu Lông Vũ) · `fun` = Vui (có hộp quà vật phẩm, §15.17) |
+| Giữ nguyên | Vật lý cầu §4 (RK4, lực cản v², VT), kích thước sân §2, tính điểm §7.1, máy trạng thái §7.4, AI 3 cấp độ §8 (mở rộng 3D ở §15.10) |
+
+### 15.2 `InputFrame` (thay §11 thuật ngữ trong AGENTS.md)
+
+```ts
+interface InputFrame {
+  moveX: number;            // [-1, 1], trục x thế giới (như cũ)
+  moveZ: number;            // [-1, 1], trục z thế giới (mới)
+  jump: boolean;
+  swing: 'high' | 'soft' | null;  // 'high' = Đánh cao (A), 'soft' = Đánh sát lưới (S). Bỏ 'power' (D-055)
+  aim: -1 | 0 | 1;          // chiều sâu, như cũ: +1 = về phía lưới (đánh ngắn), -1 = về sau (đánh sâu)
+  aimSide: -1 | 0 | 1;      // mới: +1 = bên phải người đánh khi nhìn về lưới
+  sprint: boolean;          // mới: giữ Shift
+}
+```
+
+- Di chuyển dùng **trục thế giới** để sim, AI và mạng không phụ thuộc camera. Bàn phím tự đổi phím theo hướng camera sang trục thế giới (§15.11).
+- `aim`, `aimSide` tương đối với người đánh (giống `aim` cũ). Bàn phím lấy từ phím di chuyển đang giữ lúc bấm nút đánh.
+- `normalizeInputFrame(partial)`: điền mặc định (`moveZ = 0`, `aimSide = 0`, `sprint = false`), kẹp `moveX`, `moveZ` vào [−1, 1]. Vector (moveX, moveZ) có độ dài > 1 thì chuẩn hóa về 1.
+
+### 15.3 Hai nút đánh và phân loại cú (thay §5.3)
+
+| Kiểu vung | **Đánh cao** (`high`, phím A) | **Đánh sát lưới** (`soft`, phím S) |
+|---|---|---|
+| `overhead` | `SMASH` nếu **đang nhảy** và độ cao điểm chạm ≥ `SMASH_MIN_CONTACT_Y` (2.2 m); ngược lại `CLEAR` | `DROP` |
+| `mid` | `DRIVE` | `BLOCK` |
+| `underhand` | `LIFT` | `NET_SHOT` nếu \|x người đánh\| ≤ 2.5 m, ngược lại `BLOCK` |
+| `serve` | `HIGH_SERVE` | `LOW_SERVE` |
+
+- Không còn phím đập riêng. Smash đứng (Phase 3) bỏ; smash luôn là smash nhảy, tốc độ × `JUMP_SMASH_SPEED_MULT` như cũ.
+- `DRIVE` ở ô (mid, Đánh cao) là đề xuất để giữ cú tạt (bản vẽ chỉ nói A = phông, lốp, giao cao). Phương án khác: (mid, cao) → `LIFT` và bỏ DRIVE khỏi tay người chơi (D-055).
+- Bảng thông số từng cú §5.4, timing §5.6 giữ nguyên.
+
+### 15.4 Di chuyển 2 chiều (bổ sung §6.1)
+
+| Hằng số | Giá trị | Ghi chú |
+|---|---|---|
+| `PLAYER_MAX_SPEED`, `PLAYER_ACCEL`, `PLAYER_DECEL`, `PLAYER_AIR_CONTROL`, `JUMP_V0`, `PLAYER_GRAVITY` | như §6.1 | là giá trị của **chỉ số trung tính** (§15.15) |
+| `PLAYER_SIDE_LIMIT` | 3.6 m | đề xuất: \|z\| tối đa, khoảng 1 m ngoài biên dọc sân đơn |
+| `PLAYER_NET_MARGIN`, `PLAYER_BACK_LIMIT` | như §6.1 | |
+
+- Vận tốc ngang là vector (vx, vz). Có input: tiến dần tới `move · maxSpeed` với gia tốc `PLAYER_ACCEL` (× `PLAYER_AIR_CONTROL` trên không); không input: giảm theo `PLAYER_DECEL` ngược hướng vận tốc. Đi chéo không nhanh hơn đi thẳng. Khi chỉ có một trục, kết quả **trùng từng bit** với Phase 1 (P1-U02, U03, U08 không đổi).
+- `squeak`: khi tốc độ ngang > 3 m/s và gia tốc ngược hướng vận tốc (tích vô hướng < 0), tối đa 1 lần mỗi 0.35 s.
+- Hướng mặt (`facing`) vẫn cố định về phía lưới: P1 `+1`, P2 `−1`.
+
+### 15.5 Va chạm lưới 3D (bổ sung §4.4)
+
+- Lưới chỉ chặn khi điểm cắt mặt x = 0 có `|z| ≤ NET_HALF_SPAN` (= `COURT_HALF_WIDTH_DOUBLES` = 3.05 m, vị trí cột) và `y < NET_HEIGHT_CENTER`. Ngoài cột cầu bay qua tự do (rồi thường bị xử OUT).
+- Độ cao lưới giữ hằng `NET_HEIGHT_CENTER` = 1.524 m trên toàn chiều rộng (bỏ qua độ võng 1.524 → 1.55 m ở cột). Phản hồi va chạm như §4.4.
+- Fixture `shuttle_reference.json` không sinh lại: các case nằm trong mặt z = 0. Bản 3D được kiểm bằng **bất biến khi quay** quanh trục y (lực cản đẳng hướng, không có gió), xem P7-U06.
+
+### 15.6 Shot solver 3D (bổ sung §5.5)
+
+- Đích là điểm (x, z) trên sân đối thủ: `x = facing · targetDepth`, `z = targetSide`.
+- Gọi `u` là vector đơn vị nằm ngang từ điểm chạm tới đích. Vì lực cản đẳng hướng, quỹ đạo nằm trọn trong mặt phẳng đứng chứa `u`, nên mọi chế độ giải giữ nguyên thuật toán bisection của §5.5, chỉ đổi: `v0 = speed · (cosθ·u.x, sinθ, cosθ·u.z)`; khoảng cách rơi đo dọc `u`; độ cao qua lưới lấy tại điểm quỹ đạo cắt x = 0 (`flight.netCross.y`, đã tính theo x).
+- Đích có `z = 0` và điểm chạm có `z = 0` thì kết quả **trùng từng bit** với Phase 3 (P3-U06..U11 không đổi).
+- Assist FIXED_SPEED đẩy đích sâu thêm dọc trục x, giữ `targetSide`. Solver dùng VT của loại cầu đang chơi (§15.18), không dùng cứng `DEFAULT_PHYSICS_CONFIG`.
+
+### 15.7 Aim ngang và nhiễu ngang (bổ sung §5.6, §5.7)
+
+| Hằng số | Giá trị | Ghi chú |
+|---|---|---|
+| `AIM_SIDE_OFFSET_M` | 1.8 m | đề xuất: `targetSide = facing · aimSide · 1.8`; `aimSide = 0` → đích z = 0 (giữa sân) |
+| `TARGET_SIDE_MAX_M` | 2.39 m | `COURT_HALF_WIDTH_SINGLES − TARGET_EDGE_MARGIN`; kẹp trước khi cộng nhiễu |
+| σ đích ngang | 0 / 0.25 / 0.60 m | theo PERFECT / GOOD / OK, bằng σ đích chiều sâu của §5.6 |
+
+- Giao cầu: đích ngang mặc định là tâm ô chéo `z = −serverSide · SERVE_TARGET_Z` (`SERVE_TARGET_Z = 1.3 m`, đề xuất), `aimSide` dịch ±0.6 m, kẹp trong ô giao cách vạch 0.2 m.
+- Mỗi cú rút **4** số chuẩn (16 số uniform) thay vì 3 (D-013): thêm nhiễu ngang. Chuỗi RNG đổi so với Phase 3–6, test so sánh chuỗi tuyệt đối (nếu có) được ghi lại số mới trong PROGRESS.
+
+### 15.8 Hitbox capsule (thay hình cầu của §5.2)
+
+- Mỗi kiểu vung là **capsule nằm ngang** dọc trục vai (trục z của nhân vật): tâm như §5.2 (`x + f·offsetX`, `y + offsetY`, `z người chơi`), nửa chiều dài `HITBOX_LATERAL_HALF_LEN = 0.45 m` (đề xuất), bán kính như §5.2. Tầm với ngang: 0.95 m (overhead, mid), 1.00 m (underhand).
+- Phát hiện va chạm: khoảng cách giữa đoạn `p_prev → p_new` của cầu và đoạn trục capsule ≤ bán kính (đoạn–đoạn, chỉ `+ - * /` và `Math.sqrt`). Phân số chạm sub-tick như D-017.
+- Quy tắc "chỉ đánh phía sân mình", khóa chạm 2 lần, D-023 giữ nguyên.
+- Animation phải với tới cầu ở mọi vị trí ngang trong capsule: xoay thân và vươn tay theo độ lệch ngang (thuận tay khi cầu bên phải, trái tay khi bên trái). Phase 7–8 làm đơn giản trên người que, Phase 9 làm đầy đủ trên nhân vật thú bông.
+- Bán kính và nửa chiều dài nhân hệ số vùng chạm của trang bị và vật phẩm (§15.16, §15.17).
+
+### 15.9 Luật 3D (bổ sung §7.2, §7.3)
+
+- **Biên**: trong trận dùng `isInBounds(x, z)`: `|x| ≤ 6.70` và `|z| ≤ COURT_HALF_WIDTH_SINGLES` (2.59 m). Vạch tính là trong.
+- **Ô giao cầu**: `serviceCourt(score người giao)` (P4-U10): chẵn → ô phải, lẻ → ô trái. "Phải" là bên phải người giao khi nhìn về lưới: `serverSide = facing` (ô phải) hoặc `−facing` (ô trái); P1 ô phải ở z > 0, P2 ô phải ở z < 0.
+- **Vị trí** sau SERVE_SETUP: người giao `(∓2.6, serverSide · SERVER_Z)`, người nhận ở ô chéo `(±3.0, −serverSide · SERVER_Z)`, `SERVER_Z = 0.8 m` (đề xuất). Người giao được di chuyển trong ô giao của mình (`1.98 ≤ |x| ≤ 6.7`, z cùng phía `serverSide`, `|z| ≤ 2.59`), không được nhảy.
+- **Phân xử quả giao** (thứ tự): rơi sân người giao → `NET`/`SERVE_FAULT` như cũ; `|x| < 1.98` → `SERVE_SHORT`; `|x| > 6.70` hoặc `|z| > 2.59` → `OUT`; `z · serverSide > 0` (sai nửa ngang) → **`SERVE_WRONG_COURT`** (mới, người giao thua, HUD "GIAO SAI Ô"); còn lại → người nhận thua (`IN`). Vạch giữa `z = 0` thuộc ô hợp lệ.
+- Lỗi tức thời `SERVE_TOO_HIGH`, `DOUBLE_HIT`, `REACH_OVER` giữ nguyên.
+
+### 15.10 AI 3D (bổ sung §8)
+
+- **Dự đoán**: `predictUntil` như cũ nhưng ứng viên mang `{ kind, t, x, z }`; điểm đứng `(x − facing · offsetX, z)`, kẹp trong biên di chuyển. Điểm đứng không bao giờ lệch ngang khỏi đường cầu (capsule cho phép sai lệch ngang 0.45 m làm biên an toàn cho nhiễu dự đoán).
+- **Thời gian chạy** tính trên khoảng cách 2D với tốc độ tối đa của nhân vật (§15.15), có tính 0.17 s tăng tốc; xét thêm phương án chạy nhanh khi còn thể lực (Thường, Khó).
+- **Di chuyển**: `steerMove` 2D: hướng tới điểm đứng, độ lớn kẹp `speedFactor`; phanh dự báo và vùng chết của D-049 áp theo khoảng cách 2D và tốc độ 2D.
+- **Nhiễu dự đoán** `predictNoiseM` áp cho cả x và z (σ như nhau).
+- **Chọn cú** (thay bảng §8.3, vì smash chỉ có khi nhảy): bot quyết định nhảy theo `jumpSmashChance` trước, rồi chọn nút:
+
+| Tình huống | Trọng số |
+|---|---|
+| overhead, bot sẽ nhảy, điểm chạm dự kiến ≥ 2.2 m | SMASH 0.80 (× `smashWeightMult`), DROP 0.20 |
+| overhead, đứng, cách lưới > 4.5 m | CLEAR 0.60, DROP 0.40 |
+| overhead, đứng, cách lưới ≤ 4.5 m | CLEAR 0.40, DROP 0.60 |
+| mid | DRIVE 0.60, BLOCK 0.40 |
+| underhand, \|x\| ≤ 2.5 m | NET_SHOT 0.50, LIFT 0.50 |
+| underhand, \|x\| > 2.5 m | LIFT 0.75, BLOCK 0.25 |
+
+- `jumpSmashChance` (đề xuất, bù việc bỏ smash đứng): Dễ 0.10, Thường 0.40, Khó 0.70. Kiểm cân bằng bằng P7-U19.
+- **`aimSmart`**: chọn `aim` và `aimSide` làm cầu xa đối thủ nhất theo cả chiều sâu và chiều ngang.
+- Bot chỉ dùng thông tin người chơi nhìn thấy (vị trí, vận tốc cầu, vị trí đối thủ, tỷ số, thể lực và vật phẩm hiện trên HUD).
+
+### 15.11 Điều khiển (thay §6.2)
+
+**Bộ phím chính** (PvE, Online, Luyện tập), theo bản vẽ trang 5:
+
+| Phím | Hành động |
+|---|---|
+| `↑` `↓` `←` `→` | Di chuyển **theo hướng camera**. Camera sau lưng: `↑` chạy về phía lưới, `←`/`→` sang trái/phải. Camera ngang: theo màn hình (`←`/`→` dọc sân, `↑` vào sâu màn hình) |
+| `Space` | Nhảy |
+| `A` | Đánh cao: phông cuối sân, lốp, giao cao. Bấm khi đang nhảy (cầu cao) thành cú đập |
+| `S` | Đánh sát lưới: bỏ nhỏ, chặn lưới, giao thấp |
+| `Shift` | Giữ để chạy nhanh (§15.13) |
+| `Q` / `E` | Xoay camera lệch ±30° (Q sang trái, E sang phải), thả ra tự về giữa |
+| `C` | Đổi camera: sau lưng ↔ ngang sân |
+| `Esc` / `F3` | Tạm dừng / debug overlay (như cũ) |
+
+- Aim lúc bấm A/S: phím về phía lưới → `aim = +1`, về phía sau → `−1`, trái/phải → `aimSide = ∓1` (theo hướng nhìn của người đánh).
+- Đổi phím sang trục thế giới (hàm thuần `cameraRelativeToWorld`): hướng tới `f = (cos ψ, sin ψ)` trong mặt (x, z) với ψ là yaw camera (P1: ψ = 0 → f = (1, 0); P2: f = (−1, 0); Q cộng thêm 30° về bên trái); bên phải `r = (−f.z, f.x)`. `move = up·f + right·r`, chuẩn hóa nếu dài hơn 1.
+
+**Camera ngang / Local 2P** (đề xuất, D-056). Local 2P luôn dùng camera ngang vì hai người chung một màn hình:
+
+| Hành động | P1 (trái) | P2 (phải) |
+|---|---|---|
+| Di chuyển dọc sân (theo màn hình) | `A` / `D` | `←` / `→` |
+| Di chuyển ngang sân (vào sâu / ra phía camera) | `W` / `S` | `↑` / `↓` |
+| Nhảy | `Space` | `Numpad 0` hoặc `Right Ctrl` |
+| Đánh cao | `F` | `Numpad 1` hoặc `,` |
+| Đánh sát lưới | `G` | `Numpad 2` hoặc `.` |
+| Chạy nhanh | `Left Shift` | `Right Shift` |
+
+- Sân tập MENU (D-025) dùng bộ phím Local 2P cho cả hai người chơi.
+- Lưu ý bàn phím rẻ có thể "ghosting" khi nhiều phím cùng lúc: ghi vào Hướng dẫn, không xử lý bằng code.
+
+### 15.12 Camera (thay §10.5; camera ngang cũ giữ nguyên làm chế độ `side`)
+
+| Hằng số | Giá trị | Ghi chú |
+|---|---|---|
+| `CHASE_CAM_BACK_M` | 4.2 m | sau lưng nhân vật, ngược hướng `facing` |
+| `CHASE_CAM_HEIGHT_M` | 2.6 m | so với sàn |
+| `CHASE_CAM_SHOULDER_M` | 0.4 m | lệch sang vai phải người chơi (P1: +z, P2: −z) |
+| `CHASE_CAM_PITCH_DEG` | 12° | nghiêng xuống |
+| `CHASE_CAM_FOV_DEG` | 60° | |
+| `CHASE_CAM_HIGH_SHUTTLE_Y` | 6 m | cầu cao hơn: lùi thêm `CHASE_CAM_HIGH_EXTRA_BACK_M` = 1.5 m và ngẩng lên |
+| `CHASE_CAM_YAW_OFFSET_DEG` | 30° | Q/E |
+| `CHASE_CAM_SHAKE_S` | 0.08 s | rung khi smash (biên độ 0.05 m như §10.6) |
+
+- Camera **luôn hướng về lưới**, không xoay theo chuột, để người chơi luôn thấy sân đối thủ. Camera đi theo vị trí (x, z) của người chơi; "khóa theo cầu" trong bản vẽ hiểu là chỉ độ ngẩng theo độ cao cầu, không đổi hướng ngang (D-057).
+- Mọi chuyển động làm mượt (damping), hàm thuần `computeChaseCamera` để test.
+- **Vòng điểm rơi dự đoán** và **bóng dưới cầu** luôn hiện khi cầu bay (góc sau lưng khó ước lượng độ sâu). Vòng chỉ để hiển thị, client tính bằng `predictUntil`.
+- PvE và Online: camera theo người chơi của mình (PvE luôn là P1). Local 2P: chỉ `side`, phím `C` bị bỏ qua.
+
+### 15.13 Chạy nhanh và thể lực (mới)
+
+| Hằng số | Giá trị (đề xuất) | Ghi chú |
+|---|---|---|
+| `SPRINT_SPEED_MULT` | 1.2 | tốc độ tối đa khi giữ Shift (5.0 → 6.0 m/s với chỉ số trung tính); gia tốc giữ nguyên |
+| `STAMINA_MAX` | 1.0 | thể lực trong [0, 1] |
+| `SPRINT_DRAIN_PER_S` | 0.25 /s | chạy nhanh liên tục 4 s là hết |
+| `STAMINA_REGEN_PER_S` | 0.15 /s | hồi khi không chạy nhanh; × 1.2 với Băng Đầu Bền Bỉ |
+| `STAMINA_SPRINT_RESUME` | 0.2 | hết thể lực thì phải hồi tới mức này mới chạy nhanh lại (tránh nhấp nháy) |
+
+- Chỉ tiêu thể lực khi `sprint` và đang có input di chuyển trên mặt đất. Trên không `sprint` không có tác dụng.
+- Thể lực nằm trong state mô phỏng, tất định, đặt lại đầy ở SERVE_SETUP (đề xuất).
+
+### 15.14 Nhân vật (thay §10.4 từ Phase 9; bổ sung §6.3)
+
+| | **Minh** (nam) | **Lan** (nữ) |
+|---|---|---|
+| Con vật | Gấu bông nâu | Thỏ bông trắng kem |
+| Chiều cao vùng chạm (tính cả tai) | 1.75 m | 1.65 m |
+| Lối chơi | Đập lực, tấn công. Mạnh ở đập nhảy và phông cuối sân, xoay người chậm hơn một nhịp | Kỹ thuật, bỏ nhỏ, chặn lưới, di chuyển nhanh. Đập yếu hơn Minh |
+| Lực đập / Tốc độ / Bật nhảy / Kiểm soát | 8 / 6 / 7 / 5 | 6 / 8 / 6 / 8 |
+| Áo | Áo đấu xanh `#257DE0`, số 07 trước và sau, tên "MINH" in lưng | Áo đấu cam `#F47230`, số 12 trước và sau, tên "LAN" in lưng |
+| Dưới | Quần short `#1B2A41`, đuôi tròn nhỏ lộ sau quần | Váy quần trắng `#FFFFFF` xếp ly, viền cam, đuôi bông tròn |
+| Phụ kiện | Băng đầu xanh giữa hai tai | Nơ cam trên tai, băng cổ tay trắng |
+| Lông | `#B07A4F`, mõm và gan bàn tay `#EBCDA6` | `#F4ECE2`, lót tai `#F6B8C4` |
+| Vợt | Khung `#14202E` | Khung `#5B2A86` |
+| Giày | Trắng `#F4F6F8`, to tròn, đế viền xanh | Trắng `#F4F6F8`, to tròn, đế viền cam |
+| Màu áo đổi được | Xanh, lá, đen, vàng | Cam, hồng, tím, ngọc |
+| Chi tiết riêng | Vỗ bụng khi ăn mừng | Tai dựng khi tập trung, cụp khi mất điểm (2 xương tai) |
+
+- Mã màu áo phụ (lá, đen, vàng, hồng, tím, ngọc) bản vẽ chỉ có ô màu, chưa có mã: Phase 9 lấy tạm theo ô màu, **chờ thiết kế xác nhận mã**.
+- **Rig**: cùng cấu trúc xương với người que Phase 6 (đầu, thân, 2 tay 2 khớp, 2 chân 2 khớp), tay thuận phải, vợt gắn xương `hand_R`; thêm `ear_L`, `ear_R`. Tay chân ngắn hơn nên keyframe vung và hitbox phải chỉnh lại; quy tắc **khung vợt chạm cầu trùng tâm ACTIVE** giữ nguyên (P6-U02, P9-U03).
+- **Mô hình** dựng bằng khối hình học Three.js + `MeshToonMaterial` 2 tông (D-058); GLTF từ Blender là tùy chọn sau (Phase 13f).
+- **Hitbox theo chiều cao** (đề xuất, D-059): tâm overhead × `chiều cao / 1.75` (Minh 2.30 m, Lan 2.169 m); mid, underhand như nhau.
+- **Animation** (thay danh sách §6.3): dùng lại `idle`, `run_forward`, `run_back`, `jump`, `swing_overhead`, `swing_mid`, `swing_underhand`, `serve`, `celebrate`, `disappointed`; mới: `run_side` (chạy ngang), `lunge` (lao bắt cầu, Phase 6 chưa làm), kênh tai `ears_up` / `ears_down` / `ears_idle` (vẫy), ăn mừng riêng `celebrate_belly` (Minh) và `celebrate_ears` (Lan). Ánh xạ chạy tới/lùi/ngang theo thành phần vận tốc lớn nhất tương đối với `facing`.
+
+### 15.15 Chỉ số và quy đổi (mới)
+
+Chỉ số nguyên trong [1, 10]. **Chỉ số trung tính** `S_REF = 6` cho ra đúng các hằng số hiện tại (mọi test Phase 0–8 dùng chỉ số trung tính). Công thức tuyến tính, hệ số trong `config.ts` (đề xuất, D-060):
+
+| Chỉ số | Hằng số bị ảnh hưởng | Công thức | Minh | Lan |
+|---|---|---|---|---|
+| Lực đập (P) | tốc độ `SMASH`, tốc độ `DRIVE` sau khi giải | `× (1 + 0.04·(P − 6))` | 8 → × 1.08 (smash 64.8 m/s) | 6 → × 1.00 (60 m/s) |
+| Tốc độ (S) | `PLAYER_MAX_SPEED`, `PLAYER_ACCEL`, `PLAYER_DECEL` | `× (1 + 0.05·(S − 6))` | 6 → 5.0 m/s | 8 → 5.5 m/s |
+| Bật nhảy (J) | `JUMP_V0` | `× (1 + 0.04·(J − 6))` | 7 → 4.368 m/s (đỉnh 0.596 m) | 6 → 4.2 m/s (đỉnh 0.551 m) |
+| Kiểm soát (C) | σ đích, σ góc, σ clearance, σ ngang (§5.6, §15.7) | `× (1 − 0.08·(C − 6))`, không nhỏ hơn 0.4 | 5 → × 1.08 | 8 → × 0.84 |
+| Tốc độ vung (W, chỉ đổi qua trang bị, gốc 0) | `SWING_WINDUP` | `+ 0.01 s` mỗi điểm âm | 0.05 s | 0.05 s |
+| Vùng chạm (%) | bán kính và nửa chiều dài capsule | `× (1 + %)` | 1.00 | 1.00 |
+| Hồi thể lực (%) | `STAMINA_REGEN_PER_S` | `× (1 + %)` | 1.00 | 1.00 |
+
+- Các số trong bảng là **không trang bị**. Với vợt mặc định Gió Nhẹ (Kiểm soát +1): Minh C = 6 (× 1.00), Lan C = 9 (× 0.76).
+- `PERFECT` vẫn không có nhiễu (σ = 0 nhân hệ số nào cũng bằng 0). Cửa sổ timing §5.6 không đổi.
+- Đổi `SWING_WINDUP` thì ACTIVE và RECOVERY giữ nguyên; animation vung phát chậm lại phần windup để khung chạm vẫn trùng tâm ACTIVE.
+- `PlayerParams` tính một lần lúc vào trận (MATCH_INTRO), nằm trong state, không tính lại mỗi tick.
+
+### 15.16 Trang bị (mới, chọn trước trận)
+
+| Ô | Món | Mô tả | Hiệu ứng |
+|---|---|---|---|
+| Vợt (bắt buộc) | **Vợt Gió Nhẹ** (mặc định của cả hai) | Cân bằng, dễ dùng | Kiểm soát +1 |
+| Vợt | **Vợt Sấm Sét** | Nặng đầu, đập nhanh hơn, vung chậm hơn | Lực đập +2, Tốc độ vung −1 |
+| Vợt | **Vợt Lông Vũ** | Khung rộng, rất nhẹ, dễ chạm cầu khi phòng thủ | Vùng chạm +15%, Lực đập −1 |
+| Giày (tùy chọn) | **Giày Tốc Độ** | Đế mỏng, bám sân | Tốc độ +1 |
+| Giày | **Giày Bật Cao** | Đế đệm dày | Bật nhảy +1 |
+| Băng đầu (tùy chọn) | **Băng Đầu Bền Bỉ** | Giảm mệt khi rally dài, nhiều màu | Hồi thể lực +20% |
+
+- Trang bị gắn lên mô hình (vợt đổi khung, giày đổi đế, băng đầu đổi màu). Chỉ số sau trang bị kẹp trong [1, 10].
+- Áp dụng ở mọi luật (Thi đấu và Vui). Online: server kiểm tra id hợp lệ.
+
+### 15.17 Chế độ Vui và vật phẩm trong trận (mới)
+
+- Chỉ có khi `ruleset = 'fun'`. Thi đấu tắt hoàn toàn.
+- **Hộp quà** (đề xuất): mỗi pha cầu, sau cú giao, xác suất `GIFT_SPAWN_CHANCE = 0.4` sinh 1 hộp, trễ 1–3 s, rơi trong `GIFT_FALL_S = 1.0 s` xuống một điểm ngẫu nhiên trong sân đơn (một trong hai nửa sân, cách lưới ≥ 1.0 m, cách biên ≥ 0.3 m). Chạm sàn rồi mới nhặt được; người chơi có tâm cách hộp ≤ `GIFT_PICKUP_RADIUS_M = 0.6 m` (2D) thì nhặt. Hết hạn sau `GIFT_LIFETIME_S = 8 s` hoặc khi pha cầu kết thúc. Loại vật phẩm chọn đều trong 4 loại. RNG có seed riêng.
+- Vật phẩm **tự kích hoạt khi nhặt** (bản vẽ không có phím dùng vật phẩm). Nhặt lại cùng loại thì làm mới thời hạn, không cộng dồn.
+
+| Vật phẩm | Hiệu ứng | Thời gian |
+|---|---|---|
+| **Cầu Lửa** | Cú `SMASH` kế tiếp của người nhặt nhanh hơn 20% (× 1.20 sau mọi hệ số khác), cầu để lại vệt lửa | 1 cú đập (cú không phải smash không tiêu hao) |
+| **Đồng Hồ Chậm** | Quả cầu bước vật lý với dt × 0.6 (người chơi giữ tốc độ thường, D-062). Hình dạng quỹ đạo không đổi | 2 s thời gian game (240 tick) |
+| **Khiên Lưới** | Lần kế tiếp cú của người nhặt chạm lưới: cầu vẫn sang và rơi ở sân đối thủ (đặt x = `facing · 0.02`, `v.x = facing · max(0.15·|v.x|, 0.5)`, `v.y = min(v.y, 0)·0.5`, `v.z × 0.3`) | 1 lần |
+| **Nam Châm Vợt** | Vùng chạm (bán kính và nửa chiều dài capsule) × 1.25 | 8 s (960 tick) |
+
+- Sự kiện mới: `itemSpawn { x, z, item }`, `itemPickup { player, item }`, `itemUse { player, item }`, `itemExpire`.
+
+### 15.18 Quả cầu (bổ sung §4.1)
+
+| Loại | Dùng ở | VT |
+|---|---|---|
+| **Cầu Lông Vũ** (`feather`) | Mặc định, mọi chế độ. Thi đấu chỉ được dùng loại này | 6.8 m/s (đúng vật lý hiện tại) |
+| **Cầu Nhựa Vàng** (`plastic`) | Luyện tập (và Vui nếu người dùng muốn, D-063) | 6.12 m/s (−10%), bay chậm hơn, dễ đỡ |
+
+- `PhysicsConfig.vt` lấy theo loại cầu; solver, `predictUntil`, AI và vòng điểm rơi đều dùng VT của cầu đang chơi. Mesh Cầu Nhựa Vàng: váy nhựa vàng liền khối.
+
+### 15.19 Giao diện bổ sung (bổ sung §11)
+
+- **Menu chính**: Chơi với máy · 2 người 1 máy · **Luyện tập** · Chơi online · Cài đặt · Hướng dẫn. Chọn luật **Thi đấu / Vui** cạnh chọn điểm và số ván.
+- Luồng vào trận: chọn chế độ → **Chọn nhân vật** (Minh/Lan, xem trước 3D xoay mặt trước/bên/sau, chọn 1 trong 4 màu áo) → **Trang bị** (vợt, giày, băng đầu; thanh chỉ số gốc và sau trang bị như bản vẽ) → trận. PvE: bot nhận nhân vật còn lại. Lựa chọn lưu `localStorage`.
+- **HUD**: thêm thanh thể lực mỗi bên (`stamina-p1`, `stamina-p2`), biểu tượng vật phẩm đang có (chế độ Vui), biểu tượng chế độ camera.
+- **Hướng dẫn**: bảng phím §15.11 (cả bộ chính và Local 2P), mô tả 2 nút đánh, trang bị, vật phẩm, lưu ý ghosting.
+- **Cài đặt**: thêm camera mặc định (sau lưng / ngang).
+- HUD lý do mới: `SERVE_WRONG_COURT` → "GIAO SAI Ô".
+
+### 15.20 Âm thanh bổ sung (bổ sung §12)
+
+| SFX | Kích hoạt | Gợi ý tổng hợp |
+|---|---|---|
+| `item_spawn` | itemSpawn | 2 nốt sine đi lên 600 → 900 Hz, 150 ms |
+| `item_pickup` | itemPickup | arpeggio 3 nốt sine 800/1000/1300 Hz, 200 ms |
+| `item_use` | itemUse (Cầu Lửa, Khiên Lưới) | noise bandpass quét 300 → 1500 Hz, 250 ms |
+
+### 15.21 Test hooks bổ sung (bổ sung §13.2)
+
+```ts
+setPlayerPos(player: 0 | 1, x: number, z: number): void; // chỉ ở MENU; setPlayerX giữ làm bí danh (z = 0)
+forceLanding(x: number, z?: number): void;               // z mặc định 0; chỉ trong RALLY (D-031)
+setEquipment(player: 0 | 1, eq: Partial<Equipment>): void; // chỉ ở MENU
+spawnGiftBox(x: number, z: number, item: ItemId): void;  // chỉ ruleset 'fun', trong RALLY
+getCameraMode(): 'chase' | 'side';                       // client
+// TestSnapshot thêm: players[i].z, vz, stamina, character, stats, equipment, effects; shuttle.type; ruleset; items
+```
+
+### 15.22 Giao thức online bản 3D (thay §9.2 từ Phase 12)
+
+| Hướng | Message | Nội dung |
+|---|---|---|
+| C → S | `input` | `{ s, mx, mz, j, sw: 'high' \| 'soft' \| null, a, as, sp }` |
+| C → S | `lobby` | `{ character, jersey, equipment }` (chỉ ở phòng chờ) |
+| S → C | `snap` | `{ t, ack, p: [[x, y, z, vx, vy, vz, state, swingT, stamina], ...], sh: [x, y, z, vx, vy, vz, state], it?: [x, z, item, ttl] }` |
+| S → C | `ev` | như §9.2, thêm sự kiện vật phẩm §15.17 |
+
+Kiểm tra dữ liệu như §9.2, thêm `mz` hữu hạn kẹp [−1, 1], `as` ∈ {−1, 0, 1}, `sp` boolean, `sw` chỉ nhận `'high'`, `'soft'`, `null`. Room state (Schema) thêm nhân vật, màu áo, trang bị, luật. Băng thông vẫn < 15 KB/s.
+
+### 15.23 Ngân sách hiệu năng bổ sung (bổ sung §14)
+
+- Mỗi nhân vật thú bông kèm vợt ≤ 12 000 tam giác và ≤ 20 mesh. Cả cảnh trận đấu vẫn < 80 draw call, < 150k tam giác.
+- Một tick mô phỏng (có hitbox capsule, thể lực, vật phẩm) vẫn < 0.5 ms; solver 3D giữ ngân sách §5.5.
