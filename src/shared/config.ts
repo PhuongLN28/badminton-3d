@@ -935,3 +935,21 @@ export const AI_BASE_Z = 0;
 
 /** Debug floor overlay hex color highlighting the legal diagonal target service box in `?debug=1`. */
 export const AI_DEBUG_SERVE_BOX_COLOR = 0x38bdf8;
+
+/** Distance past the net (`x = 0`) onto the landing half before the gameplay predicted landing ring appears (m). */
+export const LANDING_INDICATOR_NET_PAST_M = 0.25;
+
+/** Inner radius of the gameplay predicted landing ring (m). */
+export const LANDING_INDICATOR_INNER_RADIUS = 0.16;
+
+/** Outer radius of the gameplay predicted landing ring (m). */
+export const LANDING_INDICATOR_OUTER_RADIUS = 0.25;
+
+/** Neutral sky-cyan hex color for the gameplay predicted landing indicator. */
+export const LANDING_INDICATOR_COLOR = 0x38bdf8;
+
+/** Opacity of the outer ring of the gameplay predicted landing indicator (dimensionless). */
+export const LANDING_INDICATOR_RING_OPACITY = 0.9;
+
+/** Opacity of the inner fill disc of the gameplay predicted landing indicator (dimensionless). */
+export const LANDING_INDICATOR_FILL_OPACITY = 0.18;

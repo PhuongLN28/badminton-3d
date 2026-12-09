@@ -53,6 +53,8 @@ export interface DebugDrawHandle {
    * @param inBounds True if the landing point is inside legal court boundaries.
    */
   markLanding(x: number, z: number, inBounds: boolean): void;
+  /** Suppress the debug predicted ring (e.g. when the gameplay landing indicator already draws it). */
+  setPredictedRingSuppressed(suppressed: boolean): void;
   /** Highlight or hide the legal diagonal target service court during serve setup/awaiting serve. */
   updateServeTargetBox(visible: boolean, server: PlayerIndex, serverSide: 1 | -1): void;
   /** Clear debug trajectory line, dots, and floor rings. */
@@ -160,6 +162,12 @@ export function createDebugDraw(): DebugDrawHandle {
   let lastPathX = Number.NaN;
   let lastPathY = Number.NaN;
   let lastPathZ = Number.NaN;
+  let hasPredictedRing = false;
+  let predictedRingSuppressed = false;
+
+  const syncPredictedRingVisibility = (): void => {
+    predictedRing.visible = hasPredictedRing && !predictedRingSuppressed;
+  };
 
   const appendPathPoint = (x: number, y: number, z: number): void => {
     if (pathCount >= MAX_PATH_POINTS) {
@@ -207,6 +215,7 @@ export function createDebugDraw(): DebugDrawHandle {
     pathLine.visible = false;
     dotsMesh.count = 0;
     dotsMesh.visible = false;
+    hasPredictedRing = false;
     predictedRing.visible = false;
     landingRing.visible = false;
   };
@@ -218,9 +227,17 @@ export function createDebugDraw(): DebugDrawHandle {
         COURT_SURFACE_Y + PREDICTED_RING_Y_OFFSET_M,
         predictedLand.z,
       );
-      predictedRing.visible = true;
+      hasPredictedRing = true;
     } else {
-      predictedRing.visible = false;
+      hasPredictedRing = false;
+    }
+    syncPredictedRingVisibility();
+  };
+
+  const setPredictedRingSuppressed = (suppressed: boolean): void => {
+    if (predictedRingSuppressed !== suppressed) {
+      predictedRingSuppressed = suppressed;
+      syncPredictedRingVisibility();
     }
   };
 
@@ -276,6 +293,7 @@ export function createDebugDraw(): DebugDrawHandle {
     if (!Number.isFinite(x) || !Number.isFinite(z)) {
       return;
     }
+    hasPredictedRing = false;
     predictedRing.visible = false;
     landingRing.position.set(x, COURT_SURFACE_Y + LANDING_RING_Y_OFFSET_M, z);
     landingMaterial.color.setHex(inBounds ? LANDING_MARKER_IN_COLOR : LANDING_MARKER_OUT_COLOR);
@@ -317,6 +335,7 @@ export function createDebugDraw(): DebugDrawHandle {
     updatePredictedLanding,
     recordFlightStep,
     markLanding,
+    setPredictedRingSuppressed,
     updateServeTargetBox,
     clearTrajectory,
     dispose,

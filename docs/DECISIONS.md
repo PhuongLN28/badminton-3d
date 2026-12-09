@@ -469,3 +469,11 @@
 - **Quyết định**: A (GAME_SPEC §15.2, §15.5–§15.9). Đích z = 0 và điểm chạm z = 0 phải cho kết quả trùng từng bit với Phase 2–3.
 - **Hệ quả**: `types.ts`, `playerSim.ts`, `collision.ts`, `shotSolver.ts`, `timing.ts`, `hitbox.ts`, `rallyJudge.ts`, `serve.ts`, `match/*`, `ai/*`, `testHooks.ts`; chuỗi RNG nhiễu timing đổi (D-013 thành 16 số uniform mỗi cú).
 - **Người duyệt**: người dùng (trong chat ngày 2026-12-08).
+
+### D-065 — Vòng báo điểm rơi xuất hiện trong gameplay ngay sau khi cầu qua lưới 0.25 m — 2026-12-09 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Vòng `DebugPredictedLandingRing` trước đây chỉ hiện khi bật `?debug=1` / `F3`. Khi chơi bình thường góc nhìn 3D, người chơi yêu cầu vòng tròn dự đoán điểm rơi xuất hiện ngay trong gameplay và báo sớm từ lúc cầu vừa qua lưới một chút.
+- **Phương án đã cân nhắc**: A: hiển thị `GameplayLandingIndicator` trong mọi chế độ ngay từ lúc cầu đi quá mặt lưới `LANDING_INDICATOR_NET_PAST_M = 0.25 m` sang nửa sân đích (thu gọn thành `min(0.25, 0.5 · |land.x|)` cho cú bỏ nhỏ cực sát lưới, ẩn với cầu bay cùng sân), màu xanh trung tính `0x38bdf8` không lộ IN/OUT trước khi chạm sàn, đồng thời tạm ẩn vòng trùng của `debugDraw` khi `?debug=1` đang bật để tránh z-fighting / B: giữ ẩn tới khi bật camera sau lưng Phase 8.
+- **Quyết định**: Chọn A theo yêu cầu người dùng trong chat ngày 2026-12-09.
+- **Hệ quả**: `src/shared/config.ts` (`LANDING_INDICATOR_*`), `src/client/render/landingIndicator.ts`, `debugDraw.ts`, `main.ts`, `tests/unit/client/landingIndicator.test.ts`; giữ nguyên khả năng tương thích với mục `P8-U09` của Phase 8.
+- **Người duyệt**: người dùng (yêu cầu trực tiếp trong chat ngày 2026-12-09).

@@ -83,23 +83,34 @@ function run3dMatch(seed: number): {
     }
 
     for (const p of sim.state.rally.players) {
-      expect(Number.isFinite(p.x)).toBe(true);
-      expect(Number.isFinite(p.y)).toBe(true);
-      expect(Number.isFinite(p.z)).toBe(true);
-      expect(Number.isFinite(p.vx)).toBe(true);
-      expect(Number.isFinite(p.vy)).toBe(true);
-      expect(Number.isFinite(p.vz)).toBe(true);
+      if (
+        !Number.isFinite(p.x) ||
+        !Number.isFinite(p.y) ||
+        !Number.isFinite(p.z) ||
+        !Number.isFinite(p.vx) ||
+        !Number.isFinite(p.vy) ||
+        !Number.isFinite(p.vz)
+      ) {
+        throw new Error(`Non-finite player state at tick ${t}`);
+      }
     }
     const sh = sim.state.rally.shuttle;
-    expect(Number.isFinite(sh.pos.x)).toBe(true);
-    expect(Number.isFinite(sh.pos.y)).toBe(true);
-    expect(Number.isFinite(sh.pos.z)).toBe(true);
-    expect(Number.isFinite(sh.vel.x)).toBe(true);
-    expect(Number.isFinite(sh.vel.y)).toBe(true);
-    expect(Number.isFinite(sh.vel.z)).toBe(true);
+    if (
+      !Number.isFinite(sh.pos.x) ||
+      !Number.isFinite(sh.pos.y) ||
+      !Number.isFinite(sh.pos.z) ||
+      !Number.isFinite(sh.vel.x) ||
+      !Number.isFinite(sh.vel.y) ||
+      !Number.isFinite(sh.vel.z)
+    ) {
+      throw new Error(`Non-finite shuttle state at tick ${t}`);
+    }
 
     if (sim.state.phase !== 'GAME_END' && sim.state.phase !== 'MATCH_END') {
-      expect(sim.state.score[0] + sim.state.score[1]).toBe(ralliesThisGame);
+      const scoreSum = sim.state.score[0] + sim.state.score[1];
+      if (scoreSum !== ralliesThisGame) {
+        throw new Error(`Score mismatch at tick ${t}: ${scoreSum} !== ${ralliesThisGame}`);
+      }
     }
   }
 

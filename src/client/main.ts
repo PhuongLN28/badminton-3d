@@ -20,6 +20,7 @@ import { createAiDebug } from './render/aiDebug';
 import { createSideCamera } from './render/camera';
 import { createDebugDraw } from './render/debugDraw';
 import { createHitboxDebug } from './render/hitboxDebug';
+import { createLandingIndicator } from './render/landingIndicator';
 import { createPlayerMesh, type PlayerVisualInput } from './render/playerMesh';
 import { createArenaScene } from './render/scene';
 import { createShuttleMesh } from './render/shuttleMesh';
@@ -88,6 +89,7 @@ function computePredictedLanding(
     collideNet: cfg.collideNet,
     gravityEnabled: cfg.gravityEnabled,
     dragEnabled: cfg.dragEnabled,
+    vt: cfg.vt,
   });
   return res.landed ? res.land : null;
 }
@@ -121,6 +123,7 @@ function bootstrap(): void {
   const shuttleMesh = createShuttleMesh();
   const shuttleTrail = createShuttleTrail();
   const vfx = createVfxSystem();
+  const landingIndicator = createLandingIndicator();
   const debugDraw = createDebugDraw();
   debugDraw.setDebugVisible(initialDebugVisible);
   const aiDebug = createAiDebug();
@@ -136,6 +139,7 @@ function bootstrap(): void {
     shuttleMesh.shadowMesh,
     shuttleTrail.line,
     vfx.group,
+    landingIndicator.group,
     debugDraw.group,
     aiDebug.group,
     hitboxDebug.group,
@@ -155,12 +159,37 @@ function bootstrap(): void {
   });
   const detachAudioUnlock = attachAudioUnlock(window, audio);
 
+  let flightLaunchX = 0;
+  const predictedLandScratch = { x: 0, z: 0 };
+  let hasPredictedLand = false;
+
+  const setTrackedPredictedLand = (predicted: { x: number; z: number } | null): void => {
+    if (predicted !== null) {
+      predictedLandScratch.x = predicted.x;
+      predictedLandScratch.z = predicted.z;
+      hasPredictedLand = true;
+    } else {
+      hasPredictedLand = false;
+    }
+    debugDraw.updatePredictedLanding(predicted);
+  };
+
   /** Restart the trail, the debug path and the predicted landing ring from the current shuttle. */
   const beginTrackedFlight = (startPos: ReadonlyVec3): void => {
     flightElapsedS = 0;
+    flightLaunchX = startPos.x;
+    const predicted = computePredictedLanding(shuttle, rally.physicsCfg);
+    if (predicted !== null) {
+      predictedLandScratch.x = predicted.x;
+      predictedLandScratch.z = predicted.z;
+      hasPredictedLand = true;
+    } else {
+      hasPredictedLand = false;
+    }
     shuttleTrail.clear();
     shuttleTrail.recordSample(startPos, 0);
-    debugDraw.beginFlight(startPos, computePredictedLanding(shuttle, rally.physicsCfg));
+    landingIndicator.hide();
+    debugDraw.beginFlight(startPos, predicted);
   };
 
   /** Snap the shuttle mesh and camera to a freshly launched shuttle. */
@@ -188,6 +217,8 @@ function bootstrap(): void {
 
   const resetFlightVisuals = (): void => {
     flightElapsedS = 0;
+    hasPredictedLand = false;
+    landingIndicator.hide();
     shuttleTrail.clear();
     debugDraw.clearTrajectory();
     vfx.clear();
@@ -205,7 +236,8 @@ function bootstrap(): void {
     },
     onReverseVelocity: () => {
       if (host.reverseShuttle()) {
-        debugDraw.updatePredictedLanding(computePredictedLanding(shuttle, rally.physicsCfg));
+        flightLaunchX = shuttle.pos.x;
+        setTrackedPredictedLand(computePredictedLanding(shuttle, rally.physicsCfg));
       }
     },
     onClearTrail: () => {
@@ -355,8 +387,12 @@ function bootstrap(): void {
             sideCamera.triggerShake(CAMERA_SHAKE_SMASH_DURATION_S, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
           }
           flightRestarted = true;
+        } else if (ev.type === 'netHit') {
+          setTrackedPredictedLand(computePredictedLanding(shuttle, rally.physicsCfg));
         } else if (ev.type === 'land') {
           flightElapsedS += ev.subTickFraction * stepDtS;
+          hasPredictedLand = false;
+          landingIndicator.hide();
           // Use the authoritative rallyEnd reason during matches; fall back to pure isInBounds in MENU sandbox.
           const markIn = rallyEndIsIn !== null ? rallyEndIsIn : isInBounds(ev.x, ev.z);
           debugDraw.markLanding(ev.x, ev.z, markIn);
@@ -452,6 +488,13 @@ function bootstrap(): void {
         sideCamera.camera,
         viewportWidthPx,
       );
+      const gameplayRingShown = landingIndicator.update(
+        shuttle.state,
+        interpShuttlePos.x,
+        flightLaunchX,
+        hasPredictedLand ? predictedLandScratch : null,
+      );
+      debugDraw.setPredictedRingSuppressed(gameplayRingShown);
       const aiPlan = host.getAiDebugPlan();
       aiDebug.update(aiPlan, p2Curr.x, p2Curr.z);
       debugDraw.updateServeTargetBox(
@@ -512,6 +555,7 @@ function bootstrap(): void {
       hitboxDebug.dispose();
       aiDebug.dispose();
       debugDraw.dispose();
+      landingIndicator.dispose();
       vfx.dispose();
       shuttleTrail.dispose();
       shuttleMesh.dispose();
