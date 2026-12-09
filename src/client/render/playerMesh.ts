@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { MatchPhase, PlayerIndex, SwingKind, SwingPhase } from '@shared/types';
 import { createAnimController } from '../anim/animController';
 import { resolvePlayerAnimState } from '../anim/stateMachine';
+import type { AnimStateInput } from '../anim/types';
 import { createStickFigure } from './stickFigure';
 
 /** Read-only player simulation fields used to evaluate character animation each frame. */
@@ -15,6 +16,8 @@ export interface PlayerVisualInput {
   readonly swingElapsedTicks: number;
   readonly matchPhase: MatchPhase;
   readonly outcome: 'win' | 'lose' | null;
+  readonly shuttleY?: number;
+  readonly shuttleHorizDistM?: number;
 }
 
 /** Managed Three.js 3D stick-figure player mesh and animation handle. */
@@ -46,6 +49,31 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
   const anim = createAnimController();
   rig.applyPose(anim.update('idle', 0, 0, null));
 
+  let prevSwingPhase: SwingPhase = 'READY';
+  let latchedShuttleY: number | undefined;
+  let latchedShuttleHorizDistM: number | undefined;
+  const animInputScratch: {
+    grounded: boolean;
+    vx: number;
+    vz: number;
+    facing: 1 | -1;
+    swingPhase: SwingPhase;
+    swingKind: SwingKind | null;
+    matchPhase: MatchPhase;
+    outcome: 'win' | 'lose' | null;
+    shuttleY?: number;
+    shuttleHorizDistM?: number;
+  } = {
+    grounded: true,
+    vx: 0,
+    vz: 0,
+    facing,
+    swingPhase: 'READY',
+    swingKind: null,
+    matchPhase: 'MENU',
+    outcome: null,
+  };
+
   const setPosition = (x: number, y: number, z = 0): void => {
     rig.group.position.set(x, y, z);
   };
@@ -57,7 +85,35 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     alpha: number,
     paused: boolean,
   ): void => {
-    const nextState = resolvePlayerAnimState(input);
+    if (input.swingPhase === 'READY') {
+      latchedShuttleY = undefined;
+      latchedShuttleHorizDistM = undefined;
+    } else if (prevSwingPhase === 'READY') {
+      latchedShuttleY = input.shuttleY;
+      latchedShuttleHorizDistM = input.shuttleHorizDistM;
+    }
+    prevSwingPhase = input.swingPhase;
+
+    animInputScratch.grounded = input.grounded;
+    animInputScratch.vx = input.vx;
+    animInputScratch.vz = input.vz ?? 0;
+    animInputScratch.facing = input.facing;
+    animInputScratch.swingPhase = input.swingPhase;
+    animInputScratch.swingKind = input.swingKind;
+    animInputScratch.matchPhase = input.matchPhase;
+    animInputScratch.outcome = input.outcome;
+    if (latchedShuttleY !== undefined) {
+      animInputScratch.shuttleY = latchedShuttleY;
+    } else {
+      delete animInputScratch.shuttleY;
+    }
+    if (latchedShuttleHorizDistM !== undefined) {
+      animInputScratch.shuttleHorizDistM = latchedShuttleHorizDistM;
+    } else {
+      delete animInputScratch.shuttleHorizDistM;
+    }
+
+    const nextState = resolvePlayerAnimState(animInputScratch as AnimStateInput);
     const swingTimeS =
       input.swingPhase !== 'READY' ? (input.swingElapsedTicks + alpha) * stepDtS : null;
     const dt = paused ? 0 : renderDtS;
@@ -67,6 +123,9 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
   };
 
   const resetAnimation = (): void => {
+    prevSwingPhase = 'READY';
+    latchedShuttleY = undefined;
+    latchedShuttleHorizDistM = undefined;
     anim.reset('idle');
     rig.applyPose(anim.update('idle', 0, 0, null));
   };

@@ -2,8 +2,9 @@ import {
   AI_BASE_X, AI_BASE_Z, AI_BRAKE_SLACK_M, AI_DIFFICULTY_PARAMS, AI_JUMP_APEX_TIME_S, AI_JUMP_COMMIT_TOL_M,
   AI_MOVE_DEADZONE_M, AI_MOVE_RAMP_M, AI_MOVE_STOP_SPEED_MS, AI_REPLAN_NOISE_MULT,
   AI_RNG_SEED_XOR_P1, AI_RNG_SEED_XOR_P2, AI_SERVE_DELAY_MAX_S, AI_SERVE_DELAY_MIN_S,
-  AI_SERVE_LOW_PROB, COURT_HALF_LENGTH, COURT_HALF_WIDTH_SINGLES, DT, PLAYER_DECEL, SWING_PREDICT_LEAD_S, SWING_WINDUP,
-  TIME_EPSILON_S,
+  AI_SERVE_LOW_PROB, AI_SPRINT_STOP_MARGIN_S, COURT_HALF_LENGTH, COURT_HALF_WIDTH_SINGLES, DT,
+  PLAYER_ACCEL, PLAYER_DECEL, PLAYER_MAX_SPEED, STAMINA_SPRINT_RESUME, SWING_PREDICT_LEAD_S,
+  SWING_WINDUP, TIME_EPSILON_S,
 } from '../config';
 import { createRng, type SeededRng } from '../math/rng';
 import { serviceCourtSide } from '../rules/serve';
@@ -119,7 +120,7 @@ export function createBotController(
     active: false, awaitingOppHit: false, keepReturn: false, reactionTicks: 0,
     stage: 0 as 0 | 1 | 2, timingNoiseS: 0, allowJump: false,
     button: null as PressedSwingButton | null, aim: 0 as AimDirection, aimSide: 0 as AimDirection,
-    jumpSmash: false, pressTick: 0, jumpTick: 0, swung: false, jumped: false,
+    jumpSmash: false, pressTick: 0, jumpTick: 0, contactTick: 0, sprinting: false, swung: false, jumped: false,
   };
 
   const resetNeutralOutput = (): void => {
@@ -146,7 +147,8 @@ export function createBotController(
   const clearRallyPlan = (): void => {
     plan.active = false; plan.keepReturn = false; plan.reactionTicks = 0; plan.stage = 0;
     plan.timingNoiseS = 0; plan.allowJump = false; plan.pressTick = 0; plan.jumpTick = 0;
-    plan.swung = false; plan.jumped = false; debugPlan.predictedLandX = null;
+    plan.contactTick = 0; plan.sprinting = false; plan.swung = false; plan.jumped = false;
+    debugPlan.predictedLandX = null;
     debugPlan.predictedLandZ = null; debugPlan.planStage = 0;
     clearNonInterceptPlan('IDLE', null, null);
   };
@@ -213,6 +215,7 @@ export function createBotController(
       params,
       plan.allowJump,
       obs.self.z,
+      obs.self.stamina,
     );
     if (chosen === null) {
       clearNonInterceptPlan('RETURN_BASE', baseX, AI_BASE_Z);
@@ -244,6 +247,7 @@ export function createBotController(
     const contactTick = obs.tick + Math.round(chosen.tContact / dtS);
     const rawPressTick = obs.tick + Math.round((chosen.tContact - SWING_PREDICT_LEAD_S + plan.timingNoiseS) / dtS);
     const windupTicks = Math.round(SWING_WINDUP / dtS);
+    plan.contactTick = contactTick;
     plan.pressTick = rawPressTick < obs.tick && obs.tick + windupTicks <= contactTick ? obs.tick : rawPressTick;
     plan.jumpTick = obs.tick + Math.round((chosen.tContact - AI_JUMP_APEX_TIME_S) / dtS);
 
@@ -369,6 +373,29 @@ export function createBotController(
         params.speedFactor,
         output,
       );
+      if (params.canSprint && obs.self.grounded && (output.moveX !== 0 || output.moveZ !== 0)) {
+        const dx = debugPlan.standX - obs.self.x;
+        const dz = debugPlan.standZ - obs.self.z;
+        const dist = Math.hypot(dx, dz);
+        const vNormal = PLAYER_MAX_SPEED * params.speedFactor;
+        const vAlong = dist > 1e-9 ? (obs.self.vx * dx + obs.self.vz * dz) / dist : 0;
+        const vAlongPos = vAlong > 0 ? vAlong : 0;
+        const accelGap = vNormal > vAlongPos ? (vNormal - vAlongPos) / PLAYER_ACCEL : 0;
+        const normalNeededS = vNormal > 0 ? dist / vNormal + accelGap : Infinity;
+        const leadS = plan.jumpSmash ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
+        const timeLeftS = Math.max(0, (plan.contactTick - obs.tick) * dtS - leadS);
+        if (plan.sprinting) {
+          plan.sprinting =
+            obs.self.stamina > TIME_EPSILON_S && normalNeededS > timeLeftS - AI_SPRINT_STOP_MARGIN_S;
+        } else {
+          plan.sprinting =
+            obs.self.stamina >= STAMINA_SPRINT_RESUME && normalNeededS > timeLeftS;
+        }
+        output.sprint = plan.sprinting;
+      } else {
+        plan.sprinting = false;
+        output.sprint = false;
+      }
       if (
         plan.jumpSmash &&
         !plan.jumped &&

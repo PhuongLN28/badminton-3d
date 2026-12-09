@@ -16,10 +16,14 @@ import {
   PLAYER_MAX_SPEED,
   PLAYER_NET_MARGIN,
   PLAYER_SIDE_LIMIT,
+  SPRINT_DRAIN_PER_S,
+  SPRINT_SPEED_MULT,
+  STAMINA_SPRINT_RESUME,
   SWING_MID_MIN_HEIGHT,
   SWING_OVERHEAD_MIN_HEIGHT,
   SWING_PREDICT_LEAD_S,
   SWING_WINDUP,
+  TIME_EPSILON_S,
 } from '../config';
 import { predictUntil } from '../physics/flight';
 import { DEFAULT_PHYSICS_CONFIG, createShuttleState } from '../physics/shuttle';
@@ -87,6 +91,46 @@ export function estimateTravelTimeS(
   if (dist <= AI_MOVE_DEADZONE_M) return 0;
   const maxV = PLAYER_MAX_SPEED * speedFactor;
   return maxV > 0 ? dist / maxV + maxV / PLAYER_ACCEL : Infinity;
+}
+
+/**
+ * Estimate 2D travel time (s) when sprinting is permitted (`canSprint`) and `stamina` is available.
+ * Uses only `config.ts` constants without importing `player/`.
+ */
+export function estimateTravelTimeWithSprintS(
+  fromX: number,
+  toX: number,
+  speedFactor: number,
+  fromZ: number,
+  toZ: number,
+  stamina: number,
+  canSprint: boolean,
+): number {
+  const dist = fromZ === 0 && toZ === 0 ? Math.abs(toX - fromX) : Math.hypot(toX - fromX, toZ - fromZ);
+  if (dist <= AI_MOVE_DEADZONE_M) return 0;
+  const vNormal = PLAYER_MAX_SPEED * speedFactor;
+  if (vNormal <= 0) return Infinity;
+  const normalTime = dist / vNormal + vNormal / PLAYER_ACCEL;
+  if (!canSprint || !Number.isFinite(stamina) || stamina <= TIME_EPSILON_S) {
+    return normalTime;
+  }
+  const vSprint = vNormal * SPRINT_SPEED_MULT;
+  const accelTime = vSprint / PLAYER_ACCEL;
+  const sprintCapS = SPRINT_DRAIN_PER_S > 0 ? stamina / SPRINT_DRAIN_PER_S : Infinity;
+  const fullSprintTime = dist / vSprint + accelTime;
+  if (fullSprintTime <= sprintCapS) {
+    return fullSprintTime;
+  }
+  const accelDist = 0.5 * PLAYER_ACCEL * accelTime * accelTime;
+  if (sprintCapS <= accelTime) {
+    const sprintDist = 0.5 * PLAYER_ACCEL * sprintCapS * sprintCapS;
+    const remDist = dist - sprintDist;
+    return remDist > 0 ? sprintCapS + remDist / vNormal : normalTime;
+  }
+  const sprintDist = accelDist + vSprint * (sprintCapS - accelTime);
+  const remDist = dist - sprintDist;
+  const combined = remDist > 0 ? sprintCapS + remDist / vNormal : fullSprintTime;
+  return combined < normalTime ? combined : normalTime;
 }
 
 function clampLinearLeq(v0: number, dv: number, lo: number, hi: number): [number, number] | null {
@@ -335,6 +379,7 @@ export function selectCandidate(
   params: Readonly<AiDifficultyParams>,
   allowJumpSmash: boolean,
   botZ = 0,
+  selfStamina = 0,
 ): InterceptCandidate | null {
   const reachable: InterceptCandidate[] = [];
   const feasible: InterceptCandidate[] = [];
@@ -344,7 +389,19 @@ export function selectCandidate(
     reachable.push(c);
     const standX = standXForCandidate(c.x, c.kind, botFacing);
     const standZ = clampBotStandZ(c.z);
-    const travel = estimateTravelTimeS(botX, standX, params.speedFactor, botZ, standZ);
+    const travelNormal = estimateTravelTimeS(botX, standX, params.speedFactor, botZ, standZ);
+    const canTrySprint = params.canSprint && selfStamina >= STAMINA_SPRINT_RESUME;
+    const travel = canTrySprint
+      ? estimateTravelTimeWithSprintS(
+          botX,
+          standX,
+          params.speedFactor,
+          botZ,
+          standZ,
+          selfStamina,
+          true,
+        )
+      : travelNormal;
     const leadS = c.jump ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
     if (travel + reactionRemainingS <= c.tContact - leadS) feasible.push(c);
   }

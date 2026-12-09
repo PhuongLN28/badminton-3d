@@ -194,6 +194,74 @@ const RUN_BACK_B = pose({
   rightKneeZ: -0.4,
 });
 
+const RUN_SIDE_RIGHT_A = pose({
+  hipOffsetY: -0.08,
+  torsoLeanZ: -0.14,
+  torsoTwistY: -0.42,
+  leftShoulderZ: 0.45,
+  leftShoulderX: -0.25,
+  leftElbowZ: 0.9,
+  rightShoulderZ: 0.4,
+  rightShoulderX: 0.28,
+  rightElbowZ: 0.85,
+  wristZ: 0.3,
+  leftHipZ: 0.36,
+  leftKneeZ: -0.48,
+  rightHipZ: -0.36,
+  rightKneeZ: -0.42,
+});
+
+const RUN_SIDE_RIGHT_B = pose({
+  hipOffsetY: -0.05,
+  torsoLeanZ: -0.1,
+  torsoTwistY: -0.22,
+  leftShoulderZ: 0.2,
+  leftShoulderX: -0.12,
+  leftElbowZ: 0.85,
+  rightShoulderZ: 0.55,
+  rightShoulderX: 0.14,
+  rightElbowZ: 0.9,
+  wristZ: 0.3,
+  leftHipZ: -0.18,
+  leftKneeZ: -0.35,
+  rightHipZ: 0.24,
+  rightKneeZ: -0.58,
+});
+
+const RUN_SIDE_LEFT_A = pose({
+  hipOffsetY: -0.08,
+  torsoLeanZ: -0.14,
+  torsoTwistY: 0.42,
+  leftShoulderZ: 0.4,
+  leftShoulderX: -0.28,
+  leftElbowZ: 0.85,
+  rightShoulderZ: 0.45,
+  rightShoulderX: 0.22,
+  rightElbowZ: 0.9,
+  wristZ: 0.3,
+  leftHipZ: -0.36,
+  leftKneeZ: -0.42,
+  rightHipZ: 0.36,
+  rightKneeZ: -0.48,
+});
+
+const RUN_SIDE_LEFT_B = pose({
+  hipOffsetY: -0.05,
+  torsoLeanZ: -0.1,
+  torsoTwistY: 0.22,
+  leftShoulderZ: 0.55,
+  leftShoulderX: -0.14,
+  leftElbowZ: 0.9,
+  rightShoulderZ: 0.2,
+  rightShoulderX: 0.12,
+  rightElbowZ: 0.85,
+  wristZ: 0.3,
+  leftHipZ: 0.24,
+  leftKneeZ: -0.58,
+  rightHipZ: -0.18,
+  rightKneeZ: -0.35,
+});
+
 const JUMP_POSE = pose({
   hipOffsetY: 0.04,
   torsoLeanZ: 0.08,
@@ -265,6 +333,23 @@ const UNDERHAND_CONTACT = pose({
   rightKneeZ: -0.52,
 });
 
+const LUNGE_CONTACT = pose({
+  hipOffsetY: -0.3,
+  torsoLeanZ: -0.48,
+  torsoTwistY: 0.16,
+  headPitchZ: 0.22,
+  leftShoulderZ: -0.55,
+  leftElbowZ: 0.55,
+  rightShoulderZ: 0.52,
+  rightShoulderX: 0.12,
+  rightElbowZ: 0.42,
+  wristZ: 0.5,
+  leftHipZ: -0.78,
+  leftKneeZ: -0.45,
+  rightHipZ: 0.92,
+  rightKneeZ: -1.1,
+});
+
 const SERVE_CONTACT = pose({
   hipOffsetY: -0.06,
   torsoLeanZ: -0.12,
@@ -315,6 +400,30 @@ export const ANIM_CLIPS: Readonly<Record<PlayerAnimState, AnimClip>> = {
       { timeS: ANIM_RUN_CYCLE_S * 0.5, pose: RUN_BACK_B },
       { timeS: ANIM_RUN_CYCLE_S * 0.75, pose: READY_BASE },
       { timeS: ANIM_RUN_CYCLE_S, pose: RUN_BACK_A },
+    ],
+  },
+  run_side_left: {
+    state: 'run_side_left',
+    durationS: ANIM_RUN_CYCLE_S,
+    loop: true,
+    keyframes: [
+      { timeS: 0, pose: RUN_SIDE_LEFT_A },
+      { timeS: ANIM_RUN_CYCLE_S * 0.25, pose: RUN_SIDE_LEFT_B },
+      { timeS: ANIM_RUN_CYCLE_S * 0.5, pose: RUN_SIDE_LEFT_A },
+      { timeS: ANIM_RUN_CYCLE_S * 0.75, pose: RUN_SIDE_LEFT_B },
+      { timeS: ANIM_RUN_CYCLE_S, pose: RUN_SIDE_LEFT_A },
+    ],
+  },
+  run_side_right: {
+    state: 'run_side_right',
+    durationS: ANIM_RUN_CYCLE_S,
+    loop: true,
+    keyframes: [
+      { timeS: 0, pose: RUN_SIDE_RIGHT_A },
+      { timeS: ANIM_RUN_CYCLE_S * 0.25, pose: RUN_SIDE_RIGHT_B },
+      { timeS: ANIM_RUN_CYCLE_S * 0.5, pose: RUN_SIDE_RIGHT_A },
+      { timeS: ANIM_RUN_CYCLE_S * 0.75, pose: RUN_SIDE_RIGHT_B },
+      { timeS: ANIM_RUN_CYCLE_S, pose: RUN_SIDE_RIGHT_A },
     ],
   },
   jump: {
@@ -436,6 +545,47 @@ export const ANIM_CLIPS: Readonly<Record<PlayerAnimState, AnimClip>> = {
           leftKneeZ: -0.68,
           rightHipZ: -0.42,
           rightKneeZ: -0.4,
+        }),
+      },
+      { timeS: T_END, pose: READY_BASE },
+    ],
+  },
+  lunge: {
+    state: 'lunge',
+    durationS: T_END,
+    loop: false,
+    contactTimeS: T_CONTACT,
+    keyframes: [
+      { timeS: 0, pose: READY_BASE },
+      {
+        timeS: T_WINDUP,
+        pose: pose({
+          hipOffsetY: -0.2,
+          torsoLeanZ: -0.32,
+          torsoTwistY: -0.2,
+          rightShoulderZ: -0.35,
+          rightElbowZ: 0.75,
+          wristZ: -0.15,
+          leftHipZ: -0.55,
+          leftKneeZ: -0.4,
+          rightHipZ: 0.72,
+          rightKneeZ: -0.88,
+        }),
+      },
+      { timeS: T_CONTACT, pose: LUNGE_CONTACT, isContact: true },
+      {
+        timeS: T_FOLLOW,
+        pose: pose({
+          hipOffsetY: -0.22,
+          torsoLeanZ: -0.28,
+          torsoTwistY: 0.26,
+          rightShoulderZ: 1.35,
+          rightElbowZ: 0.6,
+          wristZ: 0.5,
+          leftHipZ: -0.55,
+          leftKneeZ: -0.4,
+          rightHipZ: 0.68,
+          rightKneeZ: -0.8,
         }),
       },
       { timeS: T_END, pose: READY_BASE },

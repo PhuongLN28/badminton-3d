@@ -1,14 +1,17 @@
 import type { MatchPhase, SwingKind, SwingPhase } from '@shared/types';
 
-/** High-level character animation state names, per GAME_SPEC §6.3. */
+/** High-level character animation state names, per GAME_SPEC §6.3 and §15.14. */
 export type PlayerAnimState =
   | 'idle'
   | 'run_forward'
   | 'run_back'
+  | 'run_side_left'
+  | 'run_side_right'
   | 'jump'
   | 'swing_overhead'
   | 'swing_mid'
   | 'swing_underhand'
+  | 'lunge'
   | 'serve'
   | 'celebrate'
   | 'disappointed';
@@ -27,6 +30,10 @@ export interface AnimStateInput {
   readonly matchPhase: MatchPhase;
   /** Latest rally outcome for this player during POINT_END/GAME_END/MATCH_END, or null. */
   readonly outcome: 'win' | 'lose' | null;
+  /** Shuttle height above court (m) captured at swing start, used to trigger `lunge`. */
+  readonly shuttleY?: number;
+  /** Horizontal 2D distance from player to shuttle (m) captured at swing start, used to trigger `lunge`. */
+  readonly shuttleHorizDistM?: number;
 }
 
 /**

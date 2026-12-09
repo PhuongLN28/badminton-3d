@@ -1,4 +1,4 @@
-import { ANIM_CROSSFADE_S, PLAYER_MAX_SPEED } from '@shared/config';
+import { ANIM_CROSSFADE_S, ANIM_RUN_SPEED_RATIO_MAX, PLAYER_MAX_SPEED } from '@shared/config';
 import {
   ANIM_CLIPS,
   blendPoseOut,
@@ -69,9 +69,13 @@ export function createAnimController(): AnimController {
     if (swingTimeS !== null && Number.isFinite(swingTimeS)) {
       stateElapsedS = swingTimeS;
     } else {
-      const isRun = currentState === 'run_forward' || currentState === 'run_back';
+      const isRun =
+        currentState === 'run_forward' ||
+        currentState === 'run_back' ||
+        currentState === 'run_side_left' ||
+        currentState === 'run_side_right';
       const speedRatio = isRun
-        ? Math.max(0.35, Math.min(1.15, (vx < 0 ? -vx : vx) / PLAYER_MAX_SPEED))
+        ? Math.max(0.35, Math.min(ANIM_RUN_SPEED_RATIO_MAX, (vx < 0 ? -vx : vx) / PLAYER_MAX_SPEED))
         : 1;
       stateElapsedS += dt * speedRatio;
     }
