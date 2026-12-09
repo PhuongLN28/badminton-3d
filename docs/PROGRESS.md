@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (plan 3D đã duyệt; chờ bắt đầu Phase 7 — Mô phỏng 3D) |
-| Phase đã xong | 6 |
-| Tag gần nhất | `phase-6-done` |
+| Phase đang làm | — (đã xong Phase 7, chờ duyệt sang Phase 8 — Camera sau lưng và điều khiển mới) |
+| Phase đã xong | 7 |
+| Tag gần nhất | `phase-7-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -23,7 +23,7 @@
 | 4 Luật + HUD | ✅ | 15/15 | 4/4 (+1 e2e không ID) | 2026-11-30 |
 | 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
-| 7 Mô phỏng 3D, 2 nút đánh | ⬜ | – | – | – |
+| 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
 | 8 Camera sau lưng, điều khiển | ⬜ | – | – | – |
 | 9 Nhân vật Minh, Lan | ⬜ | – | – | – |
 | 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
@@ -31,6 +31,98 @@
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 7 — Mô phỏng 3D: di chuyển 2 chiều, cầu bay 3D, 2 nút đánh — 2026-12-09
+
+**Đã làm**
+- **WP1** (`672cb82`): mở rộng `InputFrame` (`moveZ`, `aimSide`, `sprint`; nút đánh còn `'high' | 'soft' | null` theo D-055, bỏ `'power'`), `normalizeInputFrame` & `IDLE_INPUT_FRAME` (`src/shared/types.ts`, `P7-U01`), hằng số Phase 7 (`PLAYER_SIDE_LIMIT = 3.6`, `NET_HALF_SPAN = 3.05`, `HITBOX_LATERAL_HALF_LEN = 0.45`, `SERVER_Z = 0.8`, `SERVE_TARGET_Z = 1.3`, `AI_BASE_Z = 0`... trong `src/shared/config.ts`), di chuyển & phanh vector 2D kèm giữ fast-path 1D khi `z = 0` (`src/shared/player/playerSim.ts`, `P7-U02`..`P7-U04`), giới hạn bề rộng lưới `|z| <= NET_HALF_SPAN` (`src/shared/physics/shuttle.ts`, `flight.ts`, `P7-U05`, `P7-U06`), phân loại cú 2 nút bảng GAME_SPEC §15.3 (`src/shared/shots/shotTypes.ts`, `P3-U05`, `P7-U11`), trọng số AI §15.10 (`src/shared/ai/difficulty.ts`), bảng phím Local 2P / MENU (`W/A/S/D`, `Space`, `F/G`) và PvE (`←→↑↓`, `Space`, `A/S`) ở camera ngang (`src/client/input/keyboard.ts`), cập nhật HUD/Hướng dẫn/i18n (`src/client/ui/*`).
+- **WP2** (`be5982c`): bộ giải cú đánh trong mặt phẳng đứng 3D (`src/shared/shots/{flightProbe,solverSearch,solverModes,shotSolver}.ts`) giữ bit-for-bit nhánh 2D khi `contact.z === 0 && targetSide === 0` (`P7-U07`..`P7-U09`), `aimSide` và nhiễu ngang Irwin–Hall (16 số uniform / cú, `src/shared/shots/{timing,resolveShot}.ts`, `P7-U12`, `P7-U13`), hitbox capsule nằm ngang trục Z không cấp phát (`src/shared/player/hitbox.ts`, `P7-U10`).
+- **WP3** (`f6985c7`): luật biên dọc sân đơn `2.59 m` (`P7-U14`), giao cầu chéo ô và lỗi `SERVE_WRONG_COURT` / `"GIAO SAI Ô"` (`src/shared/rules/{serve,rallyJudge}.ts`, `P7-U15`), vị trí giao/nhận chéo `|z| = SERVER_Z = 0.8 m` và kẹp ô giao (`src/shared/match/{matchState,servePhase}.ts`, `P7-U16`), hook `forceLanding(x, z)` (`matchControl.ts`, `matchSim.ts`, `simHost.ts`, `appWiring.ts`), kiểm thử ngẫu nhiên 20 000 tick 3D (`P7-U20`).
+- **WP4** (`57f748f`): AI 3D đọc quỹ đạo `(x, y, z)`, tính `landZ`, khoảng cách di chuyển 2D và vào capsule trong `src/shared/ai/predictor.ts` (`P7-U17`), `steerMove2D` kèm deadzone & phanh dự báo 2D, nhiễu & bỏ cầu biên dọc, `chooseAim2D`, giữ chuẩn D-049/không gian lận (`src/shared/ai/{types,difficulty,bot}.ts`, `P7-U18`, `P7-U19`), thu thập bảng thống kê 6 cặp bot đấu bot 3D.
+- **WP5** (`12a1011`): nội suy và render `z` nhân vật ở client (`src/client/main.ts`), tốc độ chạy 2D cho animation (`src/client/anim/*`, `playerMesh.ts`), wireframe capsule nằm ngang (`src/client/render/hitboxDebug.ts`), marker 3D AI có `z` (`aiDebug.ts`), tô ô giao cầu chéo hợp lệ dưới sàn (`debugDraw.ts`), tọa độ 3 trục trên bảng `GỠ LỖI` (`ui/debugOverlay.ts`), tự động chọn profile phím PvE, test E2E `P7-E01`..`P7-E03` và cập nhật `P1-E02`, `P4-E01`, `P6-E02`.
+
+**Kết quả test**
+
+| ID | Mô tả ngắn | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P7-U01 | `InputFrame` mở rộng | ✅ | Mặc định `moveZ = 0`, `aimSide = 0`, `sprint = false`; `normalizeInputFrame` kẹp `[-1, 1]`; bàn phím, bot, hook xuất đủ 7 trường (`tests/unit/input/inputFrame.test.ts`) |
+| P7-U02 | Di chuyển chéo 2D | ✅ | Giữ `(1, 0)` 1 s → `|v| = 5.0` (±1%); giữ `(1, 1)` 1 s → `|v| = 5.0` (±1%), hướng `45°` (±0.5°), không nhanh hơn khi đi chéo (`playerSim3d.test.ts`) |
+| P7-U03 | Phanh 2D | ✅ | Thả phím khi đang `5 m/s` hướng chéo → trượt `0.3125 m` (±0.03), giữ nguyên hướng trượt |
+| P7-U04 | Biên ngang | ✅ | Giữ phím ngang 600 tick → `|z|` dừng đúng ở `PLAYER_SIDE_LIMIT = 3.6 m`; biên X giữ như `P1-U05` |
+| P7-U05 | Lưới 3D | ✅ | Cầu cắt `x = 0, y = 1.3`: `|z| = 3.0` → `1 netHit`; `|z| = 3.10` (ngoài cột) → `0 netHit` (`collision3d.test.ts`) |
+| P7-U06 | Bất biến khi quay | ✅ | 6 case fixture quay `15° / 30° / -30°` (`collideNet: false`): quãng bay, đỉnh `y`, `tLand` khớp (`±1 mm`, `±1 tick`); góc `0°` trùng từng bit Phase 2 (`flight3d.test.ts`) |
+| P7-U07 | Solver 3D CLEAR | ✅ | Chạm `(-5.0, 2.6, 0)` đích `(6.0, z 2.0)` → rơi trong `5 cm`, tốc độ cao hơn ca thẳng; đích `z = 0` trùng `P3-U06` (`46.9 ± 0.3 m/s`, `shotSolver3d.test.ts`) |
+| P7-U08 | Solver 3D + lưới | ✅ | SMASH `60 m/s` từ `(-4.0, 2.7, -1.5)` đích `(3.0, z 1.5)` → `adjusted = true`, độ cao tại `x = 0` `>= 1.624 m`, rơi trong sân đơn |
+| P7-U09 | TWO_POINT chéo | ✅ | `NET_SHOT` từ `(-0.5, 1.2, 0.8)` clearance `0.08` đích `(0.5, z -0.8)` → qua lưới trong `[1.584, 1.624]`, rơi trong `5 cm` |
+| P7-U10 | Hitbox capsule | ✅ | Lệch ngang `0.90 m` → `1 hit`; `1.00 m` → `0 hit`; cầu `60 m/s` bay chéo xuyên capsule giữa 2 tick được phát hiện đúng (`hitbox3d.test.ts`) |
+| P7-U11 | Phân loại 2 nút | ✅ | Đủ mọi ô GAME_SPEC §15.3: `(overhead, high, airborne, 2.6)` → `SMASH`; standing `2.6` → `CLEAR`; airborne `2.1` → `CLEAR`; `mid/high` → `DRIVE`; `underhand/high` → `LIFT`; `soft` → `DROP/BLOCK/NET_SHOT`; `serve` → `HIGH_SERVE/LOW_SERVE` (`shotTypes.test.ts`) |
+| P7-U12 | Aim ngang | ✅ | P1 `aimSide = +1` → `z = +1.8`; P2 `aimSide = +1` → `z = -1.8`; `aimSide = 0` → `z = 0`; kẹp `|z| <= 2.39` (`timing3d.test.ts`) |
+| P7-U13 | Nhiễu ngang | ✅ | 2000 cú OK cùng đầu vào: độ lệch chuẩn `z` nằm trong `±10%` của `0.60 m`; 100 cú PERFECT trùng từng bit |
+| P7-U14 | Biên dọc sân đơn | ✅ | RALLY: `(3.0, ±2.59)` → `IN`; `(3.0, 2.591)` và `(3.0, -2.60)` → `OUT` (`rules3d.test.ts`) |
+| P7-U15 | Giao cầu chéo | ✅ | Điểm chẵn P1 (`z > 0`): `(3.0, -1.0)` → `IN`, `(3.0, 0.0)` → `IN`, `(3.0, +0.3)` → `SERVE_WRONG_COURT`; điểm lẻ & P2 đối xứng |
+| P7-U16 | Vị trí giao/nhận 3D | ✅ | Sau `SERVE_SETUP`: giao `(∓2.6, ±0.8)`, nhận `(±3.0, ∓0.8)`; kẹp ngang `[0, 2.59]` hoặc `[-2.59, 0]` (`matchServe3d.test.ts`) |
+| P7-U17 | AI dự đoán 3D | ✅ | 50 cú ngẫu nhiên có `z != 0`: điểm ứng viên và `(landX, landZ)` khớp `stepShuttle` trong `<= 0.02 m` (`ai3d.test.ts`) |
+| P7-U18 | AI di chuyển 2D | ✅ | Clear tới `(6.0, z 2.0)`: bot Khó đạt khoảng cách 2D `<= 0.3 m` và đánh trả; đứng chờ `1 s`: `moveX` và `moveZ` đổi dấu `<= 2` lần |
+| P7-U19 | Bot đấu bot 3D | ✅ | Khó vs Khó (20 pha): TB `4.15` cú/pha, `maxPlayerZ = 2.52 m`, `maxShuttleZ = 2.46 m` (`IN:19, NET:1`). Khó vs Dễ (30 ván 5 điểm): Khó thắng `30/30` (`100%`), TB `2.90` cú/pha (`botVsBot3d.test.ts`) |
+| P7-U20 | Tất định và bền 3D | ✅ | 20 000 tick input ngẫu nhiên (`moveZ`, `aimSide`): 0 exception, tọa độ hữu hạn, 2 lần chạy giống hệt từng bit (`matchRandom3d.test.ts`) |
+| P7-E01 | Local 2P, camera ngang, phím tạm | ✅ | P1 `KeyD` 500 ms → `x` tăng; `KeyS` 500 ms → `z` tăng; `Space` → `y > 0.5`; P2 `ArrowLeft` → `x` giảm; `0 console.error` (`phase7.spec.ts`) |
+| P7-E02 | Giao cầu và biên dọc | ✅ | Menu Local 2P → `KeyF` giao → `RALLY` → `forceLanding(3.0, 2.8)` → `POINT_END`, popup `"CẦU RA NGOÀI"`, HUD `0–1` |
+| P7-E03 | Hook 3D | ✅ | `setPlayerPos(0, -3, 1.2)` đúng `(x, z)`; `spawnShuttle` có `vz != 0` rơi khớp `simulateFlight` (`<= 0.01 m`) |
+
+**Test cũ đã cập nhật theo D-055 và giao cầu chéo 3D (giữ nguyên ID, không nới ngưỡng)**
+
+| ID / Test | Khẳng định cũ | Khẳng định mới | Lý do |
+|---|---|---|---|
+| `P1-E02`, `keyboard.test.ts` | Nhảy bằng `W` (`KeyW`), 3 nút `J/K/L`, PvE giống Local | Nhảy `Space`, 2 nút `F/G` (Local) và `A/S` (PvE), thêm `W/S` & `↑/↓` cho trục Z | D-055 / §15.11 bỏ nút Power và mở khóa di chuyển Z |
+| `P3-U05` (`shotTypes.test.ts`) | Bảng 3 nút (`power/high/soft`) | Bảng 2 nút (`high/soft`) theo GAME_SPEC §15.3 | D-055 chuyển sang 2 nút đánh |
+| `P3-U18`, `P3-E01`, `resolveShot.test.ts`, `rallySim.test.ts` | Jump smash dùng `swing: 'power'` | Jump smash dùng `swing: 'high'` | D-055 bỏ `'power'`, nhảy + nút cao >= `2.2 m` cho `SMASH` |
+| `P4-E01`, `P6-E02` | Giao cầu bằng `KeyJ`, hướng dẫn 3 nút | Giao cầu bằng `KeyF`, hướng dẫn 2 nút + `Space` | D-055 / §15.11 |
+| `P5-U07` (`difficulty.test.ts`) | Bảng trọng số §8.3 (có `smashWeightMult` khi đứng) | Bảng 6 hàng §15.10 (`willJump` + nút 2 nút) | GAME_SPEC §15.10 bỏ smash đứng |
+| `P4-U13`, `matchServe.test.ts`, `matchRules.test.ts` | Thả cầu / vị trí giao đứng tại `z = 0`, return tại step `202` | Thả/nhận ở `z = ±SERVER_Z` / `-SERVE_TARGET_Z`, step `228` cho quỹ đạo chéo | GAME_SPEC §15.9 giao cầu chéo ô và quỹ đạo chéo dài hơn |
+| `predictor.test.ts` | `FlightPrediction` không có `landZ`, candidate không có `z` | Thêm `landZ: null` và `z: 0` vào fixture kỳ vọng | Mở rộng `FlightPrediction` & `InterceptCandidate` sang 3D |
+| `soundMap.test.ts`, `audioManager.test.ts`, `i18n.test.ts`, `swing.test.ts`, `simHost.test.ts` | Dùng `'power'`, 7 key reason cũ | Dùng `'high'`/`'soft'`, thêm `SERVE_WRONG_COURT` (`"GIAO SAI Ô"`), `InputFrame` 7 trường | D-055 & §15.9 |
+
+**Thống kê bot đấu bot 3D (30 ván 5 điểm mỗi cặp) & so sánh baseline Phase 5**
+
+| Cặp đấu (P1 vs P2) | Tỷ lệ thắng P1–P2 | Số pha / Tổng cú | TB cú/pha 3D (Phase 5 2D) | Phân phối cú (% tổng cú: CL / LI / SM / DR / DP / BL / NT / HS / LS) | Timing không giao (% P / G / O) |
+|---|---|---|---|---|---|
+| Khó vs Khó | 10–20 (33.3% – 66.7%) | 244 / 1239 | 5.08 / 4.08 *(8.57 / 7.57)* | 7.3 / 22.1 / 23.0 / 4.1 / 7.7 / 7.6 / 8.6 / 9.0 / 10.7 | 70.9 / 21.5 / 7.6 |
+| Khó vs Thường | 30–0 (100.0% – 0.0%) | 189 / 790 | 4.18 / 3.18 *(6.95 / 5.95)* | 12.2 / 16.7 / 16.6 / 4.6 / 12.4 / 5.3 / 8.4 / 12.5 / 11.4 | 64.9 / 24.1 / 11.0 |
+| Khó vs Dễ | 30–0 (100.0% – 0.0%) | 170 / 480 | 2.82 / 1.82 *(4.29 / 3.29)* | 2.3 / 18.5 / 9.0 / 9.0 / 6.0 / 10.8 / 9.0 / 16.5 / 19.0 | 52.3 / 28.1 / 19.7 |
+| Thường vs Thường | 16–14 (53.3% – 46.7%) | 253 / 961 | 3.80 / 2.80 *(6.28 / 5.28)* | 14.3 / 14.0 / 13.1 / 4.2 / 13.7 / 4.8 / 9.6 / 13.1 / 13.2 | 54.5 / 32.5 / 13.0 |
+| Thường vs Dễ | 28–2 (93.3% – 6.7%) | 204 / 596 | 2.92 / 1.92 *(4.05 / 3.05)* | 6.4 / 18.8 / 9.7 / 7.9 / 7.9 / 8.1 / 7.0 / 19.8 / 14.4 | 42.3 / 31.1 / 26.5 |
+| Dễ vs Dễ | 20–10 (66.7% – 33.3%) | 257 / 726 | 2.82 / 1.82 *(4.86 / 3.86)* | 0.7 / 23.7 / 2.8 / 16.4 / 1.2 / 13.6 / 6.2 / 25.2 / 10.2 | 29.9 / 27.1 / 43.1 |
+
+*Nhận xét so với baseline Phase 5*: chiều ngang `z` cùng `aimSmart` 2D làm pha cầu ngắn hơn và dứt điểm thực tế hơn (TB `Khó vs Khó` từ `8.57` xuống `5.08` cú/pha, tỷ lệ `SMASH` tăng từ `10.3%` lên `23.0%` nhờ nhảy đập chiếm `80%` trọng số khi nhảy; `Khó` thắng `100%` trước `Thường` và `Dễ`, `Thường` thắng `93.3%` trước `Dễ`).
+
+Tổng cổng: `npm run check` **183/183 xanh (53 file)** (`P3-U20` median `1.530 / 2.128 / 3.393 ms`) · `npm run test:e2e` **22/22 xanh (`2.6` phút)** · `npm run build` xanh: JS `196.92 kB` gzip (`733.65 kB` raw), CSS `2.43 kB` gzip (`8.81 kB` raw) · `git diff phase-6-done -- tests/fixtures` trống · `0 console.error`, `0 pageerror`.
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1&test=1`, WebGL thật)
+- [x] **Local 2P camera ngang**: di chuyển chéo & ngang 2D (`KeyD + KeyS`: `(-3.00, 0.80)` → `(-2.37, 1.43)` ở RALLY, `(-2.60, 0)` → `(-2.01, 0.59)` ở sandbox); 2 nút đánh ở các độ cao và `SMASH 245 km/h PERFECT!` khi nhảy (`v0z = 16.05`).
+- [x] **Aim ngang & Giao cầu chéo**: hiện vùng ô giao cầu chéo màu xanh dương trong suốt trên mặt sân khi `AWAIT_SERVE`, P1/P2 đứng chéo `±0.80 m`; `forceLanding(3.0, 1.0)` hiện `"GIAO SAI Ô"` (`SERVE_WRONG_COURT`); aim trái/phải làm cầu lệch rõ sang hai bên `z`.
+- [x] **Biên dọc sân đơn & cột lưới**: `forceLanding(±3.0, 2.8)` hiện `"CẦU RA NGOÀI"` (`OUT`) với vòng đỏ ngoài biên dọc `2.59 m`; `spawnShuttle` qua `z = 3.10 m` (ngoài cột `3.05 m`) tới `x = 3.518 m` với `0 netHit`.
+- [x] **PvE 3 độ khó & lớp gỡ lỗi 3D**: bot `Khó` & `Dễ` chạy ngang đón/về giữa mượt không rung (`Khó · Về giữa (@ 3.40, 0.00)`, `Dễ · Đón cầu (underhand/LIFT @ 5.59, -1.10)`), hiển thị 3 capsule hitbox nằm ngang trục Z và các marker AI 3D; `0 console.error`, `0 pageerror`.
+- Ảnh bằng chứng lưu ngoài repo:
+  - Browser subagent (`BROWSER_HOST_FACTS`): `C:\Users\Admin\.gemini\antigravity\brain\97d16d11-3c21-45c1-a2e7-2419b3e29edf\browser_evidence\7eb0985d-fd7a-4436-b426-413a450e948f\final_step_26.png` (PvE Dễ đang bay cầu chéo + capsule + marker AI)
+  - Playwright WebGL script: `C:\Users\Admin\.gemini\antigravity\brain\97d16d11-3c21-45c1-a2e7-2419b3e29edf\screenshots\` (`p7_1_jump_smash_capsule.png`, `p7_2_diagonal_serve_box.png`, `p7_3_serve_wrong_court.png`, `p7_4_sideline_out.png`, `p7_5_pve_hard_crosscourt.png`).
+
+**Người dùng nên tự thử**
+- Chạy `npm run dev`, mở `http://localhost:5173/?debug=1`:
+  - Chọn **2 người 1 máy**: P1 dùng `W/A/S/D` để chạy dọc + ngang sân (hoặc giữ chéo), `Space` nhảy, `F` đánh cao (nhảy + `F` trên cao ra `SMASH`), `G` đánh sát lưới; P2 dùng `↑↓←→`, `Numpad 0 / R-Ctrl` nhảy, `,` / `.` đánh. Quan sát ô giao cầu chéo sáng trên sân khi chuẩn bị giao.
+  - Chọn **Chơi với máy** (thử `Dễ` / `Thường` / `Khó`): dùng `↑↓←→`, `Space`, `A` (đánh cao), `S` (sát lưới) để đánh chéo góc và quan sát bot chạy ngang đón cầu cùng capsule hitbox khi bật `?debug=1`.
+
+**Lỗi đã biết / nợ kỹ thuật**
+- Tiếp tục dùng camera nhìn ngang và người que của Phase 6 (chưa chuyển camera sau lưng / thú bông theo đúng phạm vi Phase 7).
+- Trường `sprint` đã có trên `InputFrame` và được chuẩn hóa hợp lệ, nhưng chưa tăng tốc / chưa có thể lực cho đến Phase 8.
+- Một số file vượt ngưỡng ~300 dòng (`src/shared/config.ts` ~937, `src/client/main.ts` ~528, `src/shared/ai/bot.ts` ~385, `src/shared/ai/predictor.ts` ~379) — ghi nhận để tách gọn khi phù hợp.
+
+**Lệch so với spec**
+- Không phát sinh sai lệch mới ngoài các quyết định `D-054..D-064` đã duyệt.
+
+**Chuyển sang phase sau**
+- Phase 8 — Camera sau lưng (góc nhìn thứ 3) & điều khiển mới: `chaseCamera.ts`, chuyển camera `C` (`chase` / `side`), xoay `Q`/`E`, `cameraRelativeToWorld`, chạy nhanh `Shift` + thanh thể lực `stamina` trong `src/shared/player/`, animation `run_side`/`lunge`, vòng điểm rơi luôn hiện khi cầu bay.
 
 ---
 
