@@ -820,7 +820,7 @@ interface InputFrame {
 
 - Camera **luôn hướng về lưới**, không xoay theo chuột, để người chơi luôn thấy sân đối thủ. Camera đi theo vị trí (x, z) của người chơi; "khóa theo cầu" trong bản vẽ hiểu là chỉ độ ngẩng theo độ cao cầu, không đổi hướng ngang (D-057).
 - Mọi chuyển động làm mượt (damping), hàm thuần `computeChaseCamera` để test.
-- **Vòng điểm rơi dự đoán** và **bóng dưới cầu** luôn hiện khi cầu bay (góc sau lưng khó ước lượng độ sâu). Vòng chỉ để hiển thị, client tính bằng `predictUntil`.
+- **Bóng dưới cầu** luôn hiện khi cầu bay; **vòng điểm rơi dự đoán** hiện không cần debug sau khi cầu bay qua lưới `LANDING_INDICATOR_NET_PAST_M` (`0.25 m`, thu gọn thành `min(0.25, 0.5 · |land.x|)` với bỏ nhỏ cực sát lưới) sang nửa sân đích, và ẩn trước khi qua lưới hoặc khi cầu bay cùng phía (D-065, D-066; góc sau lưng khó ước lượng độ sâu). Vòng chỉ để hiển thị, client tính bằng `predictUntil`.
 - PvE và Online: camera theo người chơi của mình (PvE luôn là P1). Local 2P: chỉ `side`, phím `C` bị bỏ qua.
 
 ### 15.13 Chạy nhanh và thể lực (mới)

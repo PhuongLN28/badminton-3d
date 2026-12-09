@@ -477,3 +477,19 @@
 - **Quyết định**: Chọn A theo yêu cầu người dùng trong chat ngày 2026-12-09.
 - **Hệ quả**: `src/shared/config.ts` (`LANDING_INDICATOR_*`), `src/client/render/landingIndicator.ts`, `debugDraw.ts`, `main.ts`, `tests/unit/client/landingIndicator.test.ts`; giữ nguyên khả năng tương thích với mục `P8-U09` của Phase 8.
 - **Người duyệt**: người dùng (yêu cầu trực tiếp trong chat ngày 2026-12-09).
+
+### D-066 — Làm rõ D-065 về vòng báo điểm rơi: chỉ hiện sau khi cầu qua lưới 0.25 m (đồng bộ ROADMAP P8-U09 và GAME_SPEC §15.12) — 2026-12-09 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Mục `D-065` giữ rule hiển thị `GameplayLandingIndicator` chỉ sau khi cầu bay qua lưới `LANDING_INDICATOR_NET_PAST_M = 0.25 m` sang nửa sân đích (thu gọn `0.5 · |land.x|` với bỏ nhỏ sát lưới, ẩn với cầu cùng phía), nhưng phần Hệ quả của `D-065` lại ghi "giữ nguyên khả năng tương thích với mục `P8-U09`" trong khi chữ gốc của `ROADMAP.md` (`P8-U09`, việc số 6) và `GAME_SPEC.md` §15.12 ghi "luôn hiện khi cầu bay / `flying`". Không sửa nội dung cũ của `D-065` (theo quy tắc chỉ thêm quyết định mới).
+- **Phương án đã cân nhắc**: A: giữ nguyên hành vi đã duyệt ở `D-065` (chỉ hiện sau khi cầu qua lưới 0.25 m sang nửa sân đích; bóng dưới cầu luôn hiện khi cầu bay) và cập nhật chữ `ROADMAP.md` + `GAME_SPEC.md` §15.12 cho khớp / B: hoàn nguyên vòng điểm rơi về "luôn hiện ngay khi `flying`".
+- **Quyết định**: Chọn A (theo duyệt của người dùng ngày 2026-12-09 trong đợt nâng cấp sau nghiệm thu Phase 8).
+- **Hệ quả**: Cập nhật `docs/ROADMAP.md` (Phase 8 mục tiêu, việc số 6, bảng `P8-U09`), `docs/GAME_SPEC.md` §15.12, và bổ sung assertion ẩn trước khi qua lưới + cầu cùng phía ngay trong `P8-U09` (`tests/unit/client/landingIndicator.test.ts`).
+- **Người duyệt**: người dùng (duyệt gói C trong chat ngày 2026-12-09).
+
+### D-067 — `P8-E01` kiểm tra đập nhảy bằng giao cầu cao PvE thay vì hook `tossShuttle` — 2026-12-09 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Bảng test Phase 8 trong `ROADMAP.md` ghi `P8-E01` là "tung cầu cao (hook) + `Space` rồi `A` đúng lúc → `hit` SMASH". Tuy nhiên theo `D-025`, các hook sân tập (`tossShuttle`, `spawnShuttle`) chỉ chạy ở phase `MENU` (gọi trong `RALLY` sẽ `console.warn` và bỏ qua), đồng thời camera sau lưng và bộ phím điều khiển chính của Phase 8 chạy trong chế độ `pve`.
+- **Phương án đã cân nhắc**: A: giữ nguyên khóa `D-025`; `P8-E01` tạo trận `pve` tất định để P2 thực hiện `HIGH_SERVE` rồi điều khiển P1 bằng phím mũi tên thật, `Space`, và `KeyA` để đánh ra sự kiện `hit` `SMASH` thật / B: mở khóa `tossShuttle` trong `RALLY` của PvE (nới rào `D-025`).
+- **Quyết định**: Chọn A (theo duyệt của người dùng ngày 2026-12-09 trong đợt nâng cấp sau nghiệm thu Phase 8).
+- **Hệ quả**: Giữ nguyên `D-025`; `tests/e2e/phase8.spec.ts` (`P8-E01`) kiểm tra đầy đủ di chuyển `↑`/`→`, nhảy `Space`, và đập nhảy `KeyA` trên nền trận PvE thực tế.
+- **Người duyệt**: người dùng (duyệt gói C trong chat ngày 2026-12-09).

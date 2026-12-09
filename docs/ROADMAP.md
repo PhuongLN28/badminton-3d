@@ -399,7 +399,7 @@ Từ Phase 1 trở đi, "Definition of Done: như trên" cũng bao gồm điều
 
 ## Phase 8 — Camera sau lưng (góc nhìn thứ 3) và điều khiển mới
 
-**Mục tiêu**: chơi PvE bằng camera sau lưng nhân vật đúng thông số thiết kế, bộ phím chính (mũi tên, Space, A, S, Shift, Q/E, C), chạy nhanh có thể lực, vòng điểm rơi luôn hiện. Camera ngang cũ vẫn dùng được bằng phím `C` và là camera bắt buộc của Local 2P.
+**Mục tiêu**: chơi PvE bằng camera sau lưng nhân vật đúng thông số thiết kế, bộ phím chính (mũi tên, Space, A, S, Shift, Q/E, C), chạy nhanh có thể lực, vòng điểm rơi hiện trong gameplay sau khi cầu qua lưới 0.25 m (D-065, D-066). Camera ngang cũ vẫn dùng được bằng phím `C` và là camera bắt buộc của Local 2P.
 
 **Việc cần làm**
 1. `client/render/chaseCamera.ts`: hàm thuần `computeChaseCamera(player, facing, yawOffsetDeg, shuttleY, out)` theo GAME_SPEC §15.12 (sau lưng 4.2 m, cao 2.6 m, lệch vai phải 0.4 m, nghiêng xuống 12°, FOV 60°, luôn hướng về lưới, lùi thêm 1.5 m và ngẩng lên khi cầu cao hơn 6 m). Làm mượt (damping), rung 0.08 s khi smash (dùng lại Phase 6).
@@ -407,7 +407,7 @@ Từ Phase 1 trở đi, "Definition of Done: như trên" cũng bao gồm điều
 3. `client/input/keyboard.ts`: bộ phím chính (§15.11): mũi tên di chuyển **theo hướng camera** (đổi sang trục thế giới bằng yaw camera hiện tại, kể cả khi đang xoay Q/E), `Space` nhảy, `A` đánh cao, `S` đánh sát lưới, `Shift` chạy nhanh, `Q`/`E` xoay camera ±30° (thả ra tự về giữa). Aim lấy từ mũi tên lúc bấm A/S. Hàm thuần `cameraRelativeToWorld` để test.
 4. `player/playerSim.ts` + `player/stamina.ts`: chạy nhanh `SPRINT_SPEED_MULT = 1.2` tiêu thể lực, hồi khi không chạy nhanh, hết thể lực thì về tốc độ thường (§15.13). Thể lực nằm trong state mô phỏng (tất định, AI và online dùng được).
 5. AI: bot dùng `sprint` khi thời gian chạy tới điểm đứng không kịp ở tốc độ thường và còn thể lực (Thường, Khó); Dễ không chạy nhanh.
-6. Vòng điểm rơi dự đoán và bóng dưới cầu **luôn hiện** khi cầu bay, không chỉ ở debug (§15.12). Vòng chỉ là hiển thị, tính bằng `predictUntil` ở client.
+6. Vòng điểm rơi dự đoán hiện trong gameplay (không cần debug) sau khi cầu qua lưới 0.25 m sang nửa sân đích (thu gọn thành `0.5 · |land.x|` với bỏ nhỏ sát lưới; ẩn trước khi qua lưới và với cầu cùng phía, D-065/D-066); bóng dưới cầu luôn hiện khi cầu bay (§15.12). Vòng chỉ là hiển thị, tính bằng `predictUntil` ở client.
 7. Animation: thêm `run_side` (chạy ngang, trái/phải), `lunge` (lao bắt cầu, Phase 6 chưa làm). Ánh xạ chạy tới/lùi/ngang theo vận tốc tương đối với hướng mặt. Áp lên người que hiện tại.
 8. HUD: thanh thể lực (`data-testid="stamina-p1"`, `stamina-p2`), biểu tượng chế độ camera. Hướng dẫn và `vi.ts` cập nhật bảng phím mới.
 9. Mũi tên chỉ báo cầu ngoài khung (Phase 6) hoạt động ở cả hai chế độ camera.
@@ -424,7 +424,7 @@ Từ Phase 1 trở đi, "Definition of Done: như trên" cũng bao gồm điều
 | P8-U06 | Chạy nhanh | giữ `sprint` + tiến 1 s → \|v\| = 6.0 m/s (±1%); thể lực giảm `SPRINT_DRAIN_PER_S`/s; thể lực = 0 → \|v\| về 5.0; nhả `sprint` → hồi `STAMINA_REGEN_PER_S`/s; trên không: `sprint` không có tác dụng |
 | P8-U07 | Thể lực bền và tất định | thể lực luôn trong [0, 1], không NaN; cùng input 2 lần → giống hệt; P7-U02, P1-U02 vẫn xanh khi không giữ `sprint` |
 | P8-U08 | Chế độ camera | `C` đổi `chase` ↔ `side`; Local 2P luôn `side`, phím `C` bị bỏ qua; lựa chọn lưu và đọc lại từ cài đặt |
-| P8-U09 | Vòng điểm rơi | khi cầu `flying`: luôn hiện (không cần debug), tâm vòng trùng điểm rơi `predictUntil` (±1 cm); cầu `grounded`/`idle`: ẩn |
+| P8-U09 | Vòng điểm rơi | khi cầu `flying` chưa qua lưới 0.25 m hoặc bay cùng phía: ẩn; sau khi cầu qua lưới 0.25 m sang nửa sân đích (`flying`): hiện không cần debug, tâm vòng trùng điểm rơi `predictUntil` (±1 cm); cầu `grounded`/`idle`: ẩn (D-065, D-066) |
 | P8-U10 | Ánh xạ animation 2D | đứng yên → idle; vận tốc chủ yếu về lưới → run_forward; chủ yếu lùi → run_back; chủ yếu ngang → run_side (trái/phải đúng theo hướng mặt) ; cầu thấp xa tầm với khi vung → lunge; P6-U01 vẫn xanh |
 | P8-U11 | Bot chạy nhanh | Clear sâu tới góc xa: bot Khó bật `sprint` khi không kịp và tới điểm đứng trước khi cầu tới; bot Dễ không bao giờ bật `sprint` |
 | P8-E01 | PvE điều khiển chính | ↑ 500 ms → P1 x tăng; → 500 ms → P1 z tăng; `Space` → y > 0; tung cầu cao (hook) + `Space` rồi `A` đúng lúc → `hit` SMASH; 0 `console.error` |
