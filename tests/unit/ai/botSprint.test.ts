@@ -261,4 +261,114 @@ describe('AI Sprint (Phase 8, GAME_SPEC §15.10 & §15.13)', () => {
     // Keep standXForCandidate used cleanly if needed
     expect(standXForCandidate(5.5, 'mid', -1)).toBeGreaterThan(0);
   });
+
+  it('P8-U11 đối chứng: Clear 45° sâu tới góc xa -> Khó bật sprint kịp đứng điểm đánh và đỡ cầu, tắt sprint thì trễ và cầu rơi sàn; Dễ không sprint', () => {
+    const contact = { x: -0.4, y: 2.8, z: 0 };
+    const sol = solveShot({
+      shot: 'CLEAR',
+      contact,
+      facing: 1,
+      targetDepth: 6.6,
+      targetSide: 2.5,
+      params: SHOT_PARAMS.CLEAR,
+      assist: true,
+    });
+    expect(sol.solved).toBe(true);
+
+    const runCornerClear = (
+      difficulty: 'hard' | 'easy',
+      allowSprint: boolean,
+    ): {
+      sprintTicks: number;
+      hit: boolean;
+      grounded: boolean;
+      arrivedTick: number;
+      minStandDist: number;
+      minStamina: number;
+    } => {
+      const rally = createRallyState(DEFAULT_RNG_SEED);
+      setRallyPlayerPos(rally, 0, contact.x, contact.z);
+      setRallyPlayerPos(rally, 1, 0.4, -2.8);
+      spawnRallyShuttle(rally, contact, sol.v0);
+      const bot = createBotController(1, difficulty, DEFAULT_RNG_SEED);
+      let events: readonly SimEvent[] = [
+        {
+          type: 'hit',
+          tick: 0,
+          hitter: 0,
+          shot: 'CLEAR',
+          swing: 'overhead',
+          timing: 'PERFECT',
+          contact,
+          v0: sol.v0,
+          speedKmh: 0,
+          targetDepth: 6.6,
+          adjusted: false,
+          timingOffsetS: 0,
+        },
+      ];
+      let sprintTicks = 0;
+      let hit = false;
+      let arrivedTick = -1;
+      let minStandDist = Infinity;
+      let minStamina = STAMINA_MAX;
+
+      for (let t = 0; t < 400; t += 1) {
+        const p2Input = bot.update(makeObs(rally, 1, events));
+        if (p2Input.sprint) {
+          sprintTicks += 1;
+        }
+        const plan = bot.getDebugPlan();
+        if (plan.state === 'INTERCEPT' && plan.standX !== null && plan.standZ !== null) {
+          const d = Math.hypot(rally.players[1].x - plan.standX, rally.players[1].z - plan.standZ);
+          if (d < minStandDist) {
+            minStandDist = d;
+          }
+          if (arrivedTick < 0 && d <= 0.3) {
+            arrivedTick = t;
+          }
+        }
+        const simInput = allowSprint ? p2Input : { ...p2Input, sprint: false };
+        events = stepRally(rally, [IDLE_INPUT_FRAME, simInput], DT);
+        if (rally.players[1].stamina < minStamina) {
+          minStamina = rally.players[1].stamina;
+        }
+        if (events.some((ev) => ev.type === 'hit' && ev.hitter === 1)) {
+          hit = true;
+          break;
+        }
+        if (rally.shuttle.state === 'grounded') {
+          break;
+        }
+      }
+      return {
+        sprintTicks,
+        hit,
+        grounded: rally.shuttle.state === 'grounded',
+        arrivedTick,
+        minStandDist,
+        minStamina,
+      };
+    };
+
+    const withSprint = runCornerClear('hard', true);
+    expect(withSprint.sprintTicks).toBeGreaterThan(10);
+    expect(withSprint.minStamina).toBeLessThan(STAMINA_MAX);
+    expect(withSprint.arrivedTick).toBeGreaterThanOrEqual(0);
+    expect(withSprint.minStandDist).toBeLessThanOrEqual(0.3);
+    expect(withSprint.hit).toBe(true);
+    expect(withSprint.grounded).toBe(false);
+
+    // Paired control case: stripping sprint causes the bot to miss the stand point and drop the shuttle
+    const withoutSprint = runCornerClear('hard', false);
+    expect(withoutSprint.arrivedTick).toBe(-1);
+    expect(withoutSprint.minStandDist).toBeGreaterThan(0.3);
+    expect(withoutSprint.hit).toBe(false);
+    expect(withoutSprint.grounded).toBe(true);
+
+    // Easy bot still never sprints on the 45° clear
+    const easyRun = runCornerClear('easy', true);
+    expect(easyRun.sprintTicks).toBe(0);
+    expect(easyRun.minStamina).toBe(STAMINA_MAX);
+  });
 });

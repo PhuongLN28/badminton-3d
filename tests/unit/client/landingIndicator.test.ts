@@ -122,6 +122,14 @@ describe('Gameplay predicted landing indicator (D-065)', () => {
       expect(Math.abs(predicted.x - ref.p.x)).toBeLessThanOrEqual(0.01);
       expect(Math.abs(predicted.z - ref.p.z)).toBeLessThanOrEqual(0.01);
 
+      // Hidden before crossing net + LANDING_INDICATOR_NET_PAST_M
+      expect(indicator.update('flying', c.p0.x * 0.5, c.p0.x, predicted)).toBe(false);
+      expect(indicator.isVisible()).toBe(false);
+      if (Math.abs(ref.p.x) >= 0.5) {
+        expect(indicator.update('flying', Math.sign(ref.p.x) * 0.1, c.p0.x, predicted)).toBe(false);
+        expect(indicator.isVisible()).toBe(false);
+      }
+
       const shuttleX = Math.sign(ref.p.x) * 0.5;
       const shown = indicator.update('flying', shuttleX, c.p0.x, predicted);
       expect(shown).toBe(true);
@@ -135,6 +143,10 @@ describe('Gameplay predicted landing indicator (D-065)', () => {
       expect(indicator.update('idle', 0, c.p0.x, predicted)).toBe(false);
       expect(indicator.isVisible()).toBe(false);
     }
+
+    // Same-side landing flight stays hidden even while flying
+    expect(indicator.update('flying', -1.5, -2.6, { x: -1.5, z: 0 })).toBe(false);
+    expect(indicator.isVisible()).toBe(false);
 
     indicator.dispose();
   });

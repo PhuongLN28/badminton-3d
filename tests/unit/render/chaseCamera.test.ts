@@ -150,6 +150,16 @@ describe('Chase Camera (GAME_SPEC §15.12)', () => {
         expect((pose.lookAt.x - pose.pos.x) * facing).toBeGreaterThan(0);
       }
     }
+
+    // Explicit lateral look direction check (Q turns left: -z for P1, +z for P2; E opposite)
+    computeChaseCamera({ x: -3, y: 0, z: 0 }, 1, CHASE_CAM_YAW_OFFSET_DEG, 2.0, pose);
+    expect(pose.lookAt.z - pose.pos.z).toBeLessThan(0);
+    computeChaseCamera({ x: -3, y: 0, z: 0 }, 1, -CHASE_CAM_YAW_OFFSET_DEG, 2.0, pose);
+    expect(pose.lookAt.z - pose.pos.z).toBeGreaterThan(0);
+    computeChaseCamera({ x: 3, y: 0, z: 0 }, -1, CHASE_CAM_YAW_OFFSET_DEG, 2.0, pose);
+    expect(pose.lookAt.z - pose.pos.z).toBeGreaterThan(0);
+    computeChaseCamera({ x: 3, y: 0, z: 0 }, -1, -CHASE_CAM_YAW_OFFSET_DEG, 2.0, pose);
+    expect(pose.lookAt.z - pose.pos.z).toBeLessThan(0);
   });
 
   it('P8-U08 Chế độ camera: C đổi chase <-> side; Local 2P luôn side (C bị bỏ qua); lưu và đọc cài đặt', () => {

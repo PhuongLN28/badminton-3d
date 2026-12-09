@@ -46,6 +46,8 @@ describe('Chạy nhanh và thể lực (GAME_SPEC §15.13)', () => {
     const expectedSprintSpeed = PLAYER_MAX_SPEED * SPRINT_SPEED_MULT; // 6.0 m/s
     expect(Math.abs(p1.vx)).toBeGreaterThanOrEqual(expectedSprintSpeed * 0.99);
     expect(Math.abs(p1.vx)).toBeLessThanOrEqual(expectedSprintSpeed * 1.01);
+    expect(Math.abs(p1.vx)).toBeGreaterThanOrEqual(6.0 * 0.99);
+    expect(Math.abs(p1.vx)).toBeLessThanOrEqual(6.0 * 1.01);
     expect(p1.stamina).toBeCloseTo(STAMINA_MAX - SPRINT_DRAIN_PER_S * 1.0, 6);
 
     // 2. Diagonal 2D sprint for 1 s (start at z = -2.5 so neither x nor z hits court bounds in 1 s)
@@ -58,6 +60,8 @@ describe('Chạy nhanh và thể lực (GAME_SPEC §15.13)', () => {
     const diagSpeed = Math.hypot(pDiag.vx, pDiag.vz);
     expect(diagSpeed).toBeGreaterThanOrEqual(expectedSprintSpeed * 0.99);
     expect(diagSpeed).toBeLessThanOrEqual(expectedSprintSpeed * 1.01);
+    expect(diagSpeed).toBeGreaterThanOrEqual(6.0 * 0.99);
+    expect(diagSpeed).toBeLessThanOrEqual(6.0 * 1.01);
     const headingDeg = (Math.atan2(pDiag.vz, pDiag.vx) * 180) / Math.PI;
     expect(Math.abs(headingDeg - 45)).toBeLessThanOrEqual(0.5);
     expect(pDiag.stamina).toBeCloseTo(STAMINA_MAX - SPRINT_DRAIN_PER_S * 1.0, 6);
