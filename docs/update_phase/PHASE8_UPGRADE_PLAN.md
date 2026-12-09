@@ -32,11 +32,11 @@
 PROGRESS ghi e2e 25/25 xanh (`P8-E02` 18.6 s). Không tái lập được hôm nay. `P6-E02` cũng chạy 30.1 s so với giới hạn 30 s.
 
 **Nguyên nhân gốc của `P8-E02` (đã đo, không phải lỗi game)**
-- `measureCanvasDiversity` ([tests/e2e/phase8.spec.ts:53-93](../tests/e2e/phase8.spec.ts)) truyền PNG của canvas vào `page.evaluate` bằng `Array.from(pngBytes)` (dòng 92).
+- `measureCanvasDiversity` ([tests/e2e/phase8.spec.ts:53-93](../../tests/e2e/phase8.spec.ts)) truyền PNG của canvas vào `page.evaluate` bằng `Array.from(pngBytes)` (dòng 92).
 - Trên cùng một trang: PNG 140 KiB mất 22.5–30.3 s bằng mảng số, 0.52–0.55 s bằng chuỗi base64. PNG 58 KiB: 4.7–7.8 s so với 0.30 s.
 - Chromium headless dựng bằng WebGL phần mềm, khoảng 9 fps (Chrome thật 60 fps), nên luồng chính bận làm việc truyền mảng chậm hơn nhiều.
 - `P8-E02` đo canvas hai lần (dòng 238 và 247). Hai lần cộng lại vượt 30 s.
-- Cùng mẫu mã ở [tests/e2e/phase6.spec.ts:70-101](../tests/e2e/phase6.spec.ts) (`P6-E01`). Hôm nay vẫn qua vì chỉ đo một lần.
+- Cùng mẫu mã ở [tests/e2e/phase6.spec.ts:70-101](../../tests/e2e/phase6.spec.ts) (`P6-E01`). Hôm nay vẫn qua vì chỉ đo một lần.
 
 ## 3. Ràng buộc bắt buộc
 
@@ -115,7 +115,7 @@ Tiêu chí đạt: `npm run check` xanh, **không test nào bị sửa**; `git d
 
 ### Gói E — Việc chuyển sang phase sau (chỉ ghi vào PROGRESS)
 
-- **Phase 12 (online)**: camera sau lưng đang bám cố định `players[0]` ([src/client/main.ts:180-186, 561-564](../src/client/main.ts)). Online phải chọn người chơi của mình.
+- **Phase 12 (online)**: camera sau lưng đang bám cố định `players[0]` ([src/client/main.ts:180-186, 561-564](../../src/client/main.ts)). Online phải chọn người chơi của mình.
 - **Phase 9**: file vượt ngưỡng ~300 dòng đang lớn dần: `config.ts` 1038, `keyframes.ts` 827, `main.ts` 664 dòng. Nên tách trước khi thêm rig thú bông.
 - Hằng số `1e-9` còn nằm rải rác ngoài Phase 8: `shotSolver.ts:143-144`, `solverModes.ts:61`, `resolveShot.ts:180` (Phase 7), `keyframes.ts:763` (Phase 6). Gom sau.
 - Cấp phát mỗi tick ở `keyboard.ts:386` (xem trên): đề xuất thêm `normalizeInputFrameInto(out, ...)`, làm khi có số đo.

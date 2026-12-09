@@ -427,7 +427,7 @@ Từ Phase 1 trở đi, "Definition of Done: như trên" cũng bao gồm điều
 | P8-U09 | Vòng điểm rơi | khi cầu `flying` chưa qua lưới 0.25 m hoặc bay cùng phía: ẩn; sau khi cầu qua lưới 0.25 m sang nửa sân đích (`flying`): hiện không cần debug, tâm vòng trùng điểm rơi `predictUntil` (±1 cm); cầu `grounded`/`idle`: ẩn (D-065, D-066) |
 | P8-U10 | Ánh xạ animation 2D | đứng yên → idle; vận tốc chủ yếu về lưới → run_forward; chủ yếu lùi → run_back; chủ yếu ngang → run_side (trái/phải đúng theo hướng mặt) ; cầu thấp xa tầm với khi vung → lunge; P6-U01 vẫn xanh |
 | P8-U11 | Bot chạy nhanh | Clear sâu tới góc xa: bot Khó bật `sprint` khi không kịp và tới điểm đứng trước khi cầu tới; bot Dễ không bao giờ bật `sprint` |
-| P8-E01 | PvE điều khiển chính | ↑ 500 ms → P1 x tăng; → 500 ms → P1 z tăng; `Space` → y > 0; tung cầu cao (hook) + `Space` rồi `A` đúng lúc → `hit` SMASH; 0 `console.error` |
+| P8-E01 | PvE điều khiển chính | ↑ 500 ms → P1 x tăng; → 500 ms → P1 z tăng; `Space` → y > 0; trong trận PvE, P2 giao cao rồi P1 `Space` + `A` đúng lúc → `hit` SMASH (không dùng hook tung cầu vì hook sân tập chỉ chạy ở MENU, D-025, D-067); 0 `console.error` |
 | P8-E02 | Đổi camera | `C` → hook báo `cameraMode` từ `chase` sang `side` và ngược lại; ảnh canvas không trống ở cả hai chế độ |
 | P8-E03 | Chạy nhanh trên HUD | giữ `Shift` + ↑ 1 s → `players[0]` tốc độ > 5.5 m/s, `stamina-p1` giảm |
 
