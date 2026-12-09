@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (đã xong Phase 7, chờ duyệt sang Phase 8 — Camera sau lưng và điều khiển mới) |
-| Phase đã xong | 7 |
-| Tag gần nhất | `phase-7-done` |
+| Phase đang làm | — (đã xong Phase 8, chờ duyệt sang Phase 9 — Nhân vật thú bông Minh và Lan) |
+| Phase đã xong | 8 |
+| Tag gần nhất | `phase-8-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -24,13 +24,76 @@
 | 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
 | 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
-| 8 Camera sau lưng, điều khiển | ⬜ | – | – | – |
+| 8 Camera sau lưng, điều khiển | ✅ | 11/11 | 3/3 | 2026-12-09 |
 | 9 Nhân vật Minh, Lan | ⬜ | – | – | – |
 | 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
 | 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 8 — Camera sau lưng (góc nhìn thứ 3) và điều khiển mới — 2026-12-09
+
+**Đã làm**
+- **WP1** (`9660a23`): thêm hằng số GAME_SPEC §15.12–§15.13 (`CHASE_CAM_BACK_M = 4.2`, `CHASE_CAM_HEIGHT_M = 2.6`, `CHASE_CAM_SHOULDER_M = 0.4`, `CHASE_CAM_PITCH_DEG = 12`, `CHASE_CAM_FOV_DEG = 60`, `CHASE_CAM_HIGH_SHUTTLE_Y = 6.0`, `CHASE_CAM_HIGH_EXTRA_BACK_M = 1.5`, `CHASE_CAM_YAW_OFFSET_DEG = 30`, `CHASE_CAM_SHAKE_S = 0.08`, `SPRINT_SPEED_MULT = 1.2`, `STAMINA_MAX = 1.0`, `SPRINT_DRAIN_PER_S = 0.25`, `STAMINA_REGEN_PER_S = 0.15`, `STAMINA_SPRINT_RESUME = 0.2` trong `src/shared/config.ts`), kiểu `CameraMode`, `stamina` trên `PlayerSnapshot`, `canSprint` trên `AiDifficultyParams`, `getCameraMode()` trên `BadmintonTestHooks` (`src/shared/types.ts`), mô phỏng thể lực thuần `+ - * /` (`src/shared/player/stamina.ts`), tích hợp `stepPlayer` (`src/shared/player/playerSim.ts`) và hồi đầy thể lực tại `resetRallyForServe` (`src/shared/match/rallyState.ts`, `P8-U06`, `P8-U07`), đồng bộ `simHost.ts`.
+- **WP2** (`fa67fb6`): toán học thuần `computeChaseCamera` + làm mượt damping + `Q`/`E` + `resolveEffectiveCameraMode` (`src/client/render/chaseCamera.ts`, `P8-U01`..`P8-U03`, `P8-U08`), mở rộng `createSideCamera` thành bộ điều khiển đa chế độ `chase` / `side` / `closeup` kèm chuyển FOV `60° ↔ 40°` và rung smash (`src/client/render/camera.ts`), `cameraRelativeToWorld` và bộ phím PvE theo camera + `Q`/`E` (`src/client/input/keyboard.ts`, `P8-U04`, `P8-U05`), dự đoán điểm rơi bằng `predictUntil` (`src/client/render/landingIndicator.ts`, `P8-U09`), lưu bền `cameraMode` trong `settingsStore.ts` (`P6-U06`).
+- **WP3** (`bf7c173`): ước tính thời gian chạy có sprint và chọn ứng viên trong `src/shared/ai/predictor.ts`, AI Thường/Khó bật `sprint` có trễ hysteresis (Dễ không bao giờ sprint, giữ nguyên cách ly `P5-U08`) trong `src/shared/ai/bot.ts` (`P8-U11`), bổ sung animation `run_side_left` / `run_side_right` / `lunge` kèm FK đầu vợt vào `HITBOX_UNDERHAND` (`src/client/anim/{types,stateMachine,keyframes,animController}.ts`, `src/client/render/playerMesh.ts`, `P8-U10`).
+- **WP4** (`7879423`): thanh thể lực `stamina-p1`/`stamina-p2` và nhãn chế độ camera `hud-camera-mode` (`src/client/ui/hud.ts`, `matchUi.ts`, `matchUi.css`), chọn `Camera mặc định` trong `settingsScreen.ts`, cập nhật bảng phím `Shift` / `Q`/`E` / `C` trong `guideScreen.ts` & `vi.ts` (`P6-U07`), lọc `projected.z in [-1, 1]` ở `offscreenIndicator.ts`, dòng `Camera` trong `debugOverlay.ts`, nối phím `C`, yaw camera trực tiếp, và hook `getCameraMode()` (`appWiring.ts`, `testHooks.ts`, `main.ts`), kèm E2E `tests/e2e/phase8.spec.ts` (`P8-E01`..`P8-E03`).
+
+**Kết quả test**
+
+| ID | Mô tả ngắn | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P8-U01 | Vị trí camera sau lưng | ✅ | P1 `(-3, 0, 0)` → `(-7.2, 2.6, +0.4)`, pitch `-12.0°` (±0.1°), FOV `60°`; P2 `(3, 0, 0)` → `(7.2, 2.6, -0.4)` (`chaseCamera.test.ts`) |
+| P8-U02 | Cầu cao (`y > 6 m`) | ✅ | Cầu `y = 7 m` → camera lùi `-8.7 m` và ngẩng lên; xuống `5.5 m` quay về `-7.2 m`; mọi bước `1/60 s` nhảy `<= 0.2 m` và hội tụ trong `<= 0.01 m` |
+| P8-U03 | Xoay `Q`/`E` | ✅ | `Q` → `+30°`, `E` → `-30°`; thả `0.5 s` (`30` frame) → `< 1°`; hướng nhìn luôn cùng dấu `facing` trên toàn dải `[-30°, +30°]` |
+| P8-U04 | Phím theo camera | ✅ | `cameraRelativeToWorld`: P1 yaw `0` `↑ → (+1, 0)`, `→ → (0, +1)`; P2 `↑ → (-1, 0)`, `→ → (0, -1)`; P1 yaw `+30°` `↑ → (0.866, -0.5)` (±0.001); chéo dài `1` (`controls3d.test.ts`) |
+| P8-U05 | Aim từ phím | ✅ | Giữ `↑/↓/←/→` + bấm `A`/`S` → `aim = ±1`, `aimSide = ±1` đúng cho cả P1 và P2 |
+| P8-U06 | Chạy nhanh & thể lực | ✅ | `sprint` 1 s → `|v| = 6.0 m/s` (±1%), thể lực giảm `0.25/s`; về `0` khóa sprint & tốc độ về `5.0 m/s` tới `0.20`; nhả → hồi `0.15/s`; đứng yên & trên không không tiêu (`stamina.test.ts`) |
+| P8-U07 | Thể lực bền & tất định | ✅ | Luôn trong `[0, 1]`, chống `NaN`/âm, tất định `2000` tick, hồi đầy tại `SERVE_SETUP`, giữ nguyên đường chạy `5.0 m/s` khi `!sprint` |
+| P8-U08 | Chế độ camera | ✅ | `C` đổi `chase ↔ side` ở PvE/Online; Local 2P & MENU khóa `'side'` (`C` bỏ qua); `settingsStore` lưu và nạp lại bền vững |
+| P8-U09 | Vòng điểm rơi | ✅ | Hiển thị không cần debug khi cầu bay qua lưới (theo D-065), tâm khớp `predictUntil` trong `<= 0.01 m`; ẩn khi `grounded`/`idle` (`landingIndicator.test.ts`) |
+| P8-U10 | Animation 2D & `lunge` | ✅ | `idle`, `run_forward`, `run_back`, `run_side_left`/`run_side_right` theo `facing`, `lunge` khi vung `underhand` thấp xa (`<= 1.0 m`, `>= 0.75 m`) kèm FK trong `HITBOX_UNDERHAND`; `P6-U01` giữ nguyên (`anim2d.test.ts`) |
+| P8-U11 | Bot chạy nhanh | ✅ | Clear chéo góc xa: bot Khó & Thường bật `sprint`, Khó tới điểm đứng `<= 0.30 m` và đánh trả; bot Dễ `0` lần bật `sprint` (`botSprint.test.ts`) |
+| P8-E01 | PvE điều khiển chính | ✅ | `↑` 500 ms tăng `x`, `→` 500 ms tăng `z`, `Space` nhảy (`y > 0.5`), nhảy + `A` tạo `hit` `SMASH`, `0 console.error` (`phase8.spec.ts`, `8.6 s`) |
+| P8-E02 | Đổi camera `C` | ✅ | `C` đổi `chase ↔ side` (`hud-camera-mode`), Local 2P khóa `'side'`, canvas không trống ở cả hai góc nhìn (`18.6 s`) |
+| P8-E03 | Chạy nhanh trên HUD | ✅ | `Shift + ↑` 1 s → tốc độ `> 5.5 m/s`, `stamina-p1` giảm `> 0.15` (`aria-valuenow < 85`), nhả phím hồi lại (`4.0 s`) |
+
+**Test cũ cập nhật tối thiểu (giữ nguyên ID, không nới ngưỡng)**
+- `P6-U06` (`tests/unit/ui/settingsStore.test.ts`): bổ sung trường mới `cameraMode` vào đối tượng cấu hình kiểm tra lưu/đọc và fallback.
+- Các fixture `PlayerSnapshot` trong `tests/unit/ai/{ai3d,bot,noCheat}.test.ts`, `tests/unit/input/inputFrame.test.ts` và `tests/integration/{botVsBot,botVsBot3d}.test.ts`: thêm trường `stamina` mới của interface `PlayerSnapshot`.
+
+Tổng cổng: `npm run check` **199/199 xanh (59 file)** (`P3-U20` median `1.323 / 1.744 / 2.371 ms`; `P5-U09` Khó vs Khó `4.90` cú/pha, Khó vs Dễ `30/30`; `P7-U19` Khó vs Khó `5.15` cú/pha, Khó vs Dễ `30/30`) · `npm run test:e2e` **25/25 xanh (`2.5` phút)** · `npm run build` xanh: JS `201.27 kB` gzip (`747.60 kB` raw), CSS `2.56 kB` gzip (`9.44 kB` raw) · `git diff phase-7-done -- tests/fixtures` trống · `0 console.error`, `0 pageerror`.
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1&test=1`, WebGL thật)
+
+| Trận PvE (5 điểm, 1 ván) | Camera | Tỷ số (P1–Máy) | FPS (`debug-fps`) | Nhận xét đoán điểm rơi & điều khiển |
+|---|---|---|---|---|
+| 1. Dễ (`easy`) | Sau lưng (`chase`) | `0–5` | `60.0` | Nhìn rõ hướng trái/phải từ sau lưng; ước lượng độ sâu dựa nhiều vào vòng điểm rơi xanh và bóng cầu dưới sàn |
+| 2. Thường (`normal`) | Sau lưng (`chase`) | `0–5` | `59.5–60.0` (min `54.2`) | Pha dài nhất `7` cú; cầu Clear tới `y = 10.55 m` camera lùi và ngẩng mượt giữ trọn cầu |
+| 3. Khó (`hard`) | Sau lưng (`chase`) | `0–5` | `60.0` (min `58.0`) | `Q`/`E` xoay `±30°` và tự hồi giữa mượt; `Shift` rút `stamina-p1` (`100% → 82%`) rồi hồi (`97%`) |
+| 4. Thường (`normal`, đối chiếu) | Ngang sân (`side`) | `0–5` | `60.0` (min `58.0`) | Đọc quỹ đạo cao/thấp và độ sâu `x` tức thì hơn; bù lại chiều ngang `z` bị nén theo trục nhìn nên vẫn cần vòng điểm rơi |
+
+- [x] **Camera sau lưng (`chase`) & điều khiển**: luôn thấy sân đối thủ, không chóng mặt; `Q`/`E` xoay `±30°` rồi thả tự về giữa; cầu Clear cao > `6 m` camera lùi thêm `1.5 m` và ngẩng lên; `Shift` chạy nhanh giảm thanh thể lực và hồi khi nhả; `C` chuyển `Sau lưng ↔ Ngang sân` giữa trận không lỗi (`0 console.error`).
+- Bằng chứng xác thực từ host (`BROWSER_HOST_FACTS`): `C:\Users\Admin\.gemini\antigravity\brain\e068790e-bd13-4b01-867b-82108e0c7baa\browser_evidence\e2a8b1a5-0a48-43d8-b1b2-8c85194cf16e\final_step_31.png` (màn kết quả `0–5` PvE Thường trên nền camera sau lưng, `FPS 60.0`, thanh thể lực P1/Máy và badge `Camera: Sau lưng (C)`).
+
+**Người dùng nên tự thử**
+- Chạy `npm run dev`, mở `http://localhost:5173/?debug=1`:
+  - Chọn **Chơi với máy** (thử `Dễ` / `Thường` / `Khó`): camera mặc định là góc nhìn thứ 3 sau lưng P1 (`Sau lưng`).
+  - Dùng `↑↓←→` để chạy theo hướng camera, `Space` nhảy, `A` đánh cao / nhảy đập, `S` đánh sát lưới, giữ `Shift` để chạy nhanh (xem thanh thể lực dưới tên ở góc trên), giữ `Q`/`E` để liếc sang hai bên ±30°, bấm `C` giữa trận để so sánh trực tiếp với camera ngang sân.
+  - Vào **Cài đặt** → **Camera mặc định** để thử lưu `Sau lưng` / `Ngang sân`, tải lại trang kiểm tra bền vững, và xem bảng phím cập nhật trong **Hướng dẫn**.
+
+**Lỗi đã biết / nợ kỹ thuật**
+- Tiếp tục dùng người que Phase 6 (nhân vật gấu Minh / thỏ Lan làm ở Phase 9).
+- Một số file vượt ngưỡng ~300 dòng (`src/shared/config.ts`, `src/client/main.ts`, `src/client/anim/keyframes.ts`, `src/shared/ai/bot.ts`, `src/shared/ai/predictor.ts`, `src/client/ui/matchUi.css`) — giữ ghi nhận để tách gọn khi phù hợp.
+
+**Lệch so với spec**
+- Không phát sinh sai lệch mới: `P8-U09` giữ nguyên rule hiện vòng điểm rơi sau khi cầu qua lưới theo `D-065` đã duyệt ngày 2026-12-09; `P8-E01` dựng tình huống đập nhảy từ giao cầu PvE để giữ rule sandbox MENU của `D-025`.
+
+**Chuyển sang phase sau**
+- Phase 9 — Nhân vật thú bông: gấu Minh và thỏ Lan (`src/shared/characters.ts`, `src/client/render/characters/{toonMaterial,bear,rabbit}.ts`, keyframe tay chân ngắn, animation tai & ăn mừng riêng, màn chọn nhân vật và màu áo).
 
 ---
 
