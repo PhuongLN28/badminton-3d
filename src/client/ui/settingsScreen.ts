@@ -1,5 +1,5 @@
 import { GAME_SPEED_PRESETS } from '@shared/config';
-import type { GameSpeedPreset, GamesToWin, PointsToWin } from '@shared/types';
+import type { CameraMode, GameSpeedPreset, GamesToWin, PointsToWin } from '@shared/types';
 import { createEl, setVisible } from './domUtil';
 import { VI } from './i18n/vi';
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from './settingsStore';
@@ -185,6 +185,14 @@ export function createSettingsScreen(
   const shadowsToggle = createToggleRow(VI.settings.shadowsLabel, 'settings-shadows', () =>
     emitChange({ shadowsEnabled: !current.shadowsEnabled }),
   );
+  const cameraGroup = createChoiceButtons<CameraMode>(
+    VI.settings.cameraLabel,
+    [
+      { value: 'chase', testId: 'settings-camera-chase', text: VI.settings.cameraChase },
+      { value: 'side', testId: 'settings-camera-side', text: VI.settings.cameraSide },
+    ],
+    (cameraMode) => emitChange({ cameraMode }),
+  );
   const debugToggle = createToggleRow(VI.settings.debugLabel, 'settings-debug', () =>
     emitChange({ debugEnabled: !current.debugEnabled }),
   );
@@ -211,6 +219,7 @@ export function createSettingsScreen(
     speedGroup.root,
     masterSlider.root,
     sfxSlider.root,
+    cameraGroup.root,
     shadowsToggle.root,
     debugToggle.root,
     actions,
@@ -225,6 +234,7 @@ export function createSettingsScreen(
     speedGroup.refresh(current.gameSpeed);
     masterSlider.setVal(current.masterVolume);
     sfxSlider.setVal(current.sfxVolume);
+    cameraGroup.refresh(current.cameraMode);
     shadowsToggle.setOn(current.shadowsEnabled);
     debugToggle.setOn(current.debugEnabled);
   };

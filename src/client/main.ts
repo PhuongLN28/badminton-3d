@@ -2,25 +2,39 @@ import './ui/styles.css';
 import {
   CAMERA_SHAKE_SMASH_AMPLITUDE_M,
   CAMERA_SHAKE_SMASH_DURATION_S,
+  CHASE_CAM_SHAKE_S,
   DEFAULT_GAME_SPEED,
   DT,
   MAX_FRAME_DELTA,
 } from '@shared/config';
 import { copyQuatOut, quatIdentity, slerpQuatOut } from '@shared/math/quat';
 import { copyOut, length, lerpOut, vec3 } from '@shared/math/vec3';
-import { simulateFlight } from '@shared/physics/flight';
-import type { PhysicsConfig, ShuttleState } from '@shared/physics/shuttle';
+import type { PhysicsConfig } from '@shared/physics/shuttle';
 import { isInBounds } from '@shared/rules/rallyJudge';
-import type { MatchPhase, PlayerIndex, Quat, ReadonlyVec3, SwingKind, SwingPhase, Vec3 } from '@shared/types';
+import type {
+  CameraMode,
+  MatchPhase,
+  PlayerIndex,
+  Quat,
+  ReadonlyVec3,
+  SwingKind,
+  SwingPhase,
+  Vec3,
+} from '@shared/types';
 import { attachGlobalInput, createMatchBridge, wireTestHooks } from './appWiring';
 import { attachAudioUnlock, createAudioManager } from './audio/audioManager';
 import { KeyboardInputController, attachKeyboardListeners } from './input/keyboard';
 import { GameLoop } from './loop';
 import { createAiDebug } from './render/aiDebug';
 import { createSideCamera } from './render/camera';
+import {
+  canToggleCameraMode,
+  resolveEffectiveCameraMode,
+  togglePreferredCameraMode,
+} from './render/chaseCamera';
 import { createDebugDraw } from './render/debugDraw';
 import { createHitboxDebug } from './render/hitboxDebug';
-import { createLandingIndicator } from './render/landingIndicator';
+import { createLandingIndicator, predictShuttleLanding } from './render/landingIndicator';
 import { createPlayerMesh, type PlayerVisualInput } from './render/playerMesh';
 import { createArenaScene } from './render/scene';
 import { createShuttleMesh } from './render/shuttleMesh';
@@ -48,6 +62,8 @@ interface MutableVisualInput {
   swingElapsedTicks: number;
   matchPhase: MatchPhase;
   outcome: 'win' | 'lose' | null;
+  shuttleY: number;
+  shuttleHorizDistM: number;
 }
 
 function createVisualInput(facing: 1 | -1): MutableVisualInput {
@@ -61,6 +77,8 @@ function createVisualInput(facing: 1 | -1): MutableVisualInput {
     swingElapsedTicks: 0,
     matchPhase: 'MENU',
     outcome: null,
+    shuttleY: 0,
+    shuttleHorizDistM: 0,
   };
 }
 
@@ -78,22 +96,6 @@ function outcomeForPlayer(
   return winner === idx ? 'win' : 'lose';
 }
 
-function computePredictedLanding(
-  shuttle: Readonly<ShuttleState>,
-  cfg: Readonly<PhysicsConfig>,
-): { x: number; z: number } | null {
-  if (shuttle.state !== 'flying' || !cfg.gravityEnabled) {
-    return null;
-  }
-  const res = simulateFlight(shuttle.pos, shuttle.vel, {
-    collideNet: cfg.collideNet,
-    gravityEnabled: cfg.gravityEnabled,
-    dragEnabled: cfg.dragEnabled,
-    vt: cfg.vt,
-  });
-  return res.landed ? res.land : null;
-}
-
 function bootstrap(): void {
   const container = document.getElementById('app');
   if (!container) {
@@ -104,17 +106,17 @@ function bootstrap(): void {
   const urlDebug = params.get('debug') === '1';
   const savedSettings = loadSettings();
   const initialDebugVisible = urlDebug || savedSettings.debugEnabled;
-  const initialSettings: GameSettings = { ...savedSettings };
+  let currentSettings: GameSettings = { ...savedSettings };
 
   const host = createSimHost();
-  host.setGameSpeed(initialSettings.gameSpeed);
+  host.setGameSpeed(currentSettings.gameSpeed);
   const match = host.match.state;
   const rally = host.rally;
   const shuttle = rally.shuttle;
   let flightElapsedS = 0;
 
   const arena = createArenaScene(container);
-  arena.setShadowsEnabled(initialSettings.shadowsEnabled);
+  arena.setShadowsEnabled(currentSettings.shadowsEnabled);
   const p1Mesh = createPlayerMesh(0, 1);
   const p2Mesh = createPlayerMesh(1, -1);
   p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, rally.players[0].z);
@@ -154,10 +156,36 @@ function bootstrap(): void {
   const offscreenIndicator = createOffscreenIndicator(container, VI.hud.offscreenArrow);
 
   const audio = createAudioManager({
-    masterVolume: initialSettings.masterVolume,
-    sfxVolume: initialSettings.sfxVolume,
+    masterVolume: currentSettings.masterVolume,
+    sfxVolume: currentSettings.sfxVolume,
   });
   const detachAudioUnlock = attachAudioUnlock(window, audio);
+
+  const p1InterpPos: Vec3 = vec3(rally.players[0].x, rally.players[0].y, rally.players[0].z);
+  const chaseTargetScratch = {
+    playerPos: p1InterpPos,
+    facing: 1 as 1 | -1,
+    yawIntent: 0 as -1 | 0 | 1,
+    snap: false,
+  };
+  let chaseSnapPending = true;
+
+  const getActiveCameraMode = (): CameraMode =>
+    resolveEffectiveCameraMode(currentSettings.cameraMode, match.phase, match.cfg.mode);
+
+  const updateCameraImmediately = (snap: boolean): void => {
+    const mode = getActiveCameraMode();
+    sideCamera.setGameplayMode(mode, snap);
+    keyboard.setCameraMode(mode);
+    chaseTargetScratch.playerPos.x = rally.players[0].x;
+    chaseTargetScratch.playerPos.y = rally.players[0].y;
+    chaseTargetScratch.playerPos.z = rally.players[0].z;
+    chaseTargetScratch.facing = rally.players[0].facing;
+    chaseTargetScratch.yawIntent = keyboard.getCameraYawIntent();
+    chaseTargetScratch.snap = snap;
+    sideCamera.update(shuttle.pos, shuttle.state === 'flying', 1.0, chaseTargetScratch);
+    chaseTargetScratch.snap = false;
+  };
 
   let flightLaunchX = 0;
   const predictedLandScratch = { x: 0, z: 0 };
@@ -178,7 +206,7 @@ function bootstrap(): void {
   const beginTrackedFlight = (startPos: ReadonlyVec3): void => {
     flightElapsedS = 0;
     flightLaunchX = startPos.x;
-    const predicted = computePredictedLanding(shuttle, rally.physicsCfg);
+    const predicted = predictShuttleLanding(shuttle, rally.physicsCfg);
     if (predicted !== null) {
       predictedLandScratch.x = predicted.x;
       predictedLandScratch.z = predicted.z;
@@ -196,7 +224,7 @@ function bootstrap(): void {
   const snapShuttleVisuals = (): void => {
     beginTrackedFlight(shuttle.pos);
     shuttleMesh.updateTransform(shuttle.pos, shuttle.quat, true);
-    sideCamera.update(shuttle.pos, true, 1.0);
+    updateCameraImmediately(true);
   };
 
   const launchShuttle = (
@@ -224,6 +252,7 @@ function bootstrap(): void {
     vfx.clear();
     p1Mesh.resetAnimation();
     p2Mesh.resetAnimation();
+    chaseSnapPending = true;
   };
 
   const shuttleLabGui = createShuttleLabGui(initialDebugVisible, {
@@ -237,7 +266,7 @@ function bootstrap(): void {
     onReverseVelocity: () => {
       if (host.reverseShuttle()) {
         flightLaunchX = shuttle.pos.x;
-        setTrackedPredictedLand(computePredictedLanding(shuttle, rally.physicsCfg));
+        setTrackedPredictedLand(predictShuttleLanding(shuttle, rally.physicsCfg));
       }
     },
     onClearTrail: () => {
@@ -252,7 +281,7 @@ function bootstrap(): void {
     },
     onChangeCameraMode: (mode) => {
       sideCamera.setMode(mode);
-      sideCamera.update(shuttle.pos, shuttle.state === 'flying', 1.0);
+      updateCameraImmediately(true);
     },
   });
 
@@ -267,29 +296,48 @@ function bootstrap(): void {
   const keyboard = new KeyboardInputController();
   const detachKeyboard = attachKeyboardListeners(window, keyboard, document);
 
-  let prevDebugSetting = initialSettings.debugEnabled;
+  let prevDebugSetting = currentSettings.debugEnabled;
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
-    initialSettings,
+    initialSettings: currentSettings,
+    getCameraMode: getActiveCameraMode,
     onUiClick: () => {
       audio.unlock();
       audio.play('ui_click');
     },
     onSettingsChange: (next) => {
-      saveSettings(next);
-      host.setGameSpeed(next.gameSpeed);
-      audio.setMasterVolume(next.masterVolume);
-      audio.setSfxVolume(next.sfxVolume);
-      arena.setShadowsEnabled(next.shadowsEnabled);
-      if (next.debugEnabled !== prevDebugSetting) {
-        prevDebugSetting = next.debugEnabled;
-        setAllDebugVisible(next.debugEnabled);
+      currentSettings = { ...next };
+      saveSettings(currentSettings);
+      host.setGameSpeed(currentSettings.gameSpeed);
+      audio.setMasterVolume(currentSettings.masterVolume);
+      audio.setSfxVolume(currentSettings.sfxVolume);
+      arena.setShadowsEnabled(currentSettings.shadowsEnabled);
+      if (currentSettings.debugEnabled !== prevDebugSetting) {
+        prevDebugSetting = currentSettings.debugEnabled;
+        setAllDebugVisible(currentSettings.debugEnabled);
       }
+      updateCameraImmediately(true);
     },
   });
-  const refreshMatch = (): void => {
-    bridge.refresh();
-    keyboard.setProfile(match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local');
+  let lastSyncedCamMode: CameraMode = getActiveCameraMode();
+  const syncCameraAndControls = (): void => {
+    const profile = match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local';
+    keyboard.setProfile(profile);
+    const activeCam = getActiveCameraMode();
+    keyboard.setCameraMode(activeCam);
+    if (activeCam !== lastSyncedCamMode) {
+      lastSyncedCamMode = activeCam;
+      chaseSnapPending = true;
+      sideCamera.setGameplayMode(activeCam, true);
+    } else {
+      sideCamera.setGameplayMode(activeCam, false);
+    }
   };
+  const refreshMatch = (): void => {
+    syncCameraAndControls();
+    bridge.refresh();
+  };
+  syncCameraAndControls();
+  updateCameraImmediately(true);
 
   let viewportWidthPx = container.clientWidth || window.innerWidth;
   const onResize = (): void => {
@@ -317,6 +365,23 @@ function bootstrap(): void {
     onTabHidden: () => {
       host.pause();
       refreshMatch();
+    },
+    onToggleCamera: () => {
+      if (!canToggleCameraMode(match.phase, match.cfg.mode)) {
+        return;
+      }
+      const nextPreferred = togglePreferredCameraMode(
+        currentSettings.cameraMode,
+        match.phase,
+        match.cfg.mode,
+      );
+      if (nextPreferred !== currentSettings.cameraMode) {
+        currentSettings = { ...currentSettings, cameraMode: nextPreferred };
+        saveSettings(currentSettings);
+        bridge.ui.syncSettings(currentSettings);
+        updateCameraImmediately(true);
+        refreshMatch();
+      }
     },
   });
 
@@ -346,6 +411,7 @@ function bootstrap(): void {
     shuttle: hudShuttleData,
     swings: rally.swings,
     aiPlan: null,
+    cameraMode: getActiveCameraMode(),
   };
   let lastRenderNowMs = 0;
 
@@ -353,7 +419,8 @@ function bootstrap(): void {
     // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
     autoPauseOnHide: false,
     onStep: () => {
-      keyboard.setProfile(match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local');
+      syncCameraAndControls();
+      keyboard.setCameraYawDeg(sideCamera.getCurrentYawDeg());
       const frames = keyboard.consumeFrames();
       if (match.phase === 'PAUSED') {
         return;
@@ -384,11 +451,13 @@ function bootstrap(): void {
           vfx.spawnHitSparks(ev.contact, isSmash, ev.timing === 'PERFECT');
           if (isSmash) {
             vfx.spawnSmashStreak(ev.contact, ev.v0);
-            sideCamera.triggerShake(CAMERA_SHAKE_SMASH_DURATION_S, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
+            const shakeS =
+              getActiveCameraMode() === 'chase' ? CHASE_CAM_SHAKE_S : CAMERA_SHAKE_SMASH_DURATION_S;
+            sideCamera.triggerShake(shakeS, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
           }
           flightRestarted = true;
         } else if (ev.type === 'netHit') {
-          setTrackedPredictedLand(computePredictedLanding(shuttle, rally.physicsCfg));
+          setTrackedPredictedLand(predictShuttleLanding(shuttle, rally.physicsCfg));
         } else if (ev.type === 'land') {
           flightElapsedS += ev.subTickFraction * stepDtS;
           hasPredictedLand = false;
@@ -419,16 +488,26 @@ function bootstrap(): void {
       const p2Prev = prevPlayers[1];
       const p2Curr = rally.players[1];
 
-      p1Mesh.setPosition(
-        p1Prev.x + (p1Curr.x - p1Prev.x) * alpha,
-        p1Prev.y + (p1Curr.y - p1Prev.y) * alpha,
-        p1Prev.z + (p1Curr.z - p1Prev.z) * alpha,
-      );
-      p2Mesh.setPosition(
-        p2Prev.x + (p2Curr.x - p2Prev.x) * alpha,
-        p2Prev.y + (p2Curr.y - p2Prev.y) * alpha,
-        p2Prev.z + (p2Curr.z - p2Prev.z) * alpha,
-      );
+      p1InterpPos.x = p1Prev.x + (p1Curr.x - p1Prev.x) * alpha;
+      p1InterpPos.y = p1Prev.y + (p1Curr.y - p1Prev.y) * alpha;
+      p1InterpPos.z = p1Prev.z + (p1Curr.z - p1Prev.z) * alpha;
+      const p2InterpX = p2Prev.x + (p2Curr.x - p2Prev.x) * alpha;
+      const p2InterpY = p2Prev.y + (p2Curr.y - p2Prev.y) * alpha;
+      const p2InterpZ = p2Prev.z + (p2Curr.z - p2Prev.z) * alpha;
+
+      p1Mesh.setPosition(p1InterpPos.x, p1InterpPos.y, p1InterpPos.z);
+      p2Mesh.setPosition(p2InterpX, p2InterpY, p2InterpZ);
+
+      const held = match.shuttleHeld;
+      if (shuttle.state === 'flying' || held) {
+        lerpOut(host.prevShuttle.pos, shuttle.pos, alpha, interpShuttlePos);
+        slerpQuatOut(host.prevShuttle.quat, shuttle.quat, alpha, interpShuttleQuat);
+      } else {
+        copyOut(shuttle.pos, interpShuttlePos);
+        copyQuatOut(shuttle.quat, interpShuttleQuat);
+      }
+      const shuttleVisible = shuttle.state !== 'idle' || held;
+      shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
 
       const nowMs = performance.now();
       const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
@@ -444,6 +523,11 @@ function bootstrap(): void {
       p1Vis.swingElapsedTicks = rally.swings[0].elapsedTicks;
       p1Vis.matchPhase = match.phase;
       p1Vis.outcome = outcomeForPlayer(0, match.lastRallyWinner, match.phase);
+      p1Vis.shuttleY = interpShuttlePos.y;
+      p1Vis.shuttleHorizDistM = Math.hypot(
+        interpShuttlePos.x - p1InterpPos.x,
+        interpShuttlePos.z - p1InterpPos.z,
+      );
       p1Mesh.updateAnimation(
         p1Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -460,6 +544,11 @@ function bootstrap(): void {
       p2Vis.swingElapsedTicks = rally.swings[1].elapsedTicks;
       p2Vis.matchPhase = match.phase;
       p2Vis.outcome = outcomeForPlayer(1, match.lastRallyWinner, match.phase);
+      p2Vis.shuttleY = interpShuttlePos.y;
+      p2Vis.shuttleHorizDistM = Math.hypot(
+        interpShuttlePos.x - p2InterpX,
+        interpShuttlePos.z - p2InterpZ,
+      );
       p2Mesh.updateAnimation(
         p2Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -468,19 +557,20 @@ function bootstrap(): void {
         matchPaused,
       );
 
-      const held = match.shuttleHeld;
-      if (shuttle.state === 'flying' || held) {
-        lerpOut(host.prevShuttle.pos, shuttle.pos, alpha, interpShuttlePos);
-        slerpQuatOut(host.prevShuttle.quat, shuttle.quat, alpha, interpShuttleQuat);
-      } else {
-        copyOut(shuttle.pos, interpShuttlePos);
-        copyQuatOut(shuttle.quat, interpShuttleQuat);
-      }
-      const shuttleVisible = shuttle.state !== 'idle' || held;
-      shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
-
       const cameraDtS = stats.paused ? 1.0 : Math.min(MAX_FRAME_DELTA, Math.max(DT, rawRenderDtS));
-      sideCamera.update(interpShuttlePos, shuttle.state === 'flying', cameraDtS);
+      chaseTargetScratch.playerPos.x = p1InterpPos.x;
+      chaseTargetScratch.playerPos.y = p1InterpPos.y;
+      chaseTargetScratch.playerPos.z = p1InterpPos.z;
+      chaseTargetScratch.facing = p1Curr.facing;
+      chaseTargetScratch.yawIntent = keyboard.getCameraYawIntent();
+      chaseTargetScratch.snap = chaseSnapPending;
+      chaseSnapPending = false;
+      sideCamera.update(
+        interpShuttlePos,
+        shuttle.state === 'flying',
+        cameraDtS,
+        chaseTargetScratch,
+      );
       vfx.update(matchPaused ? 0 : clampedRenderDtS);
       offscreenIndicator.update(
         interpShuttlePos,
@@ -525,6 +615,7 @@ function bootstrap(): void {
       hudShuttleData.speedMs = length(shuttle.vel);
       hudShuttleData.state = shuttle.state;
       overlayData.aiPlan = aiPlan;
+      overlayData.cameraMode = getActiveCameraMode();
       debugOverlay.update(overlayData);
     },
   });
@@ -536,6 +627,7 @@ function bootstrap(): void {
     launchToss,
     afterControl: refreshMatch,
     getAudioState: () => audio.getState(),
+    getCameraMode: getActiveCameraMode,
   });
 
   window.addEventListener(

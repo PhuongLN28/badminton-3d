@@ -1,6 +1,6 @@
 import type { BotDebugPlan } from '@shared/ai/types';
 import { KMH_PER_MS } from '@shared/config';
-import type { MatchPhase, SwingKind, SwingPhase } from '@shared/types';
+import type { CameraMode, MatchPhase, SwingKind, SwingPhase } from '@shared/types';
 import type { LoopStats } from '../loop';
 import { VI } from './i18n/vi';
 
@@ -31,6 +31,8 @@ export interface DebugOverlayData {
   swings?: readonly [Readonly<DebugOverlaySwingData>, Readonly<DebugOverlaySwingData>] | undefined;
   /** Current AI bot decision plan in PvE mode, or null/undefined in local mode. */
   aiPlan?: Readonly<BotDebugPlan> | null | undefined;
+  /** Active camera mode shown in the debug overlay. */
+  cameraMode?: CameraMode | undefined;
 }
 
 /** "<phase> · <kind>" text of a swing; the kind is omitted while READY. Runs only when the swing changes. */
@@ -125,6 +127,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   const swingP1Val = createRow(VI.debug.swingP1Label, 'debug-swing-p1', VI.debug.swingNone);
   const swingP2Val = createRow(VI.debug.swingP2Label, 'debug-swing-p2', VI.debug.swingNone);
   const aiPlanVal = createRow(VI.debug.aiPlanLabel, 'debug-ai-plan', VI.debug.aiNone);
+  const cameraVal = createRow(VI.debug.cameraLabel, 'debug-camera', VI.debug.cameraSide);
 
   container.appendChild(root);
 
@@ -145,6 +148,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   let lastSwingP2Phase: SwingPhase | null = null;
   let lastSwingP2Kind: SwingKind | null = null;
   let lastAiPlan: string = VI.debug.aiNone;
+  let lastCameraMode = '';
 
   const setVisible = (nextVisible: boolean): void => {
     visible = nextVisible;
@@ -276,6 +280,13 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
     if (nextAiPlan !== lastAiPlan) {
       lastAiPlan = nextAiPlan;
       aiPlanVal.textContent = nextAiPlan;
+    }
+
+    const nextCam =
+      data.cameraMode === 'chase' ? VI.debug.cameraChase : VI.debug.cameraSide;
+    if (nextCam !== lastCameraMode) {
+      lastCameraMode = nextCam;
+      cameraVal.textContent = nextCam;
     }
   };
 

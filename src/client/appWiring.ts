@@ -1,4 +1,4 @@
-import type { AudioContextStatus, PlayerIndex, ReadonlyVec3 } from '@shared/types';
+import type { AudioContextStatus, CameraMode, PlayerIndex, ReadonlyVec3 } from '@shared/types';
 import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
@@ -21,6 +21,7 @@ export interface MatchBridgeOptions {
   initialSettings?: Readonly<GameSettings>;
   onSettingsChange?(next: GameSettings): void;
   onUiClick?(): void;
+  getCameraMode?(): CameraMode;
 }
 
 /**
@@ -36,6 +37,10 @@ export function createMatchBridge(
   options: MatchBridgeOptions = {},
 ): MatchBridge {
   const state = host.match.state;
+  const staminaPair: [number, number] = [
+    state.rally.players[0].stamina,
+    state.rally.players[1].stamina,
+  ];
   const view: MatchUiView = {
     mode: state.cfg.mode,
     difficulty: state.cfg.difficulty,
@@ -48,6 +53,8 @@ export function createMatchBridge(
     matchWinner: state.matchWinner,
     gameScores: state.gameScores,
     stats: state.stats,
+    stamina: staminaPair,
+    cameraMode: options.getCameraMode?.() ?? 'side',
   };
   let lastPhase = state.phase;
 
@@ -66,6 +73,9 @@ export function createMatchBridge(
     view.gameNumber = state.gameNumber;
     view.matchWinner = state.matchWinner;
     view.stats = state.stats;
+    staminaPair[0] = state.rally.players[0].stamina;
+    staminaPair[1] = state.rally.players[1].stamina;
+    view.cameraMode = options.getCameraMode?.() ?? 'side';
     ui.sync(view);
   };
 
@@ -118,6 +128,8 @@ export interface GlobalInputDeps {
   onTogglePause(): void;
   /** The tab became hidden: pause the match (GAME_SPEC §3, D-039). */
   onTabHidden(): void;
+  /** `C` pressed (not a key repeat, outside text inputs): toggle camera mode when allowed. */
+  onToggleCamera?(): void;
 }
 
 /**
@@ -139,6 +151,8 @@ export function attachGlobalInput(deps: GlobalInputDeps): () => void {
         return;
       }
       deps.onTogglePause();
+    } else if (event.code === 'KeyC' && !event.repeat && !isTextEntryTarget(event.target)) {
+      deps.onToggleCamera?.();
     }
   };
   const onVisibilityChange = (): void => {
@@ -167,6 +181,8 @@ export interface TestHookDeps {
   afterControl(): void;
   /** Read current Web Audio context state (D-051). */
   getAudioState?(): AudioContextStatus;
+  /** Read current gameplay camera mode (`'chase'` or `'side'`, GAME_SPEC §15.21). */
+  getCameraMode?(): CameraMode;
 }
 
 /**
@@ -205,5 +221,6 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
     },
     setInput: (player, input, ticks) => host.setInput(player, input, ticks),
     ...(deps.getAudioState !== undefined ? { getAudioState: deps.getAudioState } : {}),
+    ...(deps.getCameraMode !== undefined ? { getCameraMode: deps.getCameraMode } : {}),
   });
 }

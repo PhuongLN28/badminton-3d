@@ -74,8 +74,11 @@ export function createGuideScreen(
   const r = VI.guide.rows;
   appendTableRow(tbody, r.move, r.moveP1, r.moveP2);
   appendTableRow(tbody, r.jump, r.jumpP1, r.jumpP2);
+  appendTableRow(tbody, r.sprint, r.sprintP1, r.sprintP2);
   appendTableRow(tbody, r.high, r.highP1, r.highP2);
   appendTableRow(tbody, r.soft, r.softP1, r.softP2);
+  appendTableRow(tbody, r.cameraRotate, r.cameraRotateP1, r.cameraRotateP2);
+  appendTableRow(tbody, r.cameraSwitch, r.cameraSwitchP1, r.cameraSwitchP2);
   appendTableRow(tbody, r.pause, r.pauseKey, r.pauseKey);
   appendTableRow(tbody, r.debug, r.debugKey, r.debugKey);
   table.append(thead, tbody);

@@ -1,5 +1,6 @@
 import './matchUi.css';
 import type {
+  CameraMode,
   DifficultyPreset,
   GameMode,
   MatchPhase,
@@ -50,6 +51,10 @@ export interface MatchUiView {
   gameScores: readonly (readonly [number, number])[];
   /** Whole-match statistics for the result screen. */
   stats?: Readonly<MatchStats> | undefined;
+  /** Normalized sprint stamina `[0, 1]` for `[P1, P2]`. */
+  stamina?: readonly [number, number] | undefined;
+  /** Active camera mode shown on the HUD. */
+  cameraMode?: CameraMode | undefined;
 }
 
 /** Actions the UI asks for; the caller maps each to a match control command or setting change. */

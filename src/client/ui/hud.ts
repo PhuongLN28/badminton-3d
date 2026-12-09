@@ -1,5 +1,5 @@
-import { RALLY_POPUP_DURATION_S } from '@shared/config';
-import type { GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
+import { RALLY_POPUP_DURATION_S, STAMINA_MAX, STAMINA_SPRINT_RESUME } from '@shared/config';
+import type { CameraMode, GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
 import {
   createEl,
   fillTemplate,
@@ -23,6 +23,10 @@ export interface HudView {
   server: PlayerIndex;
   /** Current game number, 1-based. */
   gameNumber: number;
+  /** Normalized sprint stamina `[0, 1]` for `[P1, P2]`. */
+  stamina?: readonly [number, number] | undefined;
+  /** Active camera mode displayed in the HUD badge. */
+  cameraMode?: CameraMode | undefined;
 }
 
 /** In-match HUD: scoreboard, server marker, rally end popup and phase banner (GAME_SPEC §7.2, §11). */
@@ -51,15 +55,19 @@ const CLASS_POP = 'hud-rally--pop';
 
 interface SideEls {
   root: HTMLElement;
+  main: HTMLElement;
   name: HTMLElement;
   slot: HTMLElement;
   games: HTMLElement;
   score: HTMLElement;
+  staminaBar: HTMLElement;
+  staminaFill: HTMLElement;
 }
 
 function createSide(index: PlayerIndex): SideEls {
   const n = index + 1;
   const root = createEl('div', `hud-side hud-side--p${n}`);
+  const main = createEl('div', 'hud-side-main');
   const name = createEl('span', 'hud-name');
   name.textContent = index === 0 ? VI.hud.p1 : VI.hud.p2;
   const slot = createEl('span', 'hud-slot');
@@ -68,8 +76,20 @@ function createSide(index: PlayerIndex): SideEls {
   games.textContent = '0';
   const score = createEl('span', 'hud-score', `score-p${n}`);
   score.textContent = '0';
-  root.append(name, slot, games, score);
-  return { root, name, slot, games, score };
+  main.append(name, slot, games, score);
+
+  const staminaBar = createEl('div', 'hud-stamina', `stamina-p${n}`);
+  staminaBar.setAttribute('role', 'progressbar');
+  staminaBar.setAttribute('aria-label', VI.hud.staminaLabel);
+  staminaBar.setAttribute('aria-valuemin', '0');
+  staminaBar.setAttribute('aria-valuemax', '100');
+  staminaBar.setAttribute('aria-valuenow', '100');
+  staminaBar.setAttribute('data-value', STAMINA_MAX.toFixed(3));
+  const staminaFill = createEl('div', 'hud-stamina__fill');
+  staminaBar.appendChild(staminaFill);
+
+  root.append(main, staminaBar);
+  return { root, main, name, slot, games, score, staminaBar, staminaFill };
 }
 
 /**
@@ -101,7 +121,11 @@ export function createHud(parent: HTMLElement): Hud {
   const banner = createEl('div', 'hud-banner', 'phase-banner');
   banner.hidden = true;
 
-  root.append(board, rally, banner);
+  const cameraBadge = createEl('div', 'hud-camera-badge', 'hud-camera-mode');
+  cameraBadge.setAttribute('data-camera-mode', 'side');
+  cameraBadge.textContent = VI.hud.cameraSideLocked;
+
+  root.append(board, cameraBadge, rally, banner);
   parent.appendChild(root);
 
   // Last written values, compared before each write so a per-step sync stays cheap.
@@ -112,7 +136,23 @@ export function createHud(parent: HTMLElement): Hud {
   let lastGames1 = 0;
   let lastGameNumber = 1;
   let lastServer: PlayerIndex = 0;
+  let lastStamina0 = 1000;
+  let lastStamina1 = 1000;
+  let lastCameraMode: CameraMode = 'side';
+  let lastCameraModeTag = '';
   let popupRemainingS = 0;
+
+  const syncStaminaEl = (el: SideEls, rawValue: number): number => {
+    const clamped = Number.isFinite(rawValue)
+      ? Math.max(0, Math.min(STAMINA_MAX, rawValue))
+      : STAMINA_MAX;
+    const pct = (clamped / STAMINA_MAX) * 100;
+    el.staminaFill.style.width = `${pct.toFixed(1)}%`;
+    el.staminaBar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    el.staminaBar.setAttribute('data-value', clamped.toFixed(3));
+    el.staminaBar.classList.toggle('hud-stamina--low', clamped < STAMINA_SPRINT_RESUME);
+    return Math.round(clamped * 1000);
+  };
 
   const update = (view: HudView): void => {
     const mode = view.mode ?? 'local';
@@ -144,6 +184,31 @@ export function createHud(parent: HTMLElement): Hud {
       lastServer = view.server;
       sides[lastServer].slot.appendChild(server);
       setAttr(server, 'data-server', String(lastServer));
+    }
+    const s0 = view.stamina?.[0] ?? STAMINA_MAX;
+    const q0 = Math.round(Math.max(0, Math.min(STAMINA_MAX, s0)) * 1000);
+    if (q0 !== lastStamina0) {
+      lastStamina0 = syncStaminaEl(sides[0], s0);
+    }
+    const s1 = view.stamina?.[1] ?? STAMINA_MAX;
+    const q1 = Math.round(Math.max(0, Math.min(STAMINA_MAX, s1)) * 1000);
+    if (q1 !== lastStamina1) {
+      lastStamina1 = syncStaminaEl(sides[1], s1);
+    }
+    const camMode: CameraMode = view.cameraMode ?? 'side';
+    const camTag = `${mode}:${camMode}`;
+    if (camTag !== lastCameraModeTag || camMode !== lastCameraMode) {
+      lastCameraMode = camMode;
+      lastCameraModeTag = camTag;
+      setAttr(cameraBadge, 'data-camera-mode', camMode);
+      setText(
+        cameraBadge,
+        mode === 'local'
+          ? VI.hud.cameraSideLocked
+          : camMode === 'chase'
+            ? VI.hud.cameraChase
+            : VI.hud.cameraSide,
+      );
     }
   };
 

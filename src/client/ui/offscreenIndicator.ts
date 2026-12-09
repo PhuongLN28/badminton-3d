@@ -69,7 +69,8 @@ export function createOffscreenIndicator(
     }
 
     projected.set(shuttlePos.x, shuttlePos.y, shuttlePos.z).project(camera);
-    const aboveTop = projected.y > SHUTTLE_OFFSCREEN_TOP_NDC && projected.z <= 1;
+    const aboveTop =
+      projected.y > SHUTTLE_OFFSCREEN_TOP_NDC && projected.z >= -1 && projected.z <= 1;
     if (!aboveTop) {
       hide();
       return;
