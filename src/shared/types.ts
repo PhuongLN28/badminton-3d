@@ -174,6 +174,9 @@ export interface TimingParams {
 /** Supported game modes, per GAME_SPEC §1. */
 export type GameMode = 'pve' | 'local' | 'online';
 
+/** Camera perspective mode, per GAME_SPEC §15.12 and D-057. */
+export type CameraMode = 'chase' | 'side';
+
 /** AI difficulty presets, per GAME_SPEC §8.4. */
 export type DifficultyPreset = 'easy' | 'normal' | 'hard';
 
@@ -197,6 +200,8 @@ export interface AiDifficultyParams {
   jumpSmashChance: number;
   /** Whether the bot prefers the latest feasible candidate instead of the earliest/highest one. */
   preferLatestCandidate: boolean;
+  /** Whether the bot may hold sprint when normal speed is late and stamina permits (Phase 8). */
+  canSprint: boolean;
 }
 
 /** Match state machine phases, per GAME_SPEC §7.4. */
@@ -348,6 +353,8 @@ export interface PlayerSnapshot {
   facing: 1 | -1;
   grounded: boolean;
   swingState: SwingPhase;
+  /** Normalized remaining sprint stamina in `[0, 1]` (Phase 8, GAME_SPEC §15.13). */
+  stamina: number;
 }
 
 /** Read-only shuttle snapshot exposed via test hooks. */
@@ -406,6 +413,8 @@ export interface BadmintonTestHooks {
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
   /** Read current Web Audio context state without monkey-patching globals (Phase 6, D-051). */
   getAudioState?(): AudioContextStatus;
+  /** Read active gameplay camera mode (`'chase'` or `'side'`, Phase 8, GAME_SPEC §15.21). */
+  getCameraMode?(): CameraMode;
 }
 
 /** Supported game speed multipliers selectable in Settings, per GAME_SPEC §3 and §11. */

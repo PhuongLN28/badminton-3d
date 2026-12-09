@@ -13,9 +13,16 @@ import {
   PLAYER_SIDE_LIMIT,
   PLAYER_SQUEAK_COOLDOWN_S,
   PLAYER_SQUEAK_MIN_SPEED_MS,
+  STAMINA_MAX,
   TIME_EPSILON_S,
 } from '@shared/config';
 import type { InputFrame, PlayerIndex, PlayerSnapshot } from '@shared/types';
+import {
+  DEFAULT_STAMINA_CONFIG,
+  sanitizeStamina,
+  stepStamina,
+  type StaminaConfig,
+} from './stamina';
 
 /** Mutable authoritative simulation state for a single player. */
 export interface PlayerState {
@@ -31,6 +38,10 @@ export interface PlayerState {
   swingState: PlayerSnapshot['swingState'];
   /** Remaining shoe squeak cooldown (s); not exposed in `PlayerSnapshot`. */
   squeakCooldownS: number;
+  /** Normalized sprint stamina in `[0, 1]`, per GAME_SPEC §15.13. */
+  stamina: number;
+  /** True after stamina reaches zero until it recovers to `STAMINA_SPRINT_RESUME`. */
+  sprintLocked: boolean;
 }
 
 /** Tunable horizontal and vertical movement parameters for `stepPlayer`. */
@@ -47,6 +58,7 @@ export interface PlayerPhysicsConfig {
   readonly groundEpsilon: number;
   readonly squeakMinSpeed: number;
   readonly squeakCooldownS: number;
+  readonly stamina: Readonly<StaminaConfig>;
 }
 
 /** Default player physics constants sourced from `src/shared/config.ts`. */
@@ -63,6 +75,7 @@ export const DEFAULT_PLAYER_PHYSICS_CONFIG: Readonly<PlayerPhysicsConfig> = {
   groundEpsilon: PLAYER_GROUND_EPSILON,
   squeakMinSpeed: PLAYER_SQUEAK_MIN_SPEED_MS,
   squeakCooldownS: PLAYER_SQUEAK_COOLDOWN_S,
+  stamina: DEFAULT_STAMINA_CONFIG,
 };
 
 function clampPlayerX(
@@ -103,6 +116,8 @@ export function createPlayerState(playerIndex: PlayerIndex, initialX?: number): 
     grounded: true,
     swingState: 'READY',
     squeakCooldownS: 0,
+    stamina: STAMINA_MAX,
+    sprintLocked: false,
   };
 }
 
@@ -121,6 +136,8 @@ export function copyPlayerState(dst: PlayerState, src: Readonly<PlayerState>): v
   dst.grounded = src.grounded;
   dst.swingState = src.swingState;
   dst.squeakCooldownS = src.squeakCooldownS;
+  dst.stamina = src.stamina;
+  dst.sprintLocked = src.sprintLocked;
 }
 
 /**
@@ -137,6 +154,7 @@ export function toPlayerSnapshot(state: Readonly<PlayerState>): PlayerSnapshot {
     facing: state.facing,
     grounded: state.grounded,
     swingState: state.swingState,
+    stamina: state.stamina,
   };
 }
 
@@ -174,6 +192,7 @@ function sanitizePlayerState(state: PlayerState, cfg: Readonly<PlayerPhysicsConf
   }
   state.x = clampPlayerX(state.x, state.playerIndex, cfg);
   state.z = clampPlayerZ(state.z, cfg.sideLimit);
+  sanitizeStamina(state, cfg.stamina);
 }
 
 /**
@@ -210,19 +229,19 @@ export function stepPlayer(
     state.grounded = false;
   }
 
-  // `sprint` is part of the 3D InputFrame from Phase 7 and takes effect in Phase 8 (GAME_SPEC §15.13).
-  void input.sprint;
-
   const rawMoveX = Number.isFinite(input.moveX) ? input.moveX : 0;
   let moveX = rawMoveX < -1 ? -1 : rawMoveX > 1 ? 1 : rawMoveX;
   const rawMoveZ = Number.isFinite(input.moveZ) ? input.moveZ : 0;
   let moveZ = rawMoveZ < -1 ? -1 : rawMoveZ > 1 ? 1 : rawMoveZ;
+  const hasMoveInput = moveX !== 0 || moveZ !== 0;
+  const sprintMult = stepStamina(state, state.grounded, hasMoveInput, input.sprint, dtS, cfg.stamina);
+  const effectiveMaxSpeed = sprintMult === 1 ? cfg.maxSpeed : cfg.maxSpeed * sprintMult;
   const airFactor = state.grounded ? 1 : cfg.airControl;
 
   let squeaked: boolean;
   if (moveZ === 0 && state.vz === 0) {
     // Exact 1D path preserved bit-for-bit from Phase 1 (GAME_SPEC §15.4).
-    const targetVx = moveX * cfg.maxSpeed;
+    const targetVx = moveX * effectiveMaxSpeed;
     const vxOld = state.vx;
     const absVxOld = vxOld < 0 ? -vxOld : vxOld;
     const absTargetVx = targetVx < 0 ? -targetVx : targetVx;
@@ -263,8 +282,8 @@ export function stepPlayer(
       moveZ *= invMoveLen;
     }
     const hasInput = moveX !== 0 || moveZ !== 0;
-    const targetVx = moveX * cfg.maxSpeed;
-    const targetVz = moveZ * cfg.maxSpeed;
+    const targetVx = moveX * effectiveMaxSpeed;
+    const targetVz = moveZ * effectiveMaxSpeed;
 
     const vxOld = state.vx;
     const vzOld = state.vz;

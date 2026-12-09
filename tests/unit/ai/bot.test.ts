@@ -44,6 +44,7 @@ function obsFromRally(
       facing: selfP.facing,
       grounded: selfP.grounded,
       swingState: selfP.swingState,
+      stamina: selfP.stamina,
     },
     opponent: {
       x: oppP.x,
@@ -55,6 +56,7 @@ function obsFromRally(
       facing: oppP.facing,
       grounded: oppP.grounded,
       swingState: oppP.swingState,
+      stamina: oppP.stamina,
     },
     shuttle: {
       x: sh.pos.x,
@@ -95,6 +97,7 @@ function obsFromMatch(
       facing: selfP.facing,
       grounded: selfP.grounded,
       swingState: selfP.swingState,
+      stamina: selfP.stamina,
     },
     opponent: {
       x: oppP.x,
@@ -106,6 +109,7 @@ function obsFromMatch(
       facing: oppP.facing,
       grounded: oppP.grounded,
       swingState: oppP.swingState,
+      stamina: oppP.stamina,
     },
     shuttle: {
       x: sh.pos.x,

@@ -70,6 +70,7 @@ function makeFrozenObs(
       facing: selfFacing,
       grounded: true,
       swingState: 'READY',
+      stamina: 1,
     },
     opponent: {
       x: -oppFacing * 3.0,
@@ -81,6 +82,7 @@ function makeFrozenObs(
       facing: oppFacing,
       grounded: true,
       swingState: 'READY',
+      stamina: 1,
     },
     shuttle: {
       x: -4.0,

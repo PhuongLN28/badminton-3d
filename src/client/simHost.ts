@@ -175,6 +175,7 @@ function syncPlayerSnapshot(dst: PlayerSnapshot, src: Readonly<PlayerState>): vo
   dst.facing = src.facing;
   dst.grounded = src.grounded;
   dst.swingState = src.swingState;
+  dst.stamina = src.stamina;
 }
 
 function syncShuttleSnapshot(dst: ShuttleSnapshot, src: Readonly<ShuttleState>): void {

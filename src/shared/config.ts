@@ -1,5 +1,6 @@
 import type {
   AiDifficultyParams,
+  CameraMode,
   DifficultyPreset,
   HitboxSpec,
   MatchConfig,
@@ -741,6 +742,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     aimSmart: 0.3,
     jumpSmashChance: 0.1,
     preferLatestCandidate: true,
+    canSprint: false,
   },
   normal: {
     reactionMs: 240,
@@ -752,6 +754,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     aimSmart: 0.6,
     jumpSmashChance: 0.4,
     preferLatestCandidate: false,
+    canSprint: true,
   },
   hard: {
     reactionMs: 140,
@@ -763,6 +766,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     aimSmart: 0.85,
     jumpSmashChance: 0.7,
     preferLatestCandidate: false,
+    canSprint: true,
   },
 };
 
@@ -953,3 +957,82 @@ export const LANDING_INDICATOR_RING_OPACITY = 0.9;
 
 /** Opacity of the inner fill disc of the gameplay predicted landing indicator (dimensionless). */
 export const LANDING_INDICATOR_FILL_OPACITY = 0.18;
+
+// ---------------------------------------------------------------------------
+// Phase 8: Rear-facing chase camera, stamina & sprint (GAME_SPEC §15.11–§15.13)
+// ---------------------------------------------------------------------------
+
+/** Default gameplay camera mode for PvE and Online matches, per GAME_SPEC §15.12. */
+export const DEFAULT_CAMERA_MODE: CameraMode = 'chase';
+
+/** Chase camera distance behind the tracked player along `-facing` (m), per GAME_SPEC §15.12. */
+export const CHASE_CAM_BACK_M = 4.2;
+
+/** Chase camera height above the court floor `y = 0` (m), per GAME_SPEC §15.12. */
+export const CHASE_CAM_HEIGHT_M = 2.6;
+
+/** Chase camera lateral offset toward the player's right shoulder (m), per GAME_SPEC §15.12. */
+export const CHASE_CAM_SHOULDER_M = 0.4;
+
+/** Default downward pitch angle of the chase camera (deg), per GAME_SPEC §15.12. */
+export const CHASE_CAM_PITCH_DEG = 12;
+
+/** Vertical field of view for the chase camera (deg), per GAME_SPEC §15.12. */
+export const CHASE_CAM_FOV_DEG = 60;
+
+/** Shuttle height threshold above which the chase camera pulls back and tilts up (m), per GAME_SPEC §15.12. */
+export const CHASE_CAM_HIGH_SHUTTLE_Y = 6.0;
+
+/** Additional backward distance when the shuttle exceeds `CHASE_CAM_HIGH_SHUTTLE_Y` (m), per GAME_SPEC §15.12. */
+export const CHASE_CAM_HIGH_EXTRA_BACK_M = 1.5;
+
+/** Maximum yaw turn offset induced by `Q` / `E` keys in chase view (deg), per GAME_SPEC §15.12. */
+export const CHASE_CAM_YAW_OFFSET_DEG = 30;
+
+/** Duration of smash camera shake in chase mode (s), per GAME_SPEC §15.12. */
+export const CHASE_CAM_SHAKE_S = 0.08;
+
+/** Reference horizontal distance used to place chase camera `lookAt` from pitch and yaw (m). */
+export const CHASE_CAM_LOOK_DIST_M = 10.0;
+
+/** Base upward pitch shift applied when `shuttleY > CHASE_CAM_HIGH_SHUTTLE_Y` (deg). */
+export const CHASE_CAM_HIGH_PITCH_BASE_LIFT_DEG = 10.0;
+
+/** Additional upward pitch per meter above `CHASE_CAM_HIGH_SHUTTLE_Y` (deg/m). */
+export const CHASE_CAM_HIGH_PITCH_PER_M_DEG = 2.5;
+
+/** Maximum upward pitch angle of the chase camera on high clears (deg). */
+export const CHASE_CAM_HIGH_MAX_PITCH_DEG = 18.0;
+
+/** Exponential damping rate for chase camera position and look-at smoothing (1/s). */
+export const CHASE_CAM_DAMPING_RATE = 6.5;
+
+/** Exponential damping rate for chase camera `Q`/`E` yaw smoothing (1/s). */
+export const CHASE_CAM_YAW_DAMPING_RATE = 10.0;
+
+/** Maximum horizontal speed multiplier when holding `Shift` sprint (dimensionless), per GAME_SPEC §15.13. */
+export const SPRINT_SPEED_MULT = 1.2;
+
+/** Maximum normalized player stamina (dimensionless), per GAME_SPEC §15.13. */
+export const STAMINA_MAX = 1.0;
+
+/** Stamina drain rate while actively sprinting on the ground (1/s), per GAME_SPEC §15.13. */
+export const SPRINT_DRAIN_PER_S = 0.25;
+
+/** Stamina recovery rate while not actively sprinting (1/s), per GAME_SPEC §15.13. */
+export const STAMINA_REGEN_PER_S = 0.15;
+
+/** Minimum stamina required to unlock sprinting again after hitting zero (dimensionless), per GAME_SPEC §15.13. */
+export const STAMINA_SPRINT_RESUME = 0.2;
+
+/** Margin subtracted from remaining intercept time before the bot drops sprint (s) to avoid flicker. */
+export const AI_SPRINT_STOP_MARGIN_S = 0.05;
+
+/** Maximum shuttle height (m) for triggering the underhand `lunge` animation. */
+export const ANIM_LUNGE_MAX_SHUTTLE_Y_M = SWING_MID_MIN_HEIGHT;
+
+/** Minimum horizontal player-to-shuttle distance (m) for choosing `lunge` over `swing_underhand`. */
+export const ANIM_LUNGE_MIN_DIST_M = 0.75;
+
+/** Maximum stride playback speed ratio applied to running animations during sprint (dimensionless). */
+export const ANIM_RUN_SPEED_RATIO_MAX = 1.25;

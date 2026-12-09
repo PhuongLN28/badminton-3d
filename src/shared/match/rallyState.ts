@@ -18,6 +18,7 @@ import {
   type ShuttleState,
 } from '../physics/shuttle';
 import { createPlayerState, type PlayerState } from '../player/playerSim';
+import { resetStamina } from '../player/stamina';
 import { createSwingState, type SwingState, type SwingTicks } from '../player/swing';
 import type { InputFrame, PlayerIndex, ReadonlyVec3, SimEvent, Vec3 } from '../types';
 
@@ -155,6 +156,8 @@ export function resetRallyForServe(s: RallyState): void {
   s.players[1].swingState = 'READY';
   s.players[0].squeakCooldownS = 0;
   s.players[1].squeakCooldownS = 0;
+  resetStamina(s.players[0]);
+  resetStamina(s.players[1]);
   const shuttle = s.shuttle;
   shuttle.state = 'idle';
   shuttle.vel.x = 0;

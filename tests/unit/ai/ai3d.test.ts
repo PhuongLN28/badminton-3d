@@ -134,6 +134,7 @@ function obsFromRally3D(
       facing: selfP.facing,
       grounded: selfP.grounded,
       swingState: selfP.swingState,
+      stamina: selfP.stamina,
     },
     opponent: {
       x: oppP.x,
@@ -145,6 +146,7 @@ function obsFromRally3D(
       facing: oppP.facing,
       grounded: oppP.grounded,
       swingState: oppP.swingState,
+      stamina: oppP.stamina,
     },
     shuttle: {
       x: sh.pos.x,

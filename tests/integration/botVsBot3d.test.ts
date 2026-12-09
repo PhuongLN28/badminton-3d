@@ -48,6 +48,7 @@ function buildObservation(
       facing: selfP.facing,
       grounded: selfP.grounded,
       swingState: selfP.swingState,
+      stamina: selfP.stamina,
     },
     opponent: {
       x: oppP.x,
@@ -59,6 +60,7 @@ function buildObservation(
       facing: oppP.facing,
       grounded: oppP.grounded,
       swingState: oppP.swingState,
+      stamina: oppP.stamina,
     },
     shuttle: {
       x: sh.pos.x,
