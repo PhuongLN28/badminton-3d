@@ -1,13 +1,14 @@
 import {
   AUDIO_DEFAULT_MASTER_VOLUME,
   AUDIO_DEFAULT_SFX_VOLUME,
+  DEFAULT_CAMERA_MODE,
   DEFAULT_MATCH_CONFIG,
   GAME_SPEED_PRESETS,
   SETTINGS_STORAGE_KEY,
 } from '@shared/config';
-import type { GameSpeedPreset, GamesToWin, PointsToWin } from '@shared/types';
+import type { CameraMode, GameSpeedPreset, GamesToWin, PointsToWin } from '@shared/types';
 
-/** Persisted user settings, per GAME_SPEC §11. */
+/** Persisted user settings, per GAME_SPEC §11 and §15.19. */
 export interface GameSettings {
   pointsToWin: PointsToWin;
   gamesToWin: GamesToWin;
@@ -18,6 +19,7 @@ export interface GameSettings {
   sfxVolume: number;
   shadowsEnabled: boolean;
   debugEnabled: boolean;
+  cameraMode: CameraMode;
 }
 
 /** Minimal storage interface allowing deterministic unit tests without DOM globals. */
@@ -35,10 +37,15 @@ export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = {
   sfxVolume: AUDIO_DEFAULT_SFX_VOLUME,
   shadowsEnabled: true,
   debugEnabled: false,
+  cameraMode: DEFAULT_CAMERA_MODE,
 };
 
 const VALID_POINTS: readonly PointsToWin[] = [5, 11, 21];
 const VALID_GAMES: readonly GamesToWin[] = [1, 2];
+
+function isCameraMode(val: unknown): val is CameraMode {
+  return val === 'chase' || val === 'side';
+}
 
 function clamp01(val: unknown, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) {
@@ -83,6 +90,9 @@ export function sanitizeSettings(raw: unknown): GameSettings {
       typeof obj.debugEnabled === 'boolean'
         ? obj.debugEnabled
         : DEFAULT_GAME_SETTINGS.debugEnabled,
+    cameraMode: isCameraMode(obj.cameraMode)
+      ? obj.cameraMode
+      : DEFAULT_GAME_SETTINGS.cameraMode,
   };
 }
 

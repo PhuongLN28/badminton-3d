@@ -32,6 +32,7 @@ describe('Cài đặt người chơi (settingsStore)', () => {
       sfxVolume: 0.7,
       shadowsEnabled: false,
       debugEnabled: true,
+      cameraMode: 'side',
     };
     expect(saveSettings(custom, storage)).toBe(true);
     expect(loadSettings(storage)).toEqual(custom);
@@ -51,6 +52,7 @@ describe('Cài đặt người chơi (settingsStore)', () => {
         sfxVolume: 4.2,
         shadowsEnabled: 'yes',
         debugEnabled: 123,
+        cameraMode: 'birds-eye',
       }),
     });
     expect(loadSettings(weirdValuesStorage)).toEqual({
@@ -61,6 +63,7 @@ describe('Cài đặt người chơi (settingsStore)', () => {
       sfxVolume: 1,
       shadowsEnabled: DEFAULT_GAME_SETTINGS.shadowsEnabled,
       debugEnabled: DEFAULT_GAME_SETTINGS.debugEnabled,
+      cameraMode: DEFAULT_GAME_SETTINGS.cameraMode,
     });
 
     // 3. localStorage ném lỗi (vd. chế độ riêng tư bị chặn) -> không ném lỗi, dùng mặc định

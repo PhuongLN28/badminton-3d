@@ -1,12 +1,60 @@
+import { CHASE_CAM_YAW_OFFSET_DEG } from '@shared/config';
 import {
   IDLE_INPUT_FRAME,
   normalizeInputFrame,
   type AimDirection,
+  type CameraMode,
   type InputFrame,
   type PlayerIndex,
   type PressedSwingButton,
   type SwingButton,
 } from '@shared/types';
+
+/** 2D horizontal world movement intent returned by `cameraRelativeToWorld`. */
+export interface WorldMove2D {
+  moveX: number;
+  moveZ: number;
+}
+
+/**
+ * Transform camera-relative arrow axes (`up` forward/back, `right` strafe) into world `(moveX, moveZ)`
+ * given player `facing` (`+1` for P1, `-1` for P2) and camera yaw offset `yawOffsetDeg` (`+30°` for Q),
+ * per GAME_SPEC §15.11. Normalized when magnitude > 1; allocation-free when `out` is provided.
+ */
+export function cameraRelativeToWorld(
+  up: number,
+  right: number,
+  facing: 1 | -1,
+  yawOffsetDeg = 0,
+  out: WorldMove2D = { moveX: 0, moveZ: 0 },
+): WorldMove2D {
+  const safeUp = Number.isFinite(up) ? (up < -1 ? -1 : up > 1 ? 1 : up) : 0;
+  const safeRight = Number.isFinite(right) ? (right < -1 ? -1 : right > 1 ? 1 : right) : 0;
+  const rawYaw = Number.isFinite(yawOffsetDeg) ? yawOffsetDeg : 0;
+  const clampedYaw =
+    rawYaw < -CHASE_CAM_YAW_OFFSET_DEG
+      ? -CHASE_CAM_YAW_OFFSET_DEG
+      : rawYaw > CHASE_CAM_YAW_OFFSET_DEG
+        ? CHASE_CAM_YAW_OFFSET_DEG
+        : rawYaw;
+  const yawRad = (clampedYaw * Math.PI) / 180;
+  const fx = facing * Math.cos(yawRad);
+  const fz = -facing * Math.sin(yawRad);
+  const rx = -fz;
+  const rz = fx;
+
+  let moveX = safeUp * fx + safeRight * rx;
+  let moveZ = safeUp * fz + safeRight * rz;
+  const lenSq = moveX * moveX + moveZ * moveZ;
+  if (lenSq > 1) {
+    const invLen = 1 / Math.sqrt(lenSq);
+    moveX *= invLen;
+    moveZ *= invLen;
+  }
+  out.moveX = moveX === 0 ? 0 : moveX;
+  out.moveZ = moveZ === 0 ? 0 : moveZ;
+  return out;
+}
 
 /** Minimal keyboard event shape supported by `KeyboardInputController` (DOM or Node test). */
 export interface KeyEventLike {
@@ -85,6 +133,8 @@ const GAME_CODES = new Set<string>([
   'KeyS',
   'KeyF',
   'KeyG',
+  'KeyQ',
+  'KeyE',
   'Space',
   'ShiftLeft',
   'ArrowLeft',
@@ -119,12 +169,16 @@ export class KeyboardInputController {
   private readonly pressedCodes = new Set<string>();
   private readonly pendingSwing: [SwingButton, SwingButton] = [null, null];
   private profile: KeyboardProfile = 'local';
+  private cameraMode: CameraMode = 'side';
+  private cameraYawDeg = 0;
+  private primaryPlayer: PlayerIndex = 0;
+  private readonly worldMoveScratch: WorldMove2D = { moveX: 0, moveZ: 0 };
   private readonly frames: [InputFrame, InputFrame] = [
     { ...IDLE_INPUT_FRAME },
     { ...IDLE_INPUT_FRAME },
   ];
 
-  /** Switch active keyboard binding profile (`'local'` default vs `'pve'`), releasing stale presses on change. */
+  /** Switch active keyboard binding profile (`'local'` default vs `'pve'`), releasing stale swings on change. */
   public setProfile(profile: KeyboardProfile): void {
     if (this.profile !== profile) {
       this.profile = profile;
@@ -136,6 +190,38 @@ export class KeyboardInputController {
   /** Read active keyboard profile. */
   public getProfile(): KeyboardProfile {
     return this.profile;
+  }
+
+  /** Set active gameplay camera mode (`'chase'` vs `'side'`) used by PvE/primary bindings. */
+  public setCameraMode(mode: CameraMode): void {
+    this.cameraMode = mode;
+  }
+
+  /** Read active camera mode used by keyboard mapping. */
+  public getCameraMode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  /** Set live chase camera yaw offset (deg) used to rotate camera-relative arrow movement. */
+  public setCameraYawDeg(yawDeg: number): void {
+    this.cameraYawDeg = Number.isFinite(yawDeg) ? yawDeg : 0;
+  }
+
+  /** Select which player slot receives the primary PvE/chase controls (`0` default, or `1` for online P2). */
+  public setPrimaryPlayer(player: PlayerIndex): void {
+    this.primaryPlayer = player;
+  }
+
+  /** Desired `Q` (+1 left) / `E` (-1 right) camera rotation intent in chase mode (`0` otherwise). */
+  public getCameraYawIntent(): -1 | 0 | 1 {
+    if (this.profile !== 'pve' || this.cameraMode !== 'chase') {
+      return 0;
+    }
+    const qHeld = this.pressedCodes.has('KeyQ');
+    const eHeld = this.pressedCodes.has('KeyE');
+    if (qHeld && !eHeld) return 1;
+    if (eHeld && !qHeld) return -1;
+    return 0;
   }
 
   /** Process a key press by `event.code`. */
@@ -158,7 +244,7 @@ export class KeyboardInputController {
     if (this.profile === 'pve') {
       const p1Swing = PVE_P1_SWING_CODES[code];
       if (p1Swing !== undefined) {
-        this.pendingSwing[0] = p1Swing;
+        this.pendingSwing[this.primaryPlayer] = p1Swing;
       }
       return;
     }
@@ -200,18 +286,52 @@ export class KeyboardInputController {
 
   private refreshFrames(consumeSwing: boolean): void {
     if (this.profile === 'pve') {
-      this.writeFrame(
-        0,
-        this.pressedCodes.has('ArrowLeft'),
-        this.pressedCodes.has('ArrowRight'),
-        this.pressedCodes.has('ArrowUp'),
-        this.pressedCodes.has('ArrowDown'),
-        this.pressedCodes.has('Space'),
-        this.pressedCodes.has('ShiftLeft') || this.pressedCodes.has('ShiftRight'),
-        1,
-        consumeSwing,
-      );
-      this.writeIdleFrame(1, consumeSwing);
+      const primary = this.primaryPlayer;
+      const other: PlayerIndex = primary === 0 ? 1 : 0;
+      const facing: 1 | -1 = primary === 0 ? 1 : -1;
+      const leftHeld = this.pressedCodes.has('ArrowLeft');
+      const rightHeld = this.pressedCodes.has('ArrowRight');
+      const upHeld = this.pressedCodes.has('ArrowUp');
+      const downHeld = this.pressedCodes.has('ArrowDown');
+      const jumpHeld = this.pressedCodes.has('Space');
+      const sprintHeld = this.pressedCodes.has('ShiftLeft') || this.pressedCodes.has('ShiftRight');
+
+      if (this.cameraMode === 'chase') {
+        const upAxis = computeAxis(downHeld, upHeld);
+        const rightAxis = computeAxis(leftHeld, rightHeld);
+        cameraRelativeToWorld(
+          upAxis,
+          rightAxis,
+          facing,
+          this.cameraYawDeg,
+          this.worldMoveScratch,
+        );
+        const aim: AimDirection = upAxis === 1 ? 1 : upAxis === -1 ? -1 : 0;
+        const aimSide: AimDirection = rightAxis === 1 ? 1 : rightAxis === -1 ? -1 : 0;
+        this.writeResolvedFrame(
+          primary,
+          this.worldMoveScratch.moveX,
+          this.worldMoveScratch.moveZ,
+          jumpHeld,
+          aim,
+          aimSide,
+          sprintHeld,
+          consumeSwing,
+        );
+      } else {
+        this.writeFrame(
+          primary,
+          leftHeld,
+          rightHeld,
+          upHeld,
+          downHeld,
+          jumpHeld,
+          sprintHeld,
+          facing,
+          consumeSwing,
+        );
+      }
+      this.writeIdleFrame(other, consumeSwing);
       return;
     }
 
@@ -253,26 +373,23 @@ export class KeyboardInputController {
     }
   }
 
-  private writeFrame(
+  private writeResolvedFrame(
     index: PlayerIndex,
-    leftHeld: boolean,
-    rightHeld: boolean,
-    intoScreenHeld: boolean,
-    towardCamHeld: boolean,
+    moveX: number,
+    moveZ: number,
     jumpHeld: boolean,
+    aim: AimDirection,
+    aimSide: AimDirection,
     sprintHeld: boolean,
-    facing: 1 | -1,
     consumeSwing: boolean,
   ): void {
-    const rawMoveX = computeAxis(leftHeld, rightHeld);
-    const rawMoveZ = computeAxis(intoScreenHeld, towardCamHeld);
     const normalized = normalizeInputFrame({
-      moveX: rawMoveX,
-      moveZ: rawMoveZ,
+      moveX,
+      moveZ,
       jump: jumpHeld,
       swing: this.pendingSwing[index],
-      aim: computeAim(rawMoveX, facing),
-      aimSide: computeAim(rawMoveZ, facing),
+      aim,
+      aimSide,
       sprint: sprintHeld,
     });
     const frame = this.frames[index];
@@ -286,6 +403,31 @@ export class KeyboardInputController {
     if (consumeSwing) {
       this.pendingSwing[index] = null;
     }
+  }
+
+  private writeFrame(
+    index: PlayerIndex,
+    leftHeld: boolean,
+    rightHeld: boolean,
+    intoScreenHeld: boolean,
+    towardCamHeld: boolean,
+    jumpHeld: boolean,
+    sprintHeld: boolean,
+    facing: 1 | -1,
+    consumeSwing: boolean,
+  ): void {
+    const rawMoveX = computeAxis(leftHeld, rightHeld);
+    const rawMoveZ = computeAxis(intoScreenHeld, towardCamHeld);
+    this.writeResolvedFrame(
+      index,
+      rawMoveX,
+      rawMoveZ,
+      jumpHeld,
+      computeAim(rawMoveX, facing),
+      computeAim(rawMoveZ, facing),
+      sprintHeld,
+      consumeSwing,
+    );
   }
 }
 

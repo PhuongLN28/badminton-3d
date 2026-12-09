@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {
   COURT_SURFACE_Y,
+  DT,
+  FLIGHT_DEFAULT_MAX_TIME_S,
   LANDING_INDICATOR_COLOR,
   LANDING_INDICATOR_FILL_OPACITY,
   LANDING_INDICATOR_INNER_RADIUS,
@@ -8,9 +10,35 @@ import {
   LANDING_INDICATOR_OUTER_RADIUS,
   LANDING_INDICATOR_RING_OPACITY,
 } from '@shared/config';
+import { predictUntil } from '@shared/physics/flight';
+import type { PhysicsConfig, ShuttleState } from '@shared/physics/shuttle';
 
 const RING_SEGMENTS = 32;
 const INDICATOR_Y_OFFSET_M = 0.0028;
+
+/**
+ * Predict floor landing `(x, z)` (m) for a flying shuttle using `predictUntil` (GAME_SPEC §15.12).
+ * Returns `null` when idle, grounded, or gravity is disabled.
+ */
+export function predictShuttleLanding(
+  shuttle: Readonly<ShuttleState>,
+  cfg: Readonly<PhysicsConfig>,
+): { x: number; z: number } | null {
+  if (shuttle.state !== 'flying' || !cfg.gravityEnabled) {
+    return null;
+  }
+  const hit = predictUntil(
+    shuttle,
+    (p) => p.y <= 0,
+    FLIGHT_DEFAULT_MAX_TIME_S,
+    DT,
+    cfg,
+  );
+  if (hit === null) {
+    return null;
+  }
+  return { x: hit.p.x, z: hit.p.z };
+}
 
 /** Inputs used to decide whether the gameplay predicted landing circle should be visible. */
 export interface LandingIndicatorInput {

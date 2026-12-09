@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { LANDING_INDICATOR_NET_PAST_M } from '@shared/config';
-import { shouldShowLandingIndicator } from '../../../src/client/render/landingIndicator';
+import { predictUntil } from '@shared/physics/flight';
+import { DEFAULT_PHYSICS_CONFIG, createShuttleState, spawnShuttleState } from '@shared/physics/shuttle';
+import {
+  createLandingIndicator,
+  predictShuttleLanding,
+  shouldShowLandingIndicator,
+} from '../../../src/client/render/landingIndicator';
 
 describe('Gameplay predicted landing indicator (D-065)', () => {
   it('hides when shuttle is not flying, predictedLand is null, or inputs are non-finite', () => {
@@ -94,5 +100,42 @@ describe('Gameplay predicted landing indicator (D-065)', () => {
     expect(shouldShowLandingIndicator({ ...sameSide, shuttleX: -2.0 })).toBe(false);
     expect(shouldShowLandingIndicator({ ...sameSide, shuttleX: -0.5 })).toBe(false);
     expect(shouldShowLandingIndicator({ ...sameSide, shuttleX: 0.3 })).toBe(false);
+  });
+
+  it('P8-U09 Vòng điểm rơi: khi cầu flying hiện không cần debug, tâm trùng predictUntil (±1 cm); grounded/idle ẩn', () => {
+    const indicator = createLandingIndicator();
+    const cases = [
+      { p0: { x: -4.5, y: 2.6, z: -0.8 }, v0: { x: 40, y: 22, z: 3.5 } },
+      { p0: { x: 4.0, y: 2.8, z: 1.2 }, v0: { x: -55, y: -15, z: -4.0 } },
+      { p0: { x: -0.5, y: 1.2, z: 0.6 }, v0: { x: 1.6, y: 3.1, z: -1.1 } },
+    ];
+
+    for (const c of cases) {
+      const shuttle = createShuttleState();
+      spawnShuttleState(shuttle, c.p0, c.v0, DEFAULT_PHYSICS_CONFIG);
+      const predicted = predictShuttleLanding(shuttle, DEFAULT_PHYSICS_CONFIG);
+      const ref = predictUntil(shuttle, (p) => p.y <= 0, 10, undefined, DEFAULT_PHYSICS_CONFIG);
+      expect(predicted).not.toBeNull();
+      expect(ref).not.toBeNull();
+      if (!predicted || !ref) continue;
+
+      expect(Math.abs(predicted.x - ref.p.x)).toBeLessThanOrEqual(0.01);
+      expect(Math.abs(predicted.z - ref.p.z)).toBeLessThanOrEqual(0.01);
+
+      const shuttleX = Math.sign(ref.p.x) * 0.5;
+      const shown = indicator.update('flying', shuttleX, c.p0.x, predicted);
+      expect(shown).toBe(true);
+      expect(indicator.isVisible()).toBe(true);
+      expect(Math.abs(indicator.group.position.x - ref.p.x)).toBeLessThanOrEqual(0.01);
+      expect(Math.abs(indicator.group.position.z - ref.p.z)).toBeLessThanOrEqual(0.01);
+
+      expect(indicator.update('grounded', ref.p.x, c.p0.x, predicted)).toBe(false);
+      expect(indicator.isVisible()).toBe(false);
+
+      expect(indicator.update('idle', 0, c.p0.x, predicted)).toBe(false);
+      expect(indicator.isVisible()).toBe(false);
+    }
+
+    indicator.dispose();
   });
 });
