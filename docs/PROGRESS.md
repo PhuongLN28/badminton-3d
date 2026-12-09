@@ -24,13 +24,68 @@
 | 5 AI | ✅ (đã nghiệm thu) | 11/11 (+18 không ID) | 2/2 | 2026-12-01 |
 | 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
 | 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
-| 8 Camera sau lưng, điều khiển | ✅ | 11/11 | 3/3 | 2026-12-09 |
+| 8 Camera sau lưng, điều khiển | ✅ (đã nghiệm thu) | 11/11 (+1 đối chứng P8-U11) | 3/3 | 2026-12-09 |
 | 9 Nhân vật Minh, Lan | ⬜ | – | – | – |
 | 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
 | 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Nghiệm thu Phase 8 — 2026-12-09
+
+Người dùng yêu cầu thực hiện kế hoạch nâng cấp sau nghiệm thu Phase 8 (`docs/update_phase/PHASE8_UPGRADE_PLAN.md`), không thêm tính năng mới, không bắt đầu Phase 9. Tag `phase-8-done` giữ nguyên ở `f1b8177` (không dời tag đã push); mọi bản sửa nằm ở các commit sau tag (nối tiếp `69a40d8`).
+
+**Kết quả nghiệm thu**
+
+| # | Hạng mục | Trước khi sửa (`f1b8177`) | Sau khi sửa (`89b609e`) |
+|---|---|---|---|
+| 1 | `npm run check` | ✅ 199/199, 59 file (`21.30 s`) | ✅ 200/200, 59 file (`15.20–16.23 s`, `tsc` & `eslint` 0 lỗi) |
+| 1 | `npm run test:e2e` | ❌ `P8-E02` hết giờ 30 s (`45.7 s` lúc `2026-12-09T20:26:41+07:00`) | ✅ 25/25 **3 lần liên tiếp**: Lần 1 `2.5m` (`P8-E02` `9.4 s`, `P6-E01` `4.0 s`), Lần 2 `2.5m` (`P8-E02` `9.0 s`, `P6-E01` `3.9 s`), Lần 3 `2.8m` (`P8-E02` `9.1 s`, `P6-E01` `4.1 s`); chạy riêng `P8-E02` `9.0 s`, `P6-E01` `4.4 s` |
+| 1 | `npm run build` | ✅ JS `201.27 kB` gzip (`747.60 kB` raw), CSS `2.56 kB` gzip | ✅ JS `201.27 kB` gzip (`747.56 kB` raw), CSS `2.56 kB` gzip (`9.44 kB` raw) |
+| 2 | Đủ 14 ID Phase 8 (`P8-U01..U11`, `P8-E01..E03`) | ⚠️ `P8-U03`, `U06`, `U09`, `U11` kiểm yếu hơn chữ ROADMAP | ✅ Siết chặt + thêm ca đối chứng 45° cho `P8-U11`; cả 4 đột biến thử nghiệm đều làm test đỏ trước khi hoàn tác |
+| 3 | Luật kiến trúc `AGENTS.md` §5 & §9 | ⚠️ Dùng `TIME_EPSILON_S` / `1e-9` cho thể lực & AI; cứng `-2.6`; thiếu JSDoc units; guard NaN ở HUD | ✅ Dọn Gói D1–D5 giữ nguyên hành vi sim từng bit (`tests/fixtures/` diff rỗng) |
+| 4 | Tài liệu spec & quyết định | ⚠️ Chữ `ROADMAP` `P8-U09` / `GAME_SPEC` §15.12 chưa khớp D-065; `P8-E01` chưa có mã `D-xxx` | ✅ Thêm `D-066`, `D-067` (giữ nguyên `D-065`), cập nhật `ROADMAP.md` và `GAME_SPEC.md` §15.12 |
+| 5 | Vòng Reviewer (đọc-chỉ trên `phase-8-done..89b609e`) | — | ✅ **PASS** (`0` Critical, `0` Major, `0` Minor) |
+| 6 | Checklist trình duyệt | ✅ Chrome thật | ✅ Kiểm tra lại trên WebGL thật (`0 console.error`, `0 pageerror`) |
+
+**Các commit nâng cấp sau `phase-8-done` (`f1b8177`)**
+- `69a40d8` (`docs/update_phase/PHASE8_UPGRADE_PLAN.md`): tài liệu kế hoạch nâng cấp Phase 8.
+- **Gói A** (`231e001`): đổi đường truyền ảnh PNG canvas trong `tests/e2e/phase8.spec.ts` (`measureCanvasDiversity`) và `tests/e2e/phase6.spec.ts` (`P6-E01`) sang chuỗi base64 thay cho `Array.from(pngBytes)`, giữ nguyên phép đo pixel, ngưỡng `expect(...)`, timeout, `retries` và `workers`.
+- **Gói B** (`1016ba1`): chỉ thêm assertion / ca đối chứng ở 4 file test, kiểm chứng bằng đột biến tạm (đều đỏ khi phá logic):
+  - `P8-U06` (`tests/unit/player/stamina.test.ts`): thêm assertion trực tiếp với `6.0 m/s (±1%)` cho chạy thẳng 1D và chạy chéo 2D.
+  - `P8-U03` (`tests/unit/render/chaseCamera.test.ts`): thêm kiểm dấu `z` của hướng nhìn khi bấm `Q`/`E` cho cả P1 (`Q` → `z < 0`, `E` → `z > 0`) và P2 (`Q` → `z > 0`, `E` → `z < 0`).
+  - `P8-U09` (`tests/unit/client/landingIndicator.test.ts`): thêm assertion ngay trong `P8-U09` chứng minh vòng ẩn trước khi qua lưới `0.25 m` và với cầu bay cùng phía.
+  - `P8-U11` (`tests/unit/ai/botSprint.test.ts`): thêm ca đối chứng dùng `SHOT_PARAMS.CLEAR` (45°) — bật `sprint` kịp điểm đứng (`≤ 0.30 m`) và đánh trả, tắt `sprint` (`allowSprint = false`) thì không kịp tới (`> 0.30 m`) và cầu rơi sàn; bot Dễ không bật `sprint`.
+- **Gói D (D1–D5)** (`f0a0364`): thêm `STAMINA_EPSILON = 1e-9` (dimensionless) và `AI_DISTANCE_EPSILON_M = 1e-9` (m) vào `src/shared/config.ts`; thay ở `src/shared/player/stamina.ts`, `src/shared/ai/predictor.ts`, `src/shared/ai/bot.ts` (giữ `TIME_EPSILON_S` ở `bot.ts:170` vì là so sánh thời gian); thay `-2.6` → `-SERVER_X` ở `src/client/render/camera.ts`; bổ sung JSDoc đơn vị cho `computeChaseCamera` (`src/client/render/chaseCamera.ts`) và `estimateTravelTimeWithSprintS` (`src/shared/ai/predictor.ts`); tách `clampStamina` trong `src/client/ui/hud.ts` để chặn ghi DOM cả khi đầu vào `NaN`/không hữu hạn. Không sửa bất kỳ file test nào.
+- **Gói C** (`89b609e`): thêm `D-066` và `D-067` vào `docs/DECISIONS.md` (không sửa `D-065`), đồng bộ mục tiêu / việc số 6 / `P8-U09` trong `docs/ROADMAP.md` và `docs/GAME_SPEC.md` §15.12.
+
+**Test cũ cập nhật**
+- `P7-U20` (`tests/unit/match/matchRandom3d.test.ts`): trong đợt Phase 8 trước tag `phase-8-done`, 13 lệnh `expect(...)` trong vòng lặp 20 000 tick đã được đổi sang kiểm tra `if (...) throw new Error(...)` tương đương về mặt chức năng.
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1` và `/?debug=1&test=1`, WebGL thật)
+- **Tải trang & FPS**: `debug-fps` đạt `60.0 FPS` khi mở `?debug=1` và `58.1–60.0 FPS` khi rally PvE (`0 console.error`, `0 pageerror`); trạng thái `TẠM DỪNG` (D-039) không kích hoạt trong phiên kiểm tra.
+- **Camera, điều khiển & thể lực**: camera sau lưng (`Sau lưng (C)`) giữ trọn sân đối thủ không chóng mặt; giữ `Q`/`E` xoay rồi thả tự hồi giữa; cầu Clear cao (`6.48–11.80 m`) camera lùi và ngẩng mượt; giữ `Shift + ↑` rút `stamina-p1` (`100 → 74`) rồi hồi (`74 → 91`) khi nhả; phím `C` đổi `Sau lưng ↔ Ngang sân` giữa trận không lỗi.
+- **Vòng báo điểm rơi**: lúc P1 chuẩn bị/vừa giao (`shuttle.x = -2.25 m`), chỉ thấy bóng dưới cầu ở sân P1 và chưa hiện vòng điểm rơi bên sân P2; khi cầu đã qua lưới `0.25 m` sang sân P2 (`x >= 2.21 m`), vòng tròn cyan hiện rõ tại điểm rơi dự đoán cùng bóng cầu (bằng chứng `BROWSER_HOST_FACTS`: `C:/Users/Admin/.gemini/antigravity/brain/3b2fc979-cda6-49b8-9f04-d76c964b3ceb/browser_evidence/1f8f162e-ba48-43ad-9383-355eb3cabd2a/final_step_46.png`). Cửa sổ chuyển tiếp rất ngắn (~150 ms) khi cầu đang bay qua vùng `-2.25 < x < +0.25 m` không thể bước từng frame do `webview_browser` chạy tách biệt không có `window.__BADMINTON__` / `page.evaluate`; phần chuyển trạng thái trước/sau `0.25 m` đã được phủ bởi unit test `P8-U09` (có kiểm đột biến) và giữ trong mục người dùng thử tay.
+
+**Đề xuất refactor / Chuyển sang phase sau (Gói E)**
+- **Phase 12 (online)**: `chaseCamera` hiện bám cố định `players[0]` (`src/client/main.ts:180-186, 561-564`); chế độ online phải bám đúng người chơi cục bộ của từng client.
+- **Phase 9**: các file vượt ngưỡng ~300 dòng (`src/shared/config.ts`, `src/client/anim/keyframes.ts`, `src/client/main.ts`) nên tách gọn trước khi thêm rig nhân vật thú bông.
+- **Dọn kỹ thuật khác (đã hoãn)**:
+  - Hằng số `1e-9` còn ở ngoài phạm vi Phase 8: `src/shared/shots/shotSolver.ts:143-144`, `src/shared/shots/solverModes.ts:61`, `src/shared/shots/resolveShot.ts:180` (Phase 7) và `src/client/anim/keyframes.ts:763` (Phase 6).
+  - **D6**: lệnh `delete` trên đối tượng scratch mỗi frame ở `src/client/render/playerMesh.ts:108,113`.
+  - Cấp phát mỗi tick ở `src/client/input/keyboard.ts:386` (đề xuất thêm `normalizeInputFrameInto(out, ...)` sau khi đo Chrome Performance theo `AGENTS.md` §12).
+  - Gộp hai helper đo đa dạng pixel canvas ở `tests/e2e/phase6.spec.ts` và `tests/e2e/phase8.spec.ts` thành một helper e2e dùng chung.
+
+**Lệch so với spec**
+- `D-066` (**Đã duyệt**): giữ hành vi vòng điểm rơi chỉ hiện sau khi cầu qua lưới `0.25 m` (`D-065`), đồng bộ chữ `ROADMAP.md` (`P8-U09`) và `GAME_SPEC.md` §15.12.
+- `D-067` (**Đã duyệt**): `P8-E01` dùng giao cầu cao của P2 trong PvE thay hook `tossShuttle` để giữ rào `MENU`-only của `D-025`.
+
+**Cần người dùng tự thử bằng tay**
+- Cảm giác điều khiển thực tế bằng bàn phím vật lý (`↑↓←→`, `Shift`, `Q`/`E`, `C`, `A`/`S`), âm thanh và cảm nhận độ sâu khi đón cầu ở camera sau lưng so với camera ngang.
+- Quan sát bằng mắt khoảng ~150 ms trước khi cầu qua lưới `0.25 m` (xác nhận vòng điểm rơi chỉ hiện sau khi cầu vượt lưới) và kiểm chứng góc yaw `Q`/`E` trên màn hình (`P8-U03` đã khóa bằng số trong unit test).
 
 ---
 
