@@ -56,9 +56,14 @@ async function measureCanvasDiversity(page: Page): Promise<{
   stdDev: number;
   colorBuckets: number;
 }> {
-  const pngBytes = await page.locator('canvas').screenshot();
-  return page.evaluate(async (bytes: number[]) => {
-    const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+  const pngBase64 = (await page.locator('canvas').screenshot()).toString('base64');
+  return page.evaluate(async (b64: string) => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: 'image/png' });
     const bmp = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
     canvas.width = bmp.width;
@@ -89,7 +94,7 @@ async function measureCanvasDiversity(page: Page): Promise<{
       stdDev: Math.sqrt(variance),
       colorBuckets: buckets.size,
     };
-  }, Array.from(pngBytes));
+  }, pngBase64);
 }
 
 test.describe('Phase 8 — Camera sau lưng và điều khiển mới (e2e)', () => {

@@ -63,10 +63,15 @@ test.describe('Phase 6 — Nhân vật, animation, âm thanh, giao diện (e2e)'
     );
 
     await expect(page.getByTestId('hud')).toBeVisible();
-    const pngBytes = await page.locator('canvas').screenshot();
+    const pngBase64 = (await page.locator('canvas').screenshot()).toString('base64');
 
-    const stats = await page.evaluate(async (bytes: number[]) => {
-      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+    const stats = await page.evaluate(async (b64: string) => {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: 'image/png' });
       const bmp = await createImageBitmap(blob);
       const canvas = document.createElement('canvas');
       canvas.width = bmp.width;
@@ -98,7 +103,7 @@ test.describe('Phase 6 — Nhân vật, animation, âm thanh, giao diện (e2e)'
         stdDev: Math.sqrt(variance),
         colorBuckets: buckets.size,
       };
-    }, Array.from(pngBytes));
+    }, pngBase64);
 
     console.log(
       `P6-E01 canvas=${stats.width}x${stats.height} stdDev=${stats.stdDev.toFixed(2)} colorBuckets=${stats.colorBuckets}`,
