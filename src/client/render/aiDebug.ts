@@ -26,8 +26,9 @@ export interface AiDebugHandle {
    * Update ring, intercept sphere, and target path line from the bot's debug plan without allocations.
    * @param plan Read-only snapshot of the bot's current decision plan, or `null` to hide all markers.
    * @param botX Current bot world X coordinate in meters.
+   * @param botZ Current bot world Z coordinate in meters (defaults to `0`).
    */
-  update(plan: Readonly<BotDebugPlan> | null, botX: number): void;
+  update(plan: Readonly<BotDebugPlan> | null, botX: number, botZ?: number): void;
   /** Release all GPU geometries and materials. */
   dispose(): void;
 }
@@ -109,7 +110,7 @@ export function createAiDebug(): AiDebugHandle {
     group.visible = visible;
   };
 
-  const update = (plan: Readonly<BotDebugPlan> | null, botX: number): void => {
+  const update = (plan: Readonly<BotDebugPlan> | null, botX: number, botZ = 0): void => {
     if (plan === null) {
       standRing.visible = false;
       interceptSphere.visible = false;
@@ -119,18 +120,19 @@ export function createAiDebug(): AiDebugHandle {
 
     const hasStandX = plan.standX !== null && Number.isFinite(plan.standX);
     if (hasStandX && plan.standX !== null) {
+      const targetZ = plan.standZ !== null && Number.isFinite(plan.standZ) ? plan.standZ : 0;
       const colorHex = plan.state === 'LEAVE' ? AI_DEBUG_LEAVE_COLOR : AI_DEBUG_STAND_COLOR;
       ringMaterial.color.setHex(colorHex);
-      standRing.position.set(plan.standX, COURT_SURFACE_Y + STAND_RING_Y_OFFSET_M, 0);
+      standRing.position.set(plan.standX, COURT_SURFACE_Y + STAND_RING_Y_OFFSET_M, targetZ);
       standRing.visible = true;
 
-      if (Number.isFinite(botX)) {
+      if (Number.isFinite(botX) && Number.isFinite(botZ)) {
         pathPositions[0] = botX;
         pathPositions[1] = PATH_LINE_Y_M;
-        pathPositions[2] = 0;
+        pathPositions[2] = botZ;
         pathPositions[3] = plan.standX;
         pathPositions[4] = PATH_LINE_Y_M;
-        pathPositions[5] = 0;
+        pathPositions[5] = targetZ;
         pathAttr.needsUpdate = true;
         pathMaterial.color.setHex(colorHex);
         pathLine.visible = true;
@@ -145,9 +147,10 @@ export function createAiDebug(): AiDebugHandle {
     if (
       plan.intercept !== null &&
       Number.isFinite(plan.intercept.x) &&
-      Number.isFinite(plan.intercept.y)
+      Number.isFinite(plan.intercept.y) &&
+      Number.isFinite(plan.intercept.z)
     ) {
-      interceptSphere.position.set(plan.intercept.x, plan.intercept.y, 0);
+      interceptSphere.position.set(plan.intercept.x, plan.intercept.y, plan.intercept.z);
       interceptSphere.visible = true;
     } else {
       interceptSphere.visible = false;

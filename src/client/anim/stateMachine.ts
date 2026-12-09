@@ -31,9 +31,9 @@ export function resolvePlayerAnimState(input: Readonly<AnimStateInput>): PlayerA
   if (!input.grounded) {
     return 'jump';
   }
-  const absVx = input.vx < 0 ? -input.vx : input.vx;
-  if (absVx >= ANIM_RUN_SPEED_THRESHOLD_MS) {
-    return input.vx * input.facing >= 0 ? 'run_forward' : 'run_back';
+  const speed2d = Math.hypot(input.vx, input.vz ?? 0);
+  if (speed2d >= ANIM_RUN_SPEED_THRESHOLD_MS) {
+    return input.vx * input.facing <= -ANIM_RUN_SPEED_THRESHOLD_MS ? 'run_back' : 'run_forward';
   }
   if (isPostRallyPhase(input.matchPhase)) {
     if (input.outcome === 'win') {

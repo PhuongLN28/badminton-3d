@@ -37,7 +37,7 @@ test.describe('Phase 1 — Sân 3D và hai khối hộp', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('P1-E02 Nhấn W: có thời điểm y > 0, sau đó quay về 0', async ({ page }) => {
+  test('P1-E02 Nhấn Space: có thời điểm y > 0, sau đó quay về 0', async ({ page }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
 
@@ -53,14 +53,14 @@ test.describe('Phase 1 — Sân 3D và hai khối hộp', () => {
     await page.goto('/?test=1');
     await page.evaluate(() => window.__BADMINTON__!.pause());
 
-    await page.keyboard.down('KeyW');
+    await page.keyboard.down('Space');
     await page.evaluate(() => window.__BADMINTON__!.step(31));
 
     const midAir = await page.evaluate(() => window.__BADMINTON__!.getState().players[0]);
     expect(midAir.y).toBeGreaterThan(0.5);
     expect(midAir.grounded).toBe(false);
 
-    await page.keyboard.up('KeyW');
+    await page.keyboard.up('Space');
     await page.evaluate(() => window.__BADMINTON__!.step(35));
 
     const landed = await page.evaluate(() => window.__BADMINTON__!.getState().players[0]);

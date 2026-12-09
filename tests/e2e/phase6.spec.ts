@@ -156,6 +156,9 @@ test.describe('Phase 6 — Nhân vật, animation, âm thanh, giao diện (e2e)'
     await expect(page.getByTestId('guide-screen')).toBeVisible();
     await expect(page.getByTestId('guide-screen')).toContainText('HƯỚNG DẪN');
     await expect(page.getByTestId('guide-screen')).toContainText('Phím điều khiển');
+    await expect(page.getByTestId('guide-screen')).toContainText('Đánh cao');
+    await expect(page.getByTestId('guide-screen')).toContainText('Đánh sát lưới');
+    await expect(page.getByTestId('guide-screen')).toContainText('Space');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('guide-screen')).toBeHidden();
     await expect(page.getByTestId('menu')).toBeVisible();

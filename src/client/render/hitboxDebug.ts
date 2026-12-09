@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { HITBOX_COLOR_ACTIVE, HITBOX_COLOR_IDLE, HITBOX_WIRE_SEGMENTS } from '@shared/config';
+import {
+  HITBOX_COLOR_ACTIVE,
+  HITBOX_COLOR_IDLE,
+  HITBOX_LATERAL_HALF_LEN,
+  HITBOX_WIRE_SEGMENTS,
+} from '@shared/config';
 import { hitboxCenterOut, hitboxRadius, type HitKind } from '@shared/player/hitbox';
 import type { SwingState } from '@shared/player/swing';
 import type { Vec3 } from '@shared/types';
@@ -38,7 +43,7 @@ export interface HitboxDebugHandle {
 
 const HIT_KINDS: readonly HitKind[] = ['overhead', 'mid', 'underhand'];
 const PLAYER_COUNT = 2;
-const SPHERE_HEIGHT_SEGMENTS = Math.max(2, Math.floor(HITBOX_WIRE_SEGMENTS / 2));
+const CAPSULE_CAP_SEGMENTS = 4;
 const DEBUG_RENDER_ORDER = 10;
 const WIRE_OPACITY = 0.85;
 
@@ -57,17 +62,26 @@ function hitKindIndex(kind: SwingState['kind']): number {
 }
 
 /**
- * Create the pre-allocated hitbox wireframes: 3 spheres (overhead, mid, underhand) per player that
- * share one unit-sphere geometry (scaled to the hitbox radius) and two materials (idle, active).
+ * Create the pre-allocated horizontal Z-axis capsule hitbox wireframes: 3 capsules (overhead, mid,
+ * underhand) per player sharing 3 kind geometries and 2 materials (idle, active).
  */
 export function createHitboxDebug(): HitboxDebugHandle {
   const group = new THREE.Group();
   group.name = 'HitboxDebugDraw';
   group.visible = false;
 
-  const unitSphere = new THREE.SphereGeometry(1, HITBOX_WIRE_SEGMENTS, SPHERE_HEIGHT_SEGMENTS);
-  const wireGeometry = new THREE.WireframeGeometry(unitSphere);
-  unitSphere.dispose();
+  const wireGeometries = HIT_KINDS.map((kind) => {
+    const capsule = new THREE.CapsuleGeometry(
+      hitboxRadius(kind),
+      2 * HITBOX_LATERAL_HALF_LEN,
+      CAPSULE_CAP_SEGMENTS,
+      HITBOX_WIRE_SEGMENTS,
+    );
+    capsule.rotateX(Math.PI / 2);
+    const wire = new THREE.WireframeGeometry(capsule);
+    capsule.dispose();
+    return wire;
+  });
 
   const idleMaterial = new THREE.LineBasicMaterial({
     color: HITBOX_COLOR_IDLE,
@@ -87,10 +101,10 @@ export function createHitboxDebug(): HitboxDebugHandle {
   // Flat list indexed by `player * HIT_KINDS.length + kindIndex`.
   const spheres: THREE.LineSegments[] = [];
   for (let player = 0; player < PLAYER_COUNT; player += 1) {
-    for (const kind of HIT_KINDS) {
-      const sphere = new THREE.LineSegments(wireGeometry, idleMaterial);
+    for (let k = 0; k < HIT_KINDS.length; k += 1) {
+      const kind = HIT_KINDS[k]!;
+      const sphere = new THREE.LineSegments(wireGeometries[k], idleMaterial);
       sphere.name = `Hitbox_P${player + 1}_${kind}`;
-      sphere.scale.setScalar(hitboxRadius(kind));
       sphere.renderOrder = DEBUG_RENDER_ORDER;
       sphere.frustumCulled = false;
       sphere.visible = false;
@@ -137,7 +151,9 @@ export function createHitboxDebug(): HitboxDebugHandle {
 
   const dispose = (): void => {
     group.removeFromParent();
-    wireGeometry.dispose();
+    for (const wire of wireGeometries) {
+      wire.dispose();
+    }
     idleMaterial.dispose();
     activeMaterial.dispose();
   };

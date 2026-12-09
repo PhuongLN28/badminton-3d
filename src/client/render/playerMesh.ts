@@ -8,6 +8,7 @@ import { createStickFigure } from './stickFigure';
 export interface PlayerVisualInput {
   readonly grounded: boolean;
   readonly vx: number;
+  readonly vz?: number;
   readonly facing: 1 | -1;
   readonly swingPhase: SwingPhase;
   readonly swingKind: SwingKind | null;
@@ -60,7 +61,8 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     const swingTimeS =
       input.swingPhase !== 'READY' ? (input.swingElapsedTicks + alpha) * stepDtS : null;
     const dt = paused ? 0 : renderDtS;
-    const pose = anim.update(nextState, dt, input.vx, swingTimeS);
+    const speedMs = Math.hypot(input.vx, input.vz ?? 0);
+    const pose = anim.update(nextState, dt, speedMs, swingTimeS);
     rig.applyPose(pose);
   };
 

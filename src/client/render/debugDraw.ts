@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import {
+  AI_DEBUG_SERVE_BOX_COLOR,
+  COURT_HALF_LENGTH,
+  COURT_HALF_WIDTH_SINGLES,
   COURT_SURFACE_Y,
   LANDING_MARKER_IN_COLOR,
   LANDING_MARKER_INNER_RADIUS,
   LANDING_MARKER_OUTER_RADIUS,
   LANDING_MARKER_OUT_COLOR,
+  SHORT_SERVICE_LINE,
   SHUTTLE_DEBUG_DOT_INTERVAL_S,
 } from '@shared/config';
-import type { ReadonlyVec3 } from '@shared/types';
+import type { PlayerIndex, ReadonlyVec3 } from '@shared/types';
 
 const MAX_PATH_POINTS = 1024;
 const MAX_DOTS = 128;
@@ -49,6 +53,8 @@ export interface DebugDrawHandle {
    * @param inBounds True if the landing point is inside legal court boundaries.
    */
   markLanding(x: number, z: number, inBounds: boolean): void;
+  /** Highlight or hide the legal diagonal target service court during serve setup/awaiting serve. */
+  updateServeTargetBox(visible: boolean, server: PlayerIndex, serverSide: 1 | -1): void;
   /** Clear debug trajectory line, dots, and floor rings. */
   clearTrajectory(): void;
   /** Release all GPU geometries and materials. */
@@ -129,6 +135,24 @@ export function createDebugDraw(): DebugDrawHandle {
   landingRing.position.set(0, COURT_SURFACE_Y + LANDING_RING_Y_OFFSET_M, 0);
   landingRing.visible = false;
   group.add(landingRing);
+
+  const serveBoxGeo = new THREE.PlaneGeometry(
+    COURT_HALF_LENGTH - SHORT_SERVICE_LINE,
+    COURT_HALF_WIDTH_SINGLES,
+  );
+  serveBoxGeo.rotateX(-Math.PI / 2);
+  const serveBoxMaterial = new THREE.MeshBasicMaterial({
+    color: AI_DEBUG_SERVE_BOX_COLOR,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const serveBoxMesh = new THREE.Mesh(serveBoxGeo, serveBoxMaterial);
+  serveBoxMesh.name = 'DebugServeTargetBox';
+  serveBoxMesh.position.set(0, COURT_SURFACE_Y + 0.002, 0);
+  serveBoxMesh.visible = false;
+  trajectoryGroup.add(serveBoxMesh);
 
   const dotMatrix = new THREE.Matrix4();
   let pathCount = 0;
@@ -258,6 +282,22 @@ export function createDebugDraw(): DebugDrawHandle {
     landingRing.visible = true;
   };
 
+  const updateServeTargetBox = (
+    visible: boolean,
+    server: PlayerIndex,
+    serverSide: 1 | -1,
+  ): void => {
+    if (!visible) {
+      serveBoxMesh.visible = false;
+      return;
+    }
+    const receiverSign = server === 0 ? 1 : -1;
+    const centerX = receiverSign * ((SHORT_SERVICE_LINE + COURT_HALF_LENGTH) / 2);
+    const centerZ = -serverSide * (COURT_HALF_WIDTH_SINGLES / 2);
+    serveBoxMesh.position.set(centerX, COURT_SURFACE_Y + 0.002, centerZ);
+    serveBoxMesh.visible = true;
+  };
+
   const dispose = (): void => {
     pathGeometry.dispose();
     pathMaterial.dispose();
@@ -266,6 +306,8 @@ export function createDebugDraw(): DebugDrawHandle {
     ringGeometry.dispose();
     predictedMaterial.dispose();
     landingMaterial.dispose();
+    serveBoxGeo.dispose();
+    serveBoxMaterial.dispose();
   };
 
   return {
@@ -275,6 +317,7 @@ export function createDebugDraw(): DebugDrawHandle {
     updatePredictedLanding,
     recordFlightStep,
     markLanding,
+    updateServeTargetBox,
     clearTrajectory,
     dispose,
   };

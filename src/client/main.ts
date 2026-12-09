@@ -40,6 +40,7 @@ import { createShuttleLabGui } from './ui/shuttleLabGui';
 interface MutableVisualInput {
   grounded: boolean;
   vx: number;
+  vz: number;
   facing: 1 | -1;
   swingPhase: SwingPhase;
   swingKind: SwingKind | null;
@@ -52,6 +53,7 @@ function createVisualInput(facing: 1 | -1): MutableVisualInput {
   return {
     grounded: true,
     vx: 0,
+    vz: 0,
     facing,
     swingPhase: 'READY',
     swingKind: null,
@@ -113,8 +115,8 @@ function bootstrap(): void {
   arena.setShadowsEnabled(initialSettings.shadowsEnabled);
   const p1Mesh = createPlayerMesh(0, 1);
   const p2Mesh = createPlayerMesh(1, -1);
-  p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, 0);
-  p2Mesh.setPosition(rally.players[1].x, rally.players[1].y, 0);
+  p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, rally.players[0].z);
+  p2Mesh.setPosition(rally.players[1].x, rally.players[1].y, rally.players[1].z);
 
   const shuttleMesh = createShuttleMesh();
   const shuttleTrail = createShuttleTrail();
@@ -230,6 +232,9 @@ function bootstrap(): void {
     hitboxDebug.setVisible(visible);
   };
 
+  const keyboard = new KeyboardInputController();
+  const detachKeyboard = attachKeyboardListeners(window, keyboard, document);
+
   let prevDebugSetting = initialSettings.debugEnabled;
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
     initialSettings,
@@ -249,10 +254,10 @@ function bootstrap(): void {
       }
     },
   });
-  const refreshMatch = bridge.refresh;
-
-  const keyboard = new KeyboardInputController();
-  const detachKeyboard = attachKeyboardListeners(window, keyboard, document);
+  const refreshMatch = (): void => {
+    bridge.refresh();
+    keyboard.setProfile(match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local');
+  };
 
   let viewportWidthPx = container.clientWidth || window.innerWidth;
   const onResize = (): void => {
@@ -291,6 +296,7 @@ function bootstrap(): void {
   const hudShuttleData: DebugOverlayShuttleData = {
     x: 0,
     y: 0,
+    z: 0,
     speedMs: 0,
     state: 'idle',
   };
@@ -303,8 +309,8 @@ function bootstrap(): void {
       alpha: 0,
       paused: false,
     },
-    p1: { x: rally.players[0].x, y: rally.players[0].y },
-    p2: { x: rally.players[1].x, y: rally.players[1].y },
+    p1: { x: rally.players[0].x, y: rally.players[0].y, z: rally.players[0].z },
+    p2: { x: rally.players[1].x, y: rally.players[1].y, z: rally.players[1].z },
     shuttle: hudShuttleData,
     swings: rally.swings,
     aiPlan: null,
@@ -315,6 +321,7 @@ function bootstrap(): void {
     // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
     autoPauseOnHide: false,
     onStep: () => {
+      keyboard.setProfile(match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local');
       const frames = keyboard.consumeFrames();
       if (match.phase === 'PAUSED') {
         return;
@@ -379,12 +386,12 @@ function bootstrap(): void {
       p1Mesh.setPosition(
         p1Prev.x + (p1Curr.x - p1Prev.x) * alpha,
         p1Prev.y + (p1Curr.y - p1Prev.y) * alpha,
-        0,
+        p1Prev.z + (p1Curr.z - p1Prev.z) * alpha,
       );
       p2Mesh.setPosition(
         p2Prev.x + (p2Curr.x - p2Prev.x) * alpha,
         p2Prev.y + (p2Curr.y - p2Prev.y) * alpha,
-        0,
+        p2Prev.z + (p2Curr.z - p2Prev.z) * alpha,
       );
 
       const nowMs = performance.now();
@@ -395,6 +402,7 @@ function bootstrap(): void {
 
       p1Vis.grounded = p1Curr.grounded;
       p1Vis.vx = p1Curr.vx;
+      p1Vis.vz = p1Curr.vz;
       p1Vis.swingPhase = rally.swings[0].phase;
       p1Vis.swingKind = rally.swings[0].kind;
       p1Vis.swingElapsedTicks = rally.swings[0].elapsedTicks;
@@ -410,6 +418,7 @@ function bootstrap(): void {
 
       p2Vis.grounded = p2Curr.grounded;
       p2Vis.vx = p2Curr.vx;
+      p2Vis.vz = p2Curr.vz;
       p2Vis.swingPhase = rally.swings[1].phase;
       p2Vis.swingKind = rally.swings[1].kind;
       p2Vis.swingElapsedTicks = rally.swings[1].elapsedTicks;
@@ -444,7 +453,12 @@ function bootstrap(): void {
         viewportWidthPx,
       );
       const aiPlan = host.getAiDebugPlan();
-      aiDebug.update(aiPlan, p2Curr.x);
+      aiDebug.update(aiPlan, p2Curr.x, p2Curr.z);
+      debugDraw.updateServeTargetBox(
+        match.phase === 'SERVE_SETUP' || match.phase === 'AWAIT_SERVE',
+        match.server,
+        match.serveServerSide,
+      );
       hitboxDebug.update(rally);
       if (!matchPaused) {
         shotPopup.update(clampedRenderDtS);
@@ -458,10 +472,13 @@ function bootstrap(): void {
       overlayData.stats = stats;
       overlayData.p1.x = p1Curr.x;
       overlayData.p1.y = p1Curr.y;
+      overlayData.p1.z = p1Curr.z;
       overlayData.p2.x = p2Curr.x;
       overlayData.p2.y = p2Curr.y;
+      overlayData.p2.z = p2Curr.z;
       hudShuttleData.x = shuttle.pos.x;
       hudShuttleData.y = shuttle.pos.y;
+      hudShuttleData.z = shuttle.pos.z;
       hudShuttleData.speedMs = length(shuttle.vel);
       hudShuttleData.state = shuttle.state;
       overlayData.aiPlan = aiPlan;

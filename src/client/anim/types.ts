@@ -16,8 +16,10 @@ export type PlayerAnimState =
 /** Simulation fields read (never mutated) to pick the active animation state. */
 export interface AnimStateInput {
   readonly grounded: boolean;
-  /** Horizontal world velocity (m/s). */
+  /** Horizontal world velocity along X (m/s). */
   readonly vx: number;
+  /** Optional lateral world velocity along Z (m/s). */
+  readonly vz?: number;
   /** Facing along world X (+1 for P1, -1 for P2). */
   readonly facing: 1 | -1;
   readonly swingPhase: SwingPhase;

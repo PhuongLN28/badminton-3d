@@ -62,7 +62,7 @@ function getState(page: Page): Promise<TestSnapshot> {
 }
 
 test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', () => {
-  test('P4-E01 menu 2 người 1 máy rồi P1 nhấn J giao cầu: trạng thái chuyển sang RALLY', async ({
+  test('P4-E01 menu 2 người 1 máy rồi P1 nhấn F giao cầu: trạng thái chuyển sang RALLY', async ({
     page,
   }) => {
     const watch = watchConsole(page);
@@ -92,7 +92,7 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
     await expect(page.getByTestId('phase-banner')).toBeVisible();
 
     // A real key press: the keyboard controller queues it and the first stepped tick consumes it.
-    await page.keyboard.press('KeyJ');
+    await page.keyboard.press('KeyF');
     await page.evaluate(() => window.__BADMINTON__!.step(1));
     const winding = await getState(page);
     expect(winding.phase).toBe('AWAIT_SERVE');

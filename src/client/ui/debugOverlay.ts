@@ -8,6 +8,7 @@ import { VI } from './i18n/vi';
 export interface DebugOverlayShuttleData {
   x: number;
   y: number;
+  z?: number;
   speedMs: number;
   state: 'idle' | 'flying' | 'grounded';
 }
@@ -23,8 +24,8 @@ export interface DebugOverlayData {
   tick: number;
   phase: MatchPhase;
   stats: Readonly<LoopStats>;
-  p1: { x: number; y: number };
-  p2: { x: number; y: number };
+  p1: { x: number; y: number; z?: number };
+  p2: { x: number; y: number; z?: number };
   shuttle?: DebugOverlayShuttleData | undefined;
   /** Swing phase and kind of P1 and P2; omitted until a rally sim provides them. */
   swings?: readonly [Readonly<DebugOverlaySwingData>, Readonly<DebugOverlaySwingData>] | undefined;
@@ -44,14 +45,21 @@ function formatAiPlan(plan: Readonly<BotDebugPlan>): string {
   const state = VI.debug.aiStates[plan.state];
   const base = `${diff} · ${state}`;
   const targetX = plan.intercept?.x ?? plan.standX;
-  if (plan.candidateKind !== null && plan.intendedShot !== null && targetX !== null) {
-    return `${base} (${plan.candidateKind}/${plan.intendedShot} @ ${targetX.toFixed(2)})`;
+  const targetZ = plan.intercept?.z ?? plan.standZ;
+  const coords =
+    targetX !== null
+      ? targetZ !== null
+        ? `${targetX.toFixed(2)}, ${targetZ.toFixed(2)}`
+        : targetX.toFixed(2)
+      : null;
+  if (plan.candidateKind !== null && plan.intendedShot !== null && coords !== null) {
+    return `${base} (${plan.candidateKind}/${plan.intendedShot} @ ${coords})`;
   }
   if (plan.candidateKind !== null && plan.intendedShot !== null) {
     return `${base} (${plan.candidateKind}/${plan.intendedShot})`;
   }
-  if (targetX !== null) {
-    return `${base} (@ ${targetX.toFixed(2)})`;
+  if (coords !== null) {
+    return `${base} (@ ${coords})`;
   }
   return base;
 }
@@ -191,20 +199,30 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
       phaseVal.textContent = data.phase;
     }
 
-    const nextP1 = `${data.p1.x.toFixed(2)}, ${data.p1.y.toFixed(2)}`;
+    const nextP1 =
+      data.p1.z !== undefined
+        ? `${data.p1.x.toFixed(2)}, ${data.p1.y.toFixed(2)}, ${data.p1.z.toFixed(2)}`
+        : `${data.p1.x.toFixed(2)}, ${data.p1.y.toFixed(2)}`;
     if (nextP1 !== lastP1) {
       lastP1 = nextP1;
       p1Val.textContent = nextP1;
     }
 
-    const nextP2 = `${data.p2.x.toFixed(2)}, ${data.p2.y.toFixed(2)}`;
+    const nextP2 =
+      data.p2.z !== undefined
+        ? `${data.p2.x.toFixed(2)}, ${data.p2.y.toFixed(2)}, ${data.p2.z.toFixed(2)}`
+        : `${data.p2.x.toFixed(2)}, ${data.p2.y.toFixed(2)}`;
     if (nextP2 !== lastP2) {
       lastP2 = nextP2;
       p2Val.textContent = nextP2;
     }
 
     const shuttle = data.shuttle;
-    const nextShuttlePos = shuttle ? `${shuttle.x.toFixed(2)}, ${shuttle.y.toFixed(2)}` : '—';
+    const nextShuttlePos = shuttle
+      ? shuttle.z !== undefined
+        ? `${shuttle.x.toFixed(2)}, ${shuttle.y.toFixed(2)}, ${shuttle.z.toFixed(2)}`
+        : `${shuttle.x.toFixed(2)}, ${shuttle.y.toFixed(2)}`
+      : '—';
     if (nextShuttlePos !== lastShuttlePos) {
       lastShuttlePos = nextShuttlePos;
       shuttlePosVal.textContent = nextShuttlePos;
