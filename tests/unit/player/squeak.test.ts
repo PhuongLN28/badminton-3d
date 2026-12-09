@@ -13,7 +13,15 @@ import type { InputFrame, SimEvent } from '@shared/types';
 type SqueakEvent = Extract<SimEvent, { type: 'squeak' }>;
 
 function makeInput(moveX: number): InputFrame {
-  return { moveX, jump: false, swing: null, aim: 0 };
+  return {
+    moveX,
+    moveZ: 0,
+    jump: false,
+    swing: null,
+    aim: 0,
+    aimSide: 0,
+    sprint: false,
+  };
 }
 
 const IDLE: InputFrame = makeInput(0);

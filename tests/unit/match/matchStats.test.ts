@@ -103,7 +103,15 @@ describe('Thống kê trận đấu (matchStats)', () => {
   it('tích hợp trong MatchSim: cập nhật khi giao và kết thúc pha, reset khi quitToMenu / rematch', () => {
     const seed = seedForServer(0);
     const sim = createMatchSim({ pointsToWin: 5, gamesToWin: 1, seed });
-    const idle = { moveX: 0, jump: false, swing: null, aim: 0 } as const;
+    const idle = {
+      moveX: 0,
+      moveZ: 0,
+      jump: false,
+      swing: null,
+      aim: 0,
+      aimSide: 0,
+      sprint: false,
+    } as const;
     const toAwait = phaseDurationTicks('MATCH_INTRO', DT) + phaseDurationTicks('SERVE_SETUP', DT);
     const windup = serveWindupTicks(DT);
 
@@ -111,7 +119,7 @@ describe('Thống kê trận đấu (matchStats)', () => {
     for (let i = 0; i < toAwait; i += 1) {
       sim.step([idle, idle]);
     }
-    sim.step([{ moveX: 0, jump: false, swing: 'high', aim: 0 }, idle]);
+    sim.step([{ ...idle, swing: 'high' }, idle]);
     for (let i = 0; i < windup; i += 1) {
       sim.step([idle, idle]);
     }

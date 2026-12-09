@@ -48,7 +48,7 @@ function distance(a: Vec3, b: Vec3): number {
 function makeActiveSwing(kind: HitKind): SwingState {
   const ticks = swingTicksForOut(DT, { windup: 0, active: 0, recovery: 0 });
   const swing = createSwingState();
-  expect(tryStartSwing(swing, 'power', kind, 0)).toBe(true);
+  expect(tryStartSwing(swing, 'high', kind, 0)).toBe(true);
   for (let i = 0; i < ticks.windup; i += 1) {
     advanceSwing(swing, ticks);
   }
@@ -121,7 +121,7 @@ describe('Hitbox và phát hiện chạm cầu', () => {
     const untouched = vec3(7, 7, 7);
     const ticks = swingTicksForOut(DT, { windup: 0, active: 0, recovery: 0 });
     const windingUp = createSwingState();
-    tryStartSwing(windingUp, 'power', 'overhead', 0);
+    tryStartSwing(windingUp, 'high', 'overhead', 0);
     expect(detectSwingHit(player, windingUp, prevPos, currPos, untouched)).toBeNull();
     const recovering = makeActiveSwing('overhead');
     for (let i = 0; i < ticks.active; i += 1) advanceSwing(recovering, ticks);

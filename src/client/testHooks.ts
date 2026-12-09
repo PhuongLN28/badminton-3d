@@ -36,7 +36,8 @@ export interface TestHooksContext {
   spawnShuttle?(p: Vec3, v: Vec3): void;
   tossShuttle?(player: PlayerIndex): void;
   setPlayerX?(player: PlayerIndex, x: number): void;
-  forceLanding?(x: number): void;
+  setPlayerPos?(player: PlayerIndex, x: number, z: number): void;
+  forceLanding?(x: number, z?: number): void;
   setInput?(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
   getAudioState?(): AudioContextStatus;
 }
@@ -94,12 +95,19 @@ export function installTestHooks(
       }
       context.setPlayerX(player, x);
     },
-    forceLanding: (x: number) => {
+    setPlayerPos: (player: PlayerIndex, x: number, z: number) => {
+      if (context.setPlayerPos === undefined) {
+        warnHookUnavailable('setPlayerPos');
+        return;
+      }
+      context.setPlayerPos(player, x, z);
+    },
+    forceLanding: (x: number, z?: number) => {
       if (context.forceLanding === undefined) {
         warnHookUnavailable('forceLanding');
         return;
       }
-      context.forceLanding(x);
+      context.forceLanding(x, z);
     },
     setInput: (player: PlayerIndex, input: Partial<InputFrame>, ticks?: number) => {
       context.setInput?.(player, input, ticks);

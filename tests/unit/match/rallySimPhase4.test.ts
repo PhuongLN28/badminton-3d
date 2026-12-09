@@ -32,12 +32,20 @@ const P1_OVERHEAD_RADIUS = 0.5;
 const DROP_POINT: Vec3 = { x: -2.4, y: 3.6, z: 0 };
 const REST: Vec3 = { x: 0, y: 0, z: 0 };
 
-const IDLE: InputFrame = { moveX: 0, jump: false, swing: null, aim: 0 };
-const POWER: InputFrame = { moveX: 0, jump: false, swing: 'power', aim: 0 };
-const JUMP: InputFrame = { moveX: 0, jump: true, swing: null, aim: 0 };
+const IDLE: InputFrame = {
+  moveX: 0,
+  moveZ: 0,
+  jump: false,
+  swing: null,
+  aim: 0,
+  aimSide: 0,
+  sprint: false,
+};
+const HIGH: InputFrame = { ...IDLE, swing: 'high' };
+const JUMP: InputFrame = { ...IDLE, jump: true };
 const JUMP_P1: readonly [InputFrame, InputFrame] = [JUMP, IDLE];
 const IDLE_PAIR: readonly [InputFrame, InputFrame] = [IDLE, IDLE];
-const POWER_P1: readonly [InputFrame, InputFrame] = [POWER, IDLE];
+const HIGH_P1: readonly [InputFrame, InputFrame] = [HIGH, IDLE];
 const JUMP_PAIR: readonly [InputFrame, InputFrame] = [JUMP, JUMP];
 
 function distance(a: Vec3, b: Vec3): number {
@@ -81,18 +89,18 @@ function runDrop(hitsEnabled: boolean): { hits: HitEvent[]; lands: LandEvent[]; 
   const hits: HitEvent[] = [];
   const lands: LandEvent[] = [];
   for (let call = 1; call <= SCENARIO_TICKS; call += 1) {
-    collect(stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? POWER_P1 : IDLE_PAIR), hits, lands);
+    collect(stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? HIGH_P1 : IDLE_PAIR), hits, lands);
   }
   return { hits, lands, s };
 }
 
 describe('rallySim hitsEnabled and canJump (D-032)', () => {
   it('hitsEnabled = false: không có hit dù cầu qua hitbox đang ACTIVE; hitsEnabled = true vẫn hit', () => {
-    // Control: the default (true) keeps the Phase 3 behavior, one SMASH hit.
+    // Theo bảng 2 nút (D-055): đứng đất bấm 'high' cho CLEAR.
     const enabled = runDrop(true);
     expect(enabled.hits).toHaveLength(1);
     expect(enabled.hits[0]?.hitter).toBe(0);
-    expect(enabled.hits[0]?.shot).toBe('SMASH');
+    expect(enabled.hits[0]?.shot).toBe('CLEAR');
 
     // Disabled: the swing still runs (swing event and phases) but the shuttle is never redirected.
     const disabled = runDrop(false);
@@ -139,7 +147,7 @@ describe('resetRallyForServe', () => {
     const { shuttle, swings, players } = s;
     const swingRefs = [swings[0], swings[1]];
     spawnRallyShuttle(s, { x: -2, y: 1.5, z: 0 }, { x: 10, y: 2, z: 0 });
-    stepRally(s, [POWER, POWER]);
+    stepRally(s, [HIGH, HIGH]);
     expect(swings[0].phase).toBe('WINDUP');
     expect(swings[1].phase).toBe('WINDUP');
     s.lastHitter = 1;
@@ -153,6 +161,7 @@ describe('resetRallyForServe', () => {
         button: null,
         kind: null,
         aim: 0,
+        aimSide: 0,
         hasHit: false,
       });
     }
@@ -168,7 +177,7 @@ describe('resetRallyForServe', () => {
     expect(s.players).toBe(players);
     // An idle shuttle stays put and a new swing can start again.
     const before = { ...shuttle.pos };
-    stepRally(s, [POWER, IDLE]);
+    stepRally(s, [HIGH, IDLE]);
     expect(shuttle.pos).toEqual(before);
     expect(swings[0].phase).toBe('WINDUP');
   });
@@ -188,10 +197,6 @@ const UNDERHAND_LOWEST_Y = 0.05;
 const WINDUP_TICKS = 6;
 /** Ticks simulated after the release, long enough for a lifted shuttle to come down again (ticks). */
 const LANDING_SCENARIO_TICKS = 600;
-const HIGH_P1: readonly [InputFrame, InputFrame] = [
-  { moveX: 0, jump: false, swing: 'high', aim: 0 },
-  IDLE,
-];
 
 interface LandingRun {
   /** Call at which the undisturbed shuttle lands (call number). */
@@ -362,7 +367,7 @@ function runSmash(jump: boolean): { hit: HitEvent; groundedAtHit: boolean; playe
   for (let call = 1; call <= entryCall + 1; call += 1) {
     let inputs = jump && call === 1 ? JUMP_P1 : IDLE_PAIR;
     if (call === entryCall - SMASH_LEAD_TICKS) {
-      inputs = POWER_P1;
+      inputs = HIGH_P1;
     }
     const events = stepRally(s, inputs);
     collect(events, hits, lands);
@@ -380,14 +385,15 @@ describe('rallySim airborne flag of the hitter', () => {
     const standing = runSmash(false);
     const jumping = runSmash(true);
 
-    for (const run of [standing, jumping]) {
-      expect(run.hit.shot).toBe('SMASH');
-      expect(run.hit.swing).toBe('overhead');
-      expect(run.hit.timing).toBe('PERFECT');
-      expect(run.hit.contact.y).toBeGreaterThanOrEqual(SMASH_MIN_CONTACT_Y);
-    }
+    // Đứng bấm 'high' cho CLEAR (46.9 m/s), nhảy bấm 'high' trên 2.2 m cho SMASH (68.04 m/s).
+    expect(standing.hit.shot).toBe('CLEAR');
     expect(standing.groundedAtHit).toBe(true);
     expect(standing.playerYAtHit).toBe(0);
+
+    expect(jumping.hit.shot).toBe('SMASH');
+    expect(jumping.hit.swing).toBe('overhead');
+    expect(jumping.hit.timing).toBe('PERFECT');
+    expect(jumping.hit.contact.y).toBeGreaterThanOrEqual(SMASH_MIN_CONTACT_Y);
     expect(jumping.groundedAtHit).toBe(false);
     expect(jumping.playerYAtHit).toBeGreaterThan(0.3);
     expect(jumping.hit.contact.y).toBeGreaterThan(standing.hit.contact.y);
@@ -397,11 +403,9 @@ describe('rallySim airborne flag of the hitter', () => {
     if (smashParams.solveMode !== 'FIXED_SPEED') {
       throw new Error('SMASH has a fixed speed in the shot table');
     }
-    const expectedStanding = smashParams.speed * TIMING_PARAMS.PERFECT.speedFactor;
-    expect(speed(standing.hit)).toBeCloseTo(expectedStanding, 9);
-    expect(speed(jumping.hit)).toBeCloseTo(expectedStanding * JUMP_SMASH_SPEED_MULT, 9);
-    expect(speed(jumping.hit) / speed(standing.hit)).toBeCloseTo(JUMP_SMASH_SPEED_MULT, 9);
-    // The jump also steepens the dive: the contact is higher, so the smash points down more.
-    expect(jumping.hit.v0.y / speed(jumping.hit)).toBeLessThan(standing.hit.v0.y / speed(standing.hit));
+    const expectedJumpSmash =
+      smashParams.speed * TIMING_PARAMS.PERFECT.speedFactor * JUMP_SMASH_SPEED_MULT;
+    expect(speed(jumping.hit)).toBeCloseTo(expectedJumpSmash, 9);
+    expect(jumping.hit.v0.y).toBeLessThan(0);
   });
 });

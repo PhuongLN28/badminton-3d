@@ -141,7 +141,7 @@ describe('luật trong pha cầu', () => {
   it('trong POINT_END người chơi không vung được và vợt không đánh cầu (D-032)', () => {
     const sim = startedMatch(0);
     playPointWonBy(sim, 0);
-    const events = stepN(sim, 60, pressPair(0, 'power'));
+    const events = stepN(sim, 60, pressPair(0, 'high'));
     expect(ofType(events, 'swing')).toHaveLength(0);
     expect(sim.state.rally.swings[0].phase).toBe('READY');
     expect(sim.state.rally.hitsEnabled).toBe(false);

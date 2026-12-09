@@ -34,10 +34,20 @@ const DROP_POINT: Vec3 = { x: -2.4, y: 3.6, z: 0 };
 const PARK_POINT: Vec3 = { x: -2.4, y: 8.0, z: 0 };
 const REST: Vec3 = { x: 0, y: 0, z: 0 };
 
-const IDLE: InputFrame = { moveX: 0, jump: false, swing: null, aim: 0 };
-const POWER: InputFrame = { moveX: 0, jump: false, swing: 'power', aim: 0 };
+const IDLE: InputFrame = {
+  moveX: 0,
+  moveZ: 0,
+  jump: false,
+  swing: null,
+  aim: 0,
+  aimSide: 0,
+  sprint: false,
+};
+const HIGH: InputFrame = { ...IDLE, swing: 'high' };
+const JUMP_HIGH: InputFrame = { ...IDLE, jump: true, swing: 'high' };
+const JUMP_IDLE: InputFrame = { ...IDLE, jump: true };
 const IDLE_PAIR: readonly [InputFrame, InputFrame] = [IDLE, IDLE];
-const POWER_P1: readonly [InputFrame, InputFrame] = [POWER, IDLE];
+const HIGH_P1: readonly [InputFrame, InputFrame] = [HIGH, IDLE];
 
 function distance(a: Vec3, b: Vec3): number {
   const dx = a.x - b.x;
@@ -80,7 +90,7 @@ const NET_PASS_VELOCITY: Vec3 = { x: -3, y: 0, z: 0 };
 const NET_PASS_MAX_TICKS = 600;
 /** P1 presses `soft`, P2 idles. */
 const SOFT_P1: readonly [InputFrame, InputFrame] = [
-  { moveX: 0, jump: false, swing: 'soft', aim: 0 },
+  { ...IDLE, swing: 'soft' },
   IDLE,
 ];
 
@@ -146,7 +156,7 @@ function runDropScenario(): { hits: HitEvent[]; all: SimEvent[]; entryCall: numb
   const hits: HitEvent[] = [];
   const all: SimEvent[] = [];
   for (let call = 1; call <= SCENARIO_TICKS; call += 1) {
-    const events = stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? POWER_P1 : IDLE_PAIR);
+    const events = stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? HIGH_P1 : IDLE_PAIR);
     collectHits(events, hits);
     all.push(...events);
   }
@@ -160,7 +170,7 @@ function advanceToFirstHit(): { s: RallyState; hit: HitEvent; entryCall: number 
   const entryCall = predictEntryCall(s);
   const hits: HitEvent[] = [];
   for (let call = 1; call <= entryCall; call += 1) {
-    collectHits(stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? POWER_P1 : IDLE_PAIR), hits);
+    collectHits(stepRally(s, call === entryCall - PRESS_LEAD_TICKS ? HIGH_P1 : IDLE_PAIR), hits);
   }
   const hit = hits[0];
   if (hit === undefined) {
@@ -179,7 +189,7 @@ describe('rallySim swing and hit flow', () => {
     expect(swingEvents[0]).toMatchObject({
       player: 0,
       kind: 'overhead',
-      button: 'power',
+      button: 'high',
       tick: a.entryCall - PRESS_LEAD_TICKS,
     });
     expect(a.hits[0]?.tick).toBe(a.entryCall);
@@ -190,7 +200,7 @@ describe('rallySim swing and hit flow', () => {
     const bHits: HitEvent[] = [];
     let insideDuringWindup = 0;
     for (let call = 1; call <= SCENARIO_TICKS; call += 1) {
-      collectHits(stepRally(b, call === 1 ? POWER_P1 : IDLE_PAIR), bHits);
+      collectHits(stepRally(b, call === 1 ? HIGH_P1 : IDLE_PAIR), bHits);
       if (
         b.swings[0].phase === 'WINDUP' &&
         distance(b.shuttle.pos, P1_OVERHEAD_CENTER) <= P1_OVERHEAD_RADIUS
@@ -278,7 +288,7 @@ describe('rallySim swing and hit flow', () => {
       const entry = predictEntryCall(s);
       const hits: HitEvent[] = [];
       for (let call = 1; call <= entry + SECOND_SWING_TAIL_TICKS; call += 1) {
-        collectHits(stepRally(s, call === entry - PRESS_LEAD_TICKS ? POWER_P1 : IDLE_PAIR), hits);
+        collectHits(stepRally(s, call === entry - PRESS_LEAD_TICKS ? HIGH_P1 : IDLE_PAIR), hits);
       }
       return hits.length;
     };
@@ -288,7 +298,38 @@ describe('rallySim swing and hit flow', () => {
   });
 
   it('P3-U19 sự kiện hit có đủ trường, speedKmh = |v0| × 3.6, cầu rời điểm chạm với v0', () => {
-    const { s, hit, entryCall } = advanceToFirstHit();
+    // Theo D-055, SMASH chỉ kích hoạt khi đang nhảy và nhấn 'high' (chạm >= 2.2 m).
+    const dry = createRallyState(1);
+    spawnRallyShuttle(dry, DROP_POINT, REST);
+    let jumpEntryCall = 0;
+    for (let call = 1; call <= SCENARIO_TICKS && jumpEntryCall === 0; call += 1) {
+      stepRally(dry, call === 1 ? [JUMP_IDLE, IDLE] : IDLE_PAIR);
+      const p = dry.players[0];
+      if (
+        distance(dry.shuttle.pos, { x: p.x + 0.2, y: p.y + 2.3, z: 0 }) <= P1_OVERHEAD_RADIUS &&
+        dry.shuttle.vel.y < 0
+      ) {
+        jumpEntryCall = call;
+      }
+    }
+    expect(jumpEntryCall).toBeGreaterThan(PRESS_LEAD_TICKS);
+
+    const s = createRallyState(1);
+    spawnRallyShuttle(s, DROP_POINT, REST);
+    const hits: HitEvent[] = [];
+    for (let call = 1; call <= jumpEntryCall; call += 1) {
+      let input = IDLE;
+      if (call === 1) input = JUMP_IDLE;
+      if (call === jumpEntryCall - PRESS_LEAD_TICKS) {
+        input = call === 1 ? JUMP_HIGH : HIGH;
+      }
+      collectHits(stepRally(s, [input, IDLE]), hits);
+    }
+    const hit = hits[0];
+    if (hit === undefined) {
+      throw new Error('The jumping SMASH scenario produced no hit');
+    }
+    const entryCall = jumpEntryCall;
 
     expect(Object.keys(hit).sort()).toEqual(
       [

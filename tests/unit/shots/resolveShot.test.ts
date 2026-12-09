@@ -8,6 +8,7 @@ import {
   type ShotOutcome,
 } from '@shared/shots/resolveShot';
 import { aimTargetDepth } from '@shared/shots/timing';
+import { classifyShot } from '@shared/shots/shotTypes';
 import type { Vec3 } from '@shared/types';
 
 /** Contact of a back-court clear used across the pipeline tests (m). */
@@ -94,6 +95,10 @@ describe('resolveShot pipeline', () => {
     // Both smashes dive (negative elevation).
     expect(stand.elevationDeg).toBeLessThan(0);
     expect(jump.elevationDeg).toBeLessThan(0);
+
+    // In 2-button layout (D-055), SMASH requires airborne + 'high', while standing + 'high' produces CLEAR.
+    expect(classifyShot('overhead', 'high', 3.25, 4.0, true)).toBe('SMASH');
+    expect(classifyShot('overhead', 'high', 3.25, 4.0, false)).toBe('CLEAR');
 
     // The hit event reports the speed in km/h from |v0|.
     const event = buildHitEvent(1, 0, jumpCtx, jump, 0);

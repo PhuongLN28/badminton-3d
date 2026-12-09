@@ -23,6 +23,8 @@ export interface SwingState {
   kind: SwingKind | null;
   /** Aim captured at the press (-1 deeper, 0 neutral, +1 shorter). */
   aim: AimDirection;
+  /** Lateral aim captured at the press (-1 hitter's left, 0 neutral, +1 hitter's right). */
+  aimSide: AimDirection;
   /** True once this swing has hit the shuttle; a swing hits at most once. */
   hasHit: boolean;
 }
@@ -35,6 +37,7 @@ export function createSwingState(): SwingState {
     button: null,
     kind: null,
     aim: 0,
+    aimSide: 0,
     hasHit: false,
   };
 }
@@ -93,6 +96,7 @@ export function tryStartSwing(
   button: PressedSwingButton,
   kind: SwingKind,
   aim: AimDirection,
+  aimSide: AimDirection = 0,
 ): boolean {
   if (s.phase !== 'READY') {
     return false;
@@ -102,6 +106,7 @@ export function tryStartSwing(
   s.button = button;
   s.kind = kind;
   s.aim = aim;
+  s.aimSide = aimSide;
   s.hasHit = false;
   return true;
 }
@@ -121,6 +126,7 @@ export function advanceSwing(s: SwingState, ticks: Readonly<SwingTicks>): void {
     s.button = null;
     s.kind = null;
     s.aim = 0;
+    s.aimSide = 0;
     s.hasHit = false;
   }
 }

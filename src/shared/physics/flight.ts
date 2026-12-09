@@ -46,6 +46,8 @@ export interface SimulateFlightOptions {
   gravityEnabled?: boolean;
   /** Override quadratic drag enabled flag (defaults to `true`). */
   dragEnabled?: boolean;
+  /** Override terminal velocity VT (m/s), defaults to `DEFAULT_PHYSICS_CONFIG.vt`. */
+  vt?: number;
   /** Record per-tick world positions into `FlightResult.path`. */
   recordPath?: boolean;
 }
@@ -77,6 +79,7 @@ export function simulateFlight(
   const dt = opts.dt ?? DT;
   const cfg: PhysicsConfig = {
     ...DEFAULT_PHYSICS_CONFIG,
+    vt: opts.vt ?? DEFAULT_PHYSICS_CONFIG.vt,
     collideNet: opts.collideNet,
     gravityEnabled: opts.gravityEnabled ?? true,
     dragEnabled: opts.dragEnabled ?? true,
@@ -88,6 +91,7 @@ export function simulateFlight(
 
   let apex = { x: state.pos.x, y: state.pos.y };
   let netCross: { y: number; speed: number } | null = null;
+  let netCrossWithinSpan = false;
   let hitNetEvent = false;
   const path: Vec3[] | undefined = opts.recordPath
     ? [{ x: state.pos.x, y: state.pos.y, z: state.pos.z }]
@@ -130,6 +134,7 @@ export function simulateFlight(
       const fNet = -prevPos.x / (postIntegratePos.x - prevPos.x);
       if (stepRes.landEvent === null || fNet <= stepRes.landEvent.subTickFraction) {
         const yCross = prevPos.y + (postIntegratePos.y - prevPos.y) * fNet;
+        const zCross = prevPos.z + (postIntegratePos.z - prevPos.z) * fNet;
         const vxCross = prevVel.x + (postIntegrateVel.x - prevVel.x) * fNet;
         const vyCross = prevVel.y + (postIntegrateVel.y - prevVel.y) * fNet;
         const vzCross = prevVel.z + (postIntegrateVel.z - prevVel.z) * fNet;
@@ -137,6 +142,7 @@ export function simulateFlight(
           y: yCross,
           speed: Math.sqrt(vxCross * vxCross + vyCross * vyCross + vzCross * vzCross),
         };
+        netCrossWithinSpan = zCross >= -cfg.netHalfWidth && zCross <= cfg.netHalfWidth;
       }
     }
 
@@ -195,7 +201,9 @@ export function simulateFlight(
         land,
         apex,
         netCross,
-        hitsNet: hitNetEvent || (netCross !== null && netCross.y < cfg.netHeight),
+        hitsNet:
+          hitNetEvent ||
+          (netCross !== null && netCrossWithinSpan && netCross.y < cfg.netHeight),
         landSpeed,
         descentAngleDeg,
         descOverAscRatio,
@@ -217,7 +225,9 @@ export function simulateFlight(
     land: null,
     apex,
     netCross,
-    hitsNet: hitNetEvent || (netCross !== null && netCross.y < cfg.netHeight),
+    hitsNet:
+      hitNetEvent ||
+      (netCross !== null && netCrossWithinSpan && netCross.y < cfg.netHeight),
     landSpeed: null,
     descentAngleDeg: null,
     descOverAscRatio: null,

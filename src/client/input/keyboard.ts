@@ -1,4 +1,12 @@
-import type { AimDirection, InputFrame, PlayerIndex, SwingButton } from '@shared/types';
+import {
+  IDLE_INPUT_FRAME,
+  normalizeInputFrame,
+  type AimDirection,
+  type InputFrame,
+  type PlayerIndex,
+  type PressedSwingButton,
+  type SwingButton,
+} from '@shared/types';
 
 /** Minimal keyboard event shape supported by `KeyboardInputController` (DOM or Node test). */
 export interface KeyEventLike {
@@ -15,6 +23,9 @@ export interface KeyboardListenerTarget {
   addEventListener(type: string, listener: EventListener, capture?: boolean): void;
   removeEventListener(type: string, listener: EventListener, capture?: boolean): void;
 }
+
+/** Control profile: `'local'` for Local 2P + MENU sandbox, `'pve'` for side-view PvE (GAME_SPEC §15.11). */
+export type KeyboardProfile = 'local' | 'pve';
 
 /** `<input>` types that take no typed text; every other type (and an unknown one) counts as a text field. */
 const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
@@ -50,61 +61,82 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
   return el.isContentEditable === true;
 }
 
-const P1_SWING_CODES: Readonly<Record<string, Exclude<SwingButton, null>>> = {
-  KeyJ: 'high',
-  KeyK: 'power',
-  KeyL: 'soft',
+const LOCAL_P1_SWING_CODES: Readonly<Record<string, PressedSwingButton>> = {
+  KeyF: 'high',
+  KeyG: 'soft',
 };
 
-const P2_SWING_CODES: Readonly<Record<string, Exclude<SwingButton, null>>> = {
+const LOCAL_P2_SWING_CODES: Readonly<Record<string, PressedSwingButton>> = {
   Numpad1: 'high',
   Comma: 'high',
-  Numpad2: 'power',
-  Period: 'power',
-  Numpad3: 'soft',
-  Slash: 'soft',
+  Numpad2: 'soft',
+  Period: 'soft',
+};
+
+const PVE_P1_SWING_CODES: Readonly<Record<string, PressedSwingButton>> = {
+  KeyA: 'high',
+  KeyS: 'soft',
 };
 
 const GAME_CODES = new Set<string>([
   'KeyA',
   'KeyD',
   'KeyW',
-  'KeyJ',
-  'KeyK',
-  'KeyL',
+  'KeyS',
+  'KeyF',
+  'KeyG',
+  'Space',
+  'ShiftLeft',
   'ArrowLeft',
   'ArrowRight',
   'ArrowUp',
+  'ArrowDown',
+  'Numpad0',
+  'ControlRight',
   'Numpad1',
   'Comma',
   'Numpad2',
   'Period',
-  'Numpad3',
-  'Slash',
+  'ShiftRight',
 ]);
 
-function computeMoveX(leftHeld: boolean, rightHeld: boolean): number {
-  return (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
+function computeAxis(negHeld: boolean, posHeld: boolean): number {
+  return (posHeld ? 1 : 0) - (negHeld ? 1 : 0);
 }
 
-function computeAim(moveX: number, facing: 1 | -1): AimDirection {
-  if (moveX === 0) {
+function computeAim(moveAxis: number, facing: 1 | -1): AimDirection {
+  if (moveAxis === 0) {
     return 0;
   }
-  return moveX * facing > 0 ? 1 : -1;
+  return moveAxis * facing > 0 ? 1 : -1;
 }
 
 /**
- * Stateful keyboard mapper translating `KeyboardEvent.code` into P1 & P2 `InputFrame`s
- * per GAME_SPEC §6.2 without per-tick heap allocations.
+ * Stateful keyboard mapper translating `KeyboardEvent.code` into P1 & P2 3D `InputFrame`s
+ * per GAME_SPEC §15.2 and §15.11 without per-tick heap allocations on steady reads.
  */
 export class KeyboardInputController {
   private readonly pressedCodes = new Set<string>();
   private readonly pendingSwing: [SwingButton, SwingButton] = [null, null];
+  private profile: KeyboardProfile = 'local';
   private readonly frames: [InputFrame, InputFrame] = [
-    { moveX: 0, jump: false, swing: null, aim: 0 },
-    { moveX: 0, jump: false, swing: null, aim: 0 },
+    { ...IDLE_INPUT_FRAME },
+    { ...IDLE_INPUT_FRAME },
   ];
+
+  /** Switch active keyboard binding profile (`'local'` default vs `'pve'`), releasing stale presses on change. */
+  public setProfile(profile: KeyboardProfile): void {
+    if (this.profile !== profile) {
+      this.profile = profile;
+      this.pendingSwing[0] = null;
+      this.pendingSwing[1] = null;
+    }
+  }
+
+  /** Read active keyboard profile. */
+  public getProfile(): KeyboardProfile {
+    return this.profile;
+  }
 
   /** Process a key press by `event.code`. */
   public handleKeyDown(event: KeyEventLike): void {
@@ -123,12 +155,20 @@ export class KeyboardInputController {
       return;
     }
 
-    const p1Swing = P1_SWING_CODES[code];
+    if (this.profile === 'pve') {
+      const p1Swing = PVE_P1_SWING_CODES[code];
+      if (p1Swing !== undefined) {
+        this.pendingSwing[0] = p1Swing;
+      }
+      return;
+    }
+
+    const p1Swing = LOCAL_P1_SWING_CODES[code];
     if (p1Swing !== undefined) {
       this.pendingSwing[0] = p1Swing;
     }
 
-    const p2Swing = P2_SWING_CODES[code];
+    const p2Swing = LOCAL_P2_SWING_CODES[code];
     if (p2Swing !== undefined) {
       this.pendingSwing[1] = p2Swing;
     }
@@ -148,35 +188,101 @@ export class KeyboardInputController {
 
   /** Inspect current input frames without clearing one-shot swing presses. */
   public peekFrames(): readonly [InputFrame, InputFrame] {
-    this.updateFrame(0, 'KeyA', 'KeyD', 'KeyW', 1, false);
-    this.updateFrame(1, 'ArrowLeft', 'ArrowRight', 'ArrowUp', -1, false);
+    this.refreshFrames(false);
     return this.frames;
   }
 
   /** Read current input frames for one simulation tick and consume one-shot swing presses. */
   public consumeFrames(): readonly [InputFrame, InputFrame] {
-    this.updateFrame(0, 'KeyA', 'KeyD', 'KeyW', 1, true);
-    this.updateFrame(1, 'ArrowLeft', 'ArrowRight', 'ArrowUp', -1, true);
+    this.refreshFrames(true);
     return this.frames;
   }
 
-  private updateFrame(
+  private refreshFrames(consumeSwing: boolean): void {
+    if (this.profile === 'pve') {
+      this.writeFrame(
+        0,
+        this.pressedCodes.has('ArrowLeft'),
+        this.pressedCodes.has('ArrowRight'),
+        this.pressedCodes.has('ArrowUp'),
+        this.pressedCodes.has('ArrowDown'),
+        this.pressedCodes.has('Space'),
+        this.pressedCodes.has('ShiftLeft') || this.pressedCodes.has('ShiftRight'),
+        1,
+        consumeSwing,
+      );
+      this.writeIdleFrame(1, consumeSwing);
+      return;
+    }
+
+    this.writeFrame(
+      0,
+      this.pressedCodes.has('KeyA'),
+      this.pressedCodes.has('KeyD'),
+      this.pressedCodes.has('KeyW'),
+      this.pressedCodes.has('KeyS'),
+      this.pressedCodes.has('Space'),
+      this.pressedCodes.has('ShiftLeft'),
+      1,
+      consumeSwing,
+    );
+    this.writeFrame(
+      1,
+      this.pressedCodes.has('ArrowLeft'),
+      this.pressedCodes.has('ArrowRight'),
+      this.pressedCodes.has('ArrowUp'),
+      this.pressedCodes.has('ArrowDown'),
+      this.pressedCodes.has('Numpad0') || this.pressedCodes.has('ControlRight'),
+      this.pressedCodes.has('ShiftRight'),
+      -1,
+      consumeSwing,
+    );
+  }
+
+  private writeIdleFrame(index: PlayerIndex, consumeSwing: boolean): void {
+    const frame = this.frames[index];
+    frame.moveX = 0;
+    frame.moveZ = 0;
+    frame.jump = false;
+    frame.swing = null;
+    frame.aim = 0;
+    frame.aimSide = 0;
+    frame.sprint = false;
+    if (consumeSwing) {
+      this.pendingSwing[index] = null;
+    }
+  }
+
+  private writeFrame(
     index: PlayerIndex,
-    leftCode: string,
-    rightCode: string,
-    jumpCode: string,
+    leftHeld: boolean,
+    rightHeld: boolean,
+    intoScreenHeld: boolean,
+    towardCamHeld: boolean,
+    jumpHeld: boolean,
+    sprintHeld: boolean,
     facing: 1 | -1,
     consumeSwing: boolean,
   ): void {
+    const rawMoveX = computeAxis(leftHeld, rightHeld);
+    const rawMoveZ = computeAxis(intoScreenHeld, towardCamHeld);
+    const normalized = normalizeInputFrame({
+      moveX: rawMoveX,
+      moveZ: rawMoveZ,
+      jump: jumpHeld,
+      swing: this.pendingSwing[index],
+      aim: computeAim(rawMoveX, facing),
+      aimSide: computeAim(rawMoveZ, facing),
+      sprint: sprintHeld,
+    });
     const frame = this.frames[index];
-    const moveX = computeMoveX(
-      this.pressedCodes.has(leftCode),
-      this.pressedCodes.has(rightCode),
-    );
-    frame.moveX = moveX;
-    frame.jump = this.pressedCodes.has(jumpCode);
-    frame.aim = computeAim(moveX, facing);
-    frame.swing = this.pendingSwing[index];
+    frame.moveX = normalized.moveX;
+    frame.moveZ = normalized.moveZ;
+    frame.jump = normalized.jump;
+    frame.swing = normalized.swing;
+    frame.aim = normalized.aim;
+    frame.aimSide = normalized.aimSide;
+    frame.sprint = normalized.sprint;
     if (consumeSwing) {
       this.pendingSwing[index] = null;
     }
@@ -186,12 +292,6 @@ export class KeyboardInputController {
 /**
  * Attach DOM `keydown`, `keyup`, `blur`, and optional `visibilitychange` listeners
  * to drive a `KeyboardInputController`, returning a cleanup function.
- *
- * `keydown` and `keyup` are heard in the capture phase: libraries such as lil-gui stop these events from
- * bubbling out of their elements, which would swallow the game keys while one of their controls has focus.
- * A `keydown` aimed at a text field is ignored (see `isTextEntryTarget`); a `keyup` is always handled so a
- * key held while focus moved can never stay stuck. `blur` stays a plain listener: in the capture phase it would
- * also fire for every element that loses focus and release the keys.
  */
 export function attachKeyboardListeners(
   target: KeyboardListenerTarget,

@@ -55,11 +55,7 @@ describe('Ánh xạ sự kiện -> âm thanh (soundMap)', () => {
     ).toBe('land');
     expect(mapSimEventToSound({ type: 'squeak', tick: 60, player: 1, x: 4.0 })?.id).toBe('squeak');
 
-    // 3. swing: dời lịch bằng SWING_WINDUP (D-052) và âm lượng power > high > soft
-    const swingPower = mapSimEventToSound(
-      { type: 'swing', tick: 70, player: 0, kind: 'overhead', button: 'power' },
-      [-3.35, 3.35],
-    );
+    // 3. swing: dời lịch bằng SWING_WINDUP (D-052) và âm lượng high > soft (D-055 2 nút)
     const swingHigh = mapSimEventToSound(
       { type: 'swing', tick: 70, player: 0, kind: 'overhead', button: 'high' },
       [-3.35, 3.35],
@@ -68,11 +64,10 @@ describe('Ánh xạ sự kiện -> âm thanh (soundMap)', () => {
       { type: 'swing', tick: 70, player: 0, kind: 'underhand', button: 'soft' },
       [-3.35, 3.35],
     );
-    expect(swingPower?.id).toBe('swing');
-    expect(swingPower?.delayS).toBe(SWING_WINDUP);
-    expect(swingPower!.gain).toBeGreaterThan(swingHigh!.gain);
+    expect(swingHigh?.id).toBe('swing');
+    expect(swingHigh?.delayS).toBe(SWING_WINDUP);
     expect(swingHigh!.gain).toBeGreaterThan(swingSoft!.gain);
-    expect(swingPower!.pan).toBeCloseTo(-0.3, 5);
+    expect(swingHigh!.pan).toBeCloseTo(-0.3, 5);
 
     // 4. score & serve không phát SFX riêng
     expect(

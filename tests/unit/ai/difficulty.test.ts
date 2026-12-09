@@ -36,86 +36,90 @@ describe('AI difficulty, shot weights and smart aim (GAME_SPEC §8.3, §8.4)', (
     const absX = 3.0;
     const contactY = 2.5;
     const presets: readonly DifficultyPreset[] = ['easy', 'normal', 'hard'];
-    // Hard-coded from GAME_SPEC §8.3 row "overhead, 2.5-4.5 m" (SMASH 0.45, DROP 0.30, CLEAR 0.25) with SMASH
-    // multiplied by smashWeightMult of §8.4 (0.5 / 1.0 / 1.4) and normalized by the sum (0.775 / 1.0 / 1.18).
-    const specWeights: Readonly<Record<DifficultyPreset, Readonly<Record<'SMASH' | 'DROP' | 'CLEAR', number>>>> = {
-      easy: { SMASH: 0.2903, DROP: 0.3871, CLEAR: 0.3226 },
-      normal: { SMASH: 0.45, DROP: 0.3, CLEAR: 0.25 },
-      hard: { SMASH: 0.5339, DROP: 0.2542, CLEAR: 0.2119 },
+    // Hard-coded from GAME_SPEC §15.10 row "overhead, nhảy, contactY >= 2.2 m" (SMASH 0.80, DROP 0.20)
+    // with SMASH multiplied by smashWeightMult of §8.4 (0.5 / 1.0 / 1.4) and normalized (0.6 / 1.0 / 1.32).
+    const jumpSpecWeights: Readonly<Record<DifficultyPreset, Readonly<Record<'SMASH' | 'DROP', number>>>> = {
+      easy: { SMASH: 0.4 / 0.6, DROP: 0.2 / 0.6 },
+      normal: { SMASH: 0.8, DROP: 0.2 },
+      hard: { SMASH: 1.12 / 1.32, DROP: 0.2 / 1.32 },
     };
 
     for (let pIdx = 0; pIdx < presets.length; pIdx += 1) {
       const preset = presets[pIdx]!;
       const params = getDifficultyParams(preset);
-      const expectedWeights = getNormalizedShotWeights(
+      const expectedJump = getNormalizedShotWeights(
         'overhead',
         absX,
         contactY,
         params.smashWeightMult,
+        true,
       );
 
-      expect(sumWeights(expectedWeights)).toBeCloseTo(1, 10);
-
-      // The implementation's weights must equal the spec numbers, not just be self-consistent.
-      const spec = specWeights[preset];
-      expect(Object.keys(expectedWeights).sort()).toEqual(['CLEAR', 'DROP', 'SMASH']);
-      for (const shot of ['SMASH', 'DROP', 'CLEAR'] as const) {
-        expect(Math.abs((expectedWeights[shot] ?? Number.NaN) - spec[shot]), `${preset} ${shot}`).toBeLessThanOrEqual(1e-3);
+      expect(sumWeights(expectedJump)).toBeCloseTo(1, 10);
+      const spec = jumpSpecWeights[preset];
+      expect(Object.keys(expectedJump).sort()).toEqual(['DROP', 'SMASH']);
+      for (const shot of ['SMASH', 'DROP'] as const) {
+        expect(Math.abs((expectedJump[shot] ?? Number.NaN) - spec[shot]), `${preset} ${shot}`).toBeLessThanOrEqual(1e-3);
       }
 
       const rng = createRng(DEFAULT_RNG_SEED + pIdx * 101);
       const counts: Partial<Record<ShotType, number>> = {};
-
       for (let i = 0; i < sampleCount; i += 1) {
-        const shot = chooseShotType('overhead', absX, contactY, params.smashWeightMult, rng);
+        const shot = chooseShotType('overhead', absX, contactY, params.smashWeightMult, rng, true);
         counts[shot] = (counts[shot] ?? 0) + 1;
       }
 
-      for (const shot of ['SMASH', 'DROP', 'CLEAR'] as const) {
+      for (const shot of ['SMASH', 'DROP'] as const) {
         const freq = (counts[shot] ?? 0) / sampleCount;
-        expect(Math.abs(freq - spec[shot]), `${preset} ${shot} frequency`).toBeLessThanOrEqual(tolerance);
+        expect(Math.abs(freq - spec[shot]), `${preset} jump ${shot} frequency`).toBeLessThanOrEqual(tolerance);
       }
-      // No shot outside the three of the spec row is ever chosen.
-      expect((counts.SMASH ?? 0) + (counts.DROP ?? 0) + (counts.CLEAR ?? 0)).toBe(sampleCount);
+      expect((counts.SMASH ?? 0) + (counts.DROP ?? 0)).toBe(sampleCount);
+
+      // Standing overhead at 3 m: CLEAR 0.40, DROP 0.60 across all difficulties
+      const rngStand = createRng(DEFAULT_RNG_SEED + pIdx * 211);
+      const standCounts: Partial<Record<ShotType, number>> = {};
+      for (let i = 0; i < sampleCount; i += 1) {
+        const shot = chooseShotType('overhead', absX, contactY, params.smashWeightMult, rngStand, false);
+        standCounts[shot] = (standCounts[shot] ?? 0) + 1;
+      }
+      expect(Math.abs((standCounts.CLEAR ?? 0) / sampleCount - 0.4)).toBeLessThanOrEqual(tolerance);
+      expect(Math.abs((standCounts.DROP ?? 0) / sampleCount - 0.6)).toBeLessThanOrEqual(tolerance);
+      expect((standCounts.CLEAR ?? 0) + (standCounts.DROP ?? 0)).toBe(sampleCount);
     }
   });
 
-  it('getNormalizedShotWeights khớp cả 6 hàng trong bảng GAME_SPEC §8.3', () => {
-    // 1. overhead, cách lưới > 4.5 m
-    const ohFar = getNormalizedShotWeights('overhead', 5.0, 2.5, 1.0);
-    expect(ohFar.CLEAR).toBeCloseTo(0.5, 10);
-    expect(ohFar.DROP).toBeCloseTo(0.35, 10);
-    expect(ohFar.SMASH).toBeCloseTo(0.15, 10);
-    expect(sumWeights(ohFar)).toBeCloseTo(1, 10);
+  it('getNormalizedShotWeights khớp cả 6 hàng trong bảng GAME_SPEC §15.10', () => {
+    // 1. overhead, bot sẽ nhảy, contactY >= 2.2 m
+    const ohJump = getNormalizedShotWeights('overhead', 3.0, 2.5, 1.0, true);
+    expect(ohJump.SMASH).toBeCloseTo(0.8, 10);
+    expect(ohJump.DROP).toBeCloseTo(0.2, 10);
+    expect(sumWeights(ohJump)).toBeCloseTo(1, 10);
 
-    // 2. overhead, 2.5–4.5 m (bao gồm hai biên 2.5 và 4.5)
-    for (const x of [2.5, 3.5, 4.5]) {
-      const ohMid = getNormalizedShotWeights('overhead', x, 2.5, 1.0);
-      expect(ohMid.SMASH).toBeCloseTo(0.45, 10);
-      expect(ohMid.DROP).toBeCloseTo(0.3, 10);
-      expect(ohMid.CLEAR).toBeCloseTo(0.25, 10);
-      expect(sumWeights(ohMid)).toBeCloseTo(1, 10);
+    // 2. overhead, đứng, cách lưới > 4.5 m
+    const ohStandFar = getNormalizedShotWeights('overhead', 5.0, 2.5, 1.0, false);
+    expect(ohStandFar.CLEAR).toBeCloseTo(0.6, 10);
+    expect(ohStandFar.DROP).toBeCloseTo(0.4, 10);
+    expect(sumWeights(ohStandFar)).toBeCloseTo(1, 10);
+
+    // 3. overhead, đứng, cách lưới <= 4.5 m (gồm biên 4.5)
+    for (const x of [2.0, 3.5, 4.5]) {
+      const ohStandNear = getNormalizedShotWeights('overhead', x, 2.5, 1.0, false);
+      expect(ohStandNear.CLEAR).toBeCloseTo(0.4, 10);
+      expect(ohStandNear.DROP).toBeCloseTo(0.6, 10);
+      expect(sumWeights(ohStandNear)).toBeCloseTo(1, 10);
     }
-
-    // 3. overhead, < 2.5 m
-    const ohNear = getNormalizedShotWeights('overhead', 2.0, 2.5, 1.0);
-    expect(ohNear.SMASH).toBeCloseTo(0.7, 10);
-    expect(ohNear.DROP).toBeCloseTo(0.2, 10);
-    expect(ohNear.CLEAR).toBeCloseTo(0.1, 10);
-    expect(sumWeights(ohNear)).toBeCloseTo(1, 10);
 
     // 4. mid
     for (const x of [1.5, 4.0]) {
-      const mid = getNormalizedShotWeights('mid', x, 1.4, 1.0);
-      expect(mid.DRIVE).toBeCloseTo(0.5, 10);
-      expect(mid.LIFT).toBeCloseTo(0.3, 10);
-      expect(mid.BLOCK).toBeCloseTo(0.2, 10);
+      const mid = getNormalizedShotWeights('mid', x, 1.4, 1.0, false);
+      expect(mid.DRIVE).toBeCloseTo(0.6, 10);
+      expect(mid.BLOCK).toBeCloseTo(0.4, 10);
       expect(sumWeights(mid)).toBeCloseTo(1, 10);
     }
 
     // 5. underhand, |x| <= 2.5 m (bao gồm biên 2.5)
     for (const x of [1.2, 2.5]) {
-      const uhNear = getNormalizedShotWeights('underhand', x, 0.7, 1.0);
+      const uhNear = getNormalizedShotWeights('underhand', x, 0.7, 1.0, false);
       expect(uhNear.NET_SHOT).toBeCloseTo(0.5, 10);
       expect(uhNear.LIFT).toBeCloseTo(0.5, 10);
       expect(sumWeights(uhNear)).toBeCloseTo(1, 10);
@@ -123,37 +127,35 @@ describe('AI difficulty, shot weights and smart aim (GAME_SPEC §8.3, §8.4)', (
 
     // 6. underhand, |x| > 2.5 m
     for (const x of [2.51, 5.0]) {
-      const uhFar = getNormalizedShotWeights('underhand', x, 0.7, 1.0);
+      const uhFar = getNormalizedShotWeights('underhand', x, 0.7, 1.0, false);
       expect(uhFar.LIFT).toBeCloseTo(0.75, 10);
       expect(uhFar.BLOCK).toBeCloseTo(0.25, 10);
       expect(sumWeights(uhFar)).toBeCloseTo(1, 10);
     }
   });
 
-  it('khi contactY < SMASH_MIN_CONTACT_Y (vd 2.1 m trong overhead), trọng số SMASH = 0 và phần còn lại chuẩn hóa tổng = 1', () => {
+  it('khi contactY < SMASH_MIN_CONTACT_Y (vd 2.1 m trong overhead nhảy), trọng số SMASH = 0 và không chọn SMASH', () => {
     const lowContactY = SMASH_MIN_CONTACT_Y - 0.1; // 2.1 m
-    const weights = getNormalizedShotWeights('overhead', 3.0, lowContactY, 1.4);
+    const weights = getNormalizedShotWeights('overhead', 3.0, lowContactY, 1.4, true);
 
     expect(weights.SMASH).toBe(0);
-    // DROP 0.30, CLEAR 0.25 -> tổng 0.55
-    expect(weights.DROP).toBeCloseTo(0.3 / 0.55, 10);
-    expect(weights.CLEAR).toBeCloseTo(0.25 / 0.55, 10);
+    expect(weights.DROP).toBeCloseTo(1.0, 10);
     expect(sumWeights(weights)).toBeCloseTo(1, 10);
 
     const rng = createRng(DEFAULT_RNG_SEED);
     for (let i = 0; i < 200; i += 1) {
-      const shot = chooseShotType('overhead', 3.0, lowContactY, 1.4, rng);
+      const shot = chooseShotType('overhead', 3.0, lowContactY, 1.4, rng, true);
       expect(shot).not.toBe('SMASH');
     }
   });
 
-  it('shotToSwingButton ánh xạ đủ cả 9 loại ShotType về nút bấm tương ứng', () => {
+  it('shotToSwingButton ánh xạ đủ cả 9 loại ShotType về 2 nút bấm tương ứng (§15.3)', () => {
     const expected: Record<ShotType, PressedSwingButton> = {
       CLEAR: 'high',
       LIFT: 'high',
       HIGH_SERVE: 'high',
-      SMASH: 'power',
-      DRIVE: 'power',
+      SMASH: 'high',
+      DRIVE: 'high',
       DROP: 'soft',
       BLOCK: 'soft',
       NET_SHOT: 'soft',

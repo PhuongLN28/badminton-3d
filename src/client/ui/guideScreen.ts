@@ -75,7 +75,6 @@ export function createGuideScreen(
   appendTableRow(tbody, r.move, r.moveP1, r.moveP2);
   appendTableRow(tbody, r.jump, r.jumpP1, r.jumpP2);
   appendTableRow(tbody, r.high, r.highP1, r.highP2);
-  appendTableRow(tbody, r.power, r.powerP1, r.powerP2);
   appendTableRow(tbody, r.soft, r.softP1, r.softP2);
   appendTableRow(tbody, r.pause, r.pauseKey, r.pauseKey);
   appendTableRow(tbody, r.debug, r.debugKey, r.debugKey);

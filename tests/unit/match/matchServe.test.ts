@@ -31,7 +31,6 @@ afterEach(() => {
 describe('luồng giao cầu (D-027, D-028)', () => {
   const cases = [
     ['soft', 'LOW_SERVE'],
-    ['power', 'HIGH_SERVE'],
     ['high', 'HIGH_SERVE'],
   ] as const;
 

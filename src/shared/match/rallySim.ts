@@ -20,6 +20,7 @@ import type { RallyState } from './rallyState';
 export {
   createRallyState,
   resetRallyForServe,
+  setRallyPlayerPos,
   setRallyPlayerX,
   setRallySeed,
   spawnRallyShuttle,
@@ -49,7 +50,7 @@ function updateSwing(
     return;
   }
   const kind = predictSwingKind(s.shuttle, s.players[player], dtS, s.physicsCfg);
-  if (tryStartSwing(swing, button, kind, input.aim)) {
+  if (tryStartSwing(swing, button, kind, input.aim, input.aimSide)) {
     s.events.push({ type: 'swing', tick: tickNo, player, kind, button });
   }
 }
@@ -64,8 +65,23 @@ function updatePlayer(
 ): void {
   const swing = s.swings[player];
   const moveInput = s.moveInputs[player];
-  moveInput.moveX = input.moveX * moveFactorFor(swing);
+  let mx = Number.isFinite(input.moveX) ? input.moveX : 0;
+  let mz = Number.isFinite(input.moveZ) ? input.moveZ : 0;
+  if (mx < -1) mx = -1;
+  else if (mx > 1) mx = 1;
+  if (mz < -1) mz = -1;
+  else if (mz > 1) mz = 1;
+  const lenSq = mx * mx + mz * mz;
+  if (lenSq > 1) {
+    const invLen = 1 / Math.sqrt(lenSq);
+    mx *= invLen;
+    mz *= invLen;
+  }
+  const factor = moveFactorFor(swing);
+  moveInput.moveX = mx * factor;
+  moveInput.moveZ = mz * factor;
   moveInput.jump = input.jump;
+  moveInput.sprint = input.sprint;
   const state = s.players[player];
   const squeaked = stepPlayer(state, moveInput, dtS, DEFAULT_PLAYER_PHYSICS_CONFIG, s.canJump[player]);
   state.swingState = swing.phase;
@@ -123,12 +139,13 @@ function applyHit(
   }
 
   const contactTimeS = (activeElapsedTicks(swing, s.ticks) + fraction) * dtS;
+  const airborne = !hitter.grounded;
   const ctx: ShotContext = {
-    shot: classifyShot(kind, button, s.bestContact.y, Math.abs(hitter.x)),
+    shot: classifyShot(kind, button, s.bestContact.y, Math.abs(hitter.x), airborne),
     swingKind: kind,
     contact: s.bestContact,
     facing: hitter.facing,
-    airborne: !hitter.grounded,
+    airborne,
     aim: swing.aim,
     grade: gradeTiming(contactTimeS),
     rng: s.rng,

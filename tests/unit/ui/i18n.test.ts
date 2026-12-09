@@ -113,6 +113,7 @@ describe('Từ điển tiếng Việt (vi.ts)', () => {
       'NET',
       'SERVE_SHORT',
       'SERVE_FAULT',
+      'SERVE_WRONG_COURT',
       'SERVE_TOO_HIGH',
       'DOUBLE_HIT',
       'REACH_OVER',

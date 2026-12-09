@@ -100,9 +100,12 @@ export interface MatchState {
 /** A frame without any input; players stand still while it is applied. */
 export const NEUTRAL_INPUT: Readonly<InputFrame> = Object.freeze({
   moveX: 0,
+  moveZ: 0,
   jump: false,
   swing: null,
   aim: 0,
+  aimSide: 0,
+  sprint: false,
 });
 
 /** Both players idle (MATCH_INTRO and SERVE_SETUP). */
@@ -119,9 +122,12 @@ const GAME_COUNTS: readonly GamesToWin[] = [1, 2];
 /** Copy `src` into `dst`, dropping the swing button unless `keepSwing`. Allocation free. */
 export function copyInputFrame(dst: InputFrame, src: Readonly<InputFrame>, keepSwing: boolean): void {
   dst.moveX = src.moveX;
+  dst.moveZ = src.moveZ;
   dst.jump = src.jump;
   dst.swing = keepSwing ? src.swing : null;
   dst.aim = src.aim;
+  dst.aimSide = src.aimSide;
+  dst.sprint = src.sprint;
 }
 
 /** The opponent of `player`. */
@@ -205,8 +211,8 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
     stats: createMatchStats(),
     pendingForcedLandX: null,
     maskedInputs: [
-      { moveX: 0, jump: false, swing: null, aim: 0 },
-      { moveX: 0, jump: false, swing: null, aim: 0 },
+      { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
+      { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
     ],
     serveContact: { x: 0, y: 0, z: 0 },
   };

@@ -17,17 +17,19 @@ import {
   toPlayerSnapshot,
   type PlayerState,
 } from '@shared/player/playerSim';
-import type {
-  DifficultyPreset,
-  InputFrame,
-  MatchConfig,
-  MatchPhase,
-  PlayerIndex,
-  PlayerSnapshot,
-  ReadonlyVec3,
-  ShuttleSnapshot,
-  SimEvent,
-  TestSnapshot,
+import {
+  IDLE_INPUT_FRAME,
+  normalizeInputFrame,
+  type DifficultyPreset,
+  type InputFrame,
+  type MatchConfig,
+  type MatchPhase,
+  type PlayerIndex,
+  type PlayerSnapshot,
+  type ReadonlyVec3,
+  type ShuttleSnapshot,
+  type SimEvent,
+  type TestSnapshot,
 } from '@shared/types';
 
 /** A scripted input held for a number of ticks; it wins over the keyboard (test hook `setInput`). */
@@ -101,8 +103,10 @@ export interface SimHost {
   toss(player: PlayerIndex): boolean;
   /** Hold `input` for `ticks` ticks (count) for `player`, replacing the keyboard. */
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
-  /** MENU sandbox: teleport `player` to `x` (m) at rest on the ground. */
+  /** MENU sandbox: teleport `player` to `x` (m) at `z = 0` at rest on the ground. */
   setPlayerX(player: PlayerIndex, x: number): boolean;
+  /** MENU sandbox: teleport `player` to `(x, z)` (m) at rest on the ground. */
+  setPlayerPos(player: PlayerIndex, x: number, z: number): boolean;
   /** MENU sandbox (debug lab): flip the velocity of the flying shuttle; `false` (nothing changed) otherwise or outside MENU. */
   reverseShuttle(): boolean;
   /** MENU sandbox (debug lab): switch the temporary bounce off the player boxes; `false` (nothing changed) outside MENU. */
@@ -122,7 +126,7 @@ export interface SimHost {
 function createInputOverride(): InputOverride {
   return {
     remainingTicks: 0,
-    frame: { moveX: 0, jump: false, swing: null, aim: 0 },
+    frame: { ...IDLE_INPUT_FRAME },
   };
 }
 
@@ -164,8 +168,10 @@ interface MutableBotObservation {
 function syncPlayerSnapshot(dst: PlayerSnapshot, src: Readonly<PlayerState>): void {
   dst.x = src.x;
   dst.y = src.y;
+  dst.z = src.z;
   dst.vx = src.vx;
   dst.vy = src.vy;
+  dst.vz = src.vz;
   dst.facing = src.facing;
   dst.grounded = src.grounded;
   dst.swingState = src.swingState;
@@ -373,10 +379,14 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     setInput(player, input, ticks = 1) {
       const target = overrides[player];
       target.remainingTicks = Number.isFinite(ticks) && ticks > 0 ? Math.floor(ticks) : 0;
-      target.frame.moveX = input.moveX ?? 0;
-      target.frame.jump = input.jump ?? false;
-      target.frame.swing = input.swing ?? null;
-      target.frame.aim = input.aim ?? 0;
+      const normalized = normalizeInputFrame(input);
+      target.frame.moveX = normalized.moveX;
+      target.frame.moveZ = normalized.moveZ;
+      target.frame.jump = normalized.jump;
+      target.frame.swing = normalized.swing;
+      target.frame.aim = normalized.aim;
+      target.frame.aimSide = normalized.aimSide;
+      target.frame.sprint = normalized.sprint;
     },
 
     reverseShuttle() {
@@ -408,6 +418,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     },
 
     setPlayerX: (player, x) => control(match.setPlayerX(player, x)),
+    setPlayerPos: (player, x, z) => control(match.setPlayerPos(player, x, z)),
 
     setSeed(nextSeedValue) {
       const ok = match.setSeed(nextSeedValue);

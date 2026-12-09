@@ -4,18 +4,19 @@ import { createMatchSim } from '@shared/match/matchSim';
 import { drawFirstServer } from '@shared/rules/serve';
 import type { MatchSim } from '@shared/match/matchSim';
 import type { MatchState } from '@shared/match/matchState';
-import type {
-  InputFrame,
-  MatchPhase,
-  PlayerIndex,
-  PressedSwingButton,
-  SimEvent,
+import {
+  IDLE_INPUT_FRAME,
+  type InputFrame,
+  type MatchPhase,
+  type PlayerIndex,
+  type PressedSwingButton,
+  type SimEvent,
 } from '@shared/types';
 
 /** Input of both players for one tick. */
 export type InputPair = readonly [InputFrame, InputFrame];
 
-export const IDLE: InputFrame = { moveX: 0, jump: false, swing: null, aim: 0 };
+export const IDLE: InputFrame = IDLE_INPUT_FRAME;
 export const IDLE_PAIR: InputPair = [IDLE, IDLE];
 
 /** The live, writable state of a sim (tests inject faults by writing into it). */
@@ -25,13 +26,13 @@ export function mutable(sim: MatchSim): MatchState {
 
 /** Input pair where only `player` presses the swing `button`. */
 export function pressPair(player: PlayerIndex, button: PressedSwingButton): InputPair {
-  const frame: InputFrame = { moveX: 0, jump: false, swing: button, aim: 0 };
+  const frame: InputFrame = { ...IDLE_INPUT_FRAME, swing: button };
   return player === 0 ? [frame, IDLE] : [IDLE, frame];
 }
 
 /** Input pair where only `player` holds `moveX` and `jump`. */
-export function holdPair(player: PlayerIndex, moveX: number, jump = false): InputPair {
-  const frame: InputFrame = { moveX, jump, swing: null, aim: 0 };
+export function holdPair(player: PlayerIndex, moveX: number, jump = false, moveZ = 0): InputPair {
+  const frame: InputFrame = { ...IDLE_INPUT_FRAME, moveX, moveZ, jump };
   return player === 0 ? [frame, IDLE] : [IDLE, frame];
 }
 
@@ -127,10 +128,10 @@ export interface RandomInputs {
  */
 export function createRandomInputs(seed: number): RandomInputs {
   const rng = createRng(seed);
-  const buttons: readonly PressedSwingButton[] = ['high', 'power', 'soft'];
+  const buttons: readonly PressedSwingButton[] = ['high', 'soft'];
   const frames: [InputFrame, InputFrame] = [
-    { moveX: 0, jump: false, swing: null, aim: 0 },
-    { moveX: 0, jump: false, swing: null, aim: 0 },
+    { ...IDLE_INPUT_FRAME },
+    { ...IDLE_INPUT_FRAME },
   ];
   let tick = 0;
   return {
@@ -141,7 +142,7 @@ export function createRandomInputs(seed: number): RandomInputs {
         }
         frame.jump = rng.next() < 0.02;
         if (rng.next() < 0.03) {
-          frame.swing = buttons[rng.int(0, 2)] ?? 'high';
+          frame.swing = buttons[rng.int(0, 1)] ?? 'high';
           const aim = rng.int(-1, 1);
           frame.aim = aim === -1 ? -1 : aim === 1 ? 1 : 0;
         } else {

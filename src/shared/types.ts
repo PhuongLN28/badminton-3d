@@ -20,25 +20,79 @@ export interface Quat {
   w: number;
 }
 
-/** Swing action button requested in an input frame. */
-export type SwingButton = 'high' | 'power' | 'soft' | null;
+/** Swing action button requested in an input frame (GAME_SPEC §15.2, §15.3). */
+export type SwingButton = 'high' | 'soft' | null;
 
 /** Swing action button that is actually pressed (never null). */
 export type PressedSwingButton = Exclude<SwingButton, null>;
 
-/** Aim direction along court depth (-1 back, 0 neutral, +1 forward toward net). */
+/** Aim direction along court depth (-1 back, 0 neutral, +1 forward toward net) or side (-1 left, 0 neutral, +1 right). */
 export type AimDirection = -1 | 0 | 1;
 
-/** Per-tick player input snapshot emitted by keyboard, AI, or network. */
+/** Per-tick player input snapshot emitted by keyboard, AI, or network (GAME_SPEC §15.2). */
 export interface InputFrame {
-  /** Horizontal movement intent in [-1, 1]. */
+  /** World X movement intent in [-1, 1] (along court depth). */
   moveX: number;
+  /** World Z movement intent in [-1, 1] (across court width). */
+  moveZ: number;
   /** True while jump is pressed. */
   jump: boolean;
   /** Swing button pressed on this tick, or null. */
   swing: SwingButton;
-  /** Aim modifier along court depth. */
+  /** Aim modifier along court depth (+1 toward net, -1 deeper). */
   aim: AimDirection;
+  /** Lateral aim modifier relative to hitter (+1 hitter's right when facing the net). */
+  aimSide: AimDirection;
+  /** True while sprint is held (Phase 8 effect; read-only in Phase 7). */
+  sprint: boolean;
+}
+
+/** Pre-allocated neutral 7-field `InputFrame`. */
+export const IDLE_INPUT_FRAME: Readonly<InputFrame> = Object.freeze({
+  moveX: 0,
+  moveZ: 0,
+  jump: false,
+  swing: null,
+  aim: 0,
+  aimSide: 0,
+  sprint: false,
+});
+
+function clampFiniteUnit(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 0;
+  }
+  if (value < -1) return -1;
+  if (value > 1) return 1;
+  return value === 0 ? 0 : value;
+}
+
+function normalizeAimDir(value: unknown): AimDirection {
+  return value === -1 ? -1 : value === 1 ? 1 : 0;
+}
+
+/**
+ * Fill missing fields with defaults, clamp `moveX`/`moveZ` into `[-1, 1]`, and normalize `(moveX, moveZ)`
+ * to unit length when its Euclidean norm exceeds 1, per GAME_SPEC §15.2.
+ */
+export function normalizeInputFrame(partial: Readonly<Partial<InputFrame>>): InputFrame {
+  let moveX = clampFiniteUnit(partial.moveX);
+  let moveZ = clampFiniteUnit(partial.moveZ);
+  const lenSq = moveX * moveX + moveZ * moveZ;
+  if (lenSq > 1) {
+    const invLen = 1 / Math.sqrt(lenSq);
+    moveX *= invLen;
+    moveZ *= invLen;
+  }
+  return {
+    moveX,
+    moveZ,
+    jump: Boolean(partial.jump),
+    swing: partial.swing === 'high' || partial.swing === 'soft' ? partial.swing : null,
+    aim: normalizeAimDir(partial.aim),
+    aimSide: normalizeAimDir(partial.aimSide),
+    sprint: Boolean(partial.sprint),
+  };
 }
 
 /** Shot classification types, per GAME_SPEC §5.3. */
@@ -157,13 +211,14 @@ export type MatchPhase =
   | 'MATCH_END'
   | 'PAUSED';
 
-/** Rally end fault/win reason codes, per GAME_SPEC §7.2. */
+/** Rally end fault/win reason codes, per GAME_SPEC §7.2 and §15.9. */
 export type RallyEndReason =
   | 'IN'
   | 'OUT'
   | 'NET'
   | 'SERVE_SHORT'
   | 'SERVE_FAULT'
+  | 'SERVE_WRONG_COURT'
   | 'SERVE_TOO_HIGH'
   | 'DOUBLE_HIT'
   | 'REACH_OVER'
@@ -286,8 +341,10 @@ export interface MatchConfig {
 export interface PlayerSnapshot {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   facing: 1 | -1;
   grounded: boolean;
   swingState: SwingPhase;
@@ -341,9 +398,11 @@ export interface BadmintonTestHooks {
   spawnShuttle(p: Vec3, v: Vec3): void;
   /** Toss the practice shuttle from the hand of `player` (same as the temporary `T` key, Phase 3). */
   tossShuttle(player: PlayerIndex): void;
-  /** Teleport `player` to `x` (m) at rest on the ground, clamped to the legal range (test only). */
+  /** Teleport `player` to `x` (m) at `z = 0` on the ground, clamped to the legal range (legacy alias). */
   setPlayerX(player: PlayerIndex, x: number): void;
-  forceLanding(x: number): void;
+  /** Teleport `player` to `(x, z)` (m) at rest on the ground, clamped to the legal 3D range (test only). */
+  setPlayerPos(player: PlayerIndex, x: number, z: number): void;
+  forceLanding(x: number, z?: number): void;
   setInput(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
   /** Read current Web Audio context state without monkey-patching globals (Phase 6, D-051). */
   getAudioState?(): AudioContextStatus;

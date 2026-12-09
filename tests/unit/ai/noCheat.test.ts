@@ -63,8 +63,10 @@ function makeFrozenObs(
     self: {
       x: -selfFacing * 3.4,
       y: 0,
+      z: 0,
       vx: 0,
       vy: 0,
+      vz: 0,
       facing: selfFacing,
       grounded: true,
       swingState: 'READY',
@@ -72,8 +74,10 @@ function makeFrozenObs(
     opponent: {
       x: -oppFacing * 3.0,
       y: 0,
+      z: 0,
       vx: 0,
       vy: 0,
+      vz: 0,
       facing: oppFacing,
       grounded: true,
       swingState: 'READY',
@@ -99,9 +103,15 @@ function assertValidInputFrame(frame: Readonly<InputFrame>): void {
   expect(Number.isFinite(frame.moveX)).toBe(true);
   expect(frame.moveX).toBeGreaterThanOrEqual(-1);
   expect(frame.moveX).toBeLessThanOrEqual(1);
+  expect(Number.isFinite(frame.moveZ)).toBe(true);
+  expect(frame.moveZ).toBeGreaterThanOrEqual(-1);
+  expect(frame.moveZ).toBeLessThanOrEqual(1);
+  expect(Math.hypot(frame.moveX, frame.moveZ)).toBeLessThanOrEqual(1 + 1e-12);
   expect(typeof frame.jump).toBe('boolean');
-  expect([null, 'high', 'power', 'soft']).toContain(frame.swing);
+  expect([null, 'high', 'soft']).toContain(frame.swing);
   expect([-1, 0, 1]).toContain(frame.aim);
+  expect([-1, 0, 1]).toContain(frame.aimSide);
+  expect(typeof frame.sprint).toBe('boolean');
 }
 
 describe('AI Anti-Cheat & Architectural Isolation (P5-U08)', () => {

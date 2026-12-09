@@ -249,8 +249,8 @@ describe('vị trí giao và nhận', () => {
     expect(sim.state.server).toBe(1);
     // Players run around during POINT_END; SERVE_SETUP teleports them to the serve spots.
     stepN(sim, 60, [
-      { moveX: 1, jump: false, swing: null, aim: 0 },
-      { moveX: -1, jump: false, swing: null, aim: 0 },
+      { moveX: 1, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
+      { moveX: -1, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
     ]);
     stepUntilPhase(sim, 'SERVE_SETUP');
     expect(sim.state.rally.players[1].x).toBe(2.6);
@@ -342,7 +342,7 @@ describe('lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
 
     const events: SimEvent[] = [];
     for (let call = 1; call <= entryCall + 5 && sim.state.phase === 'RALLY'; call += 1) {
-      const inputs = call === entryCall - PRESS_LEAD_TICKS ? pressPair(0, 'power') : IDLE_PAIR;
+      const inputs = call === entryCall - PRESS_LEAD_TICKS ? pressPair(0, 'high') : IDLE_PAIR;
       events.push(...copyEvents(sim.step(inputs)));
     }
 

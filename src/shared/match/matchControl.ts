@@ -2,7 +2,13 @@ import { DT } from '../config';
 import type { DifficultyPreset, MatchConfig, PlayerIndex, ReadonlyVec3 } from '../types';
 import { changePhase, resumeMatch } from './matchFlow';
 import { applyMatchConfig, type MatchState } from './matchState';
-import { setRallyPlayerX, setRallySeed, spawnRallyShuttle, tossPracticeShuttle } from './rallySim';
+import {
+  setRallyPlayerPos,
+  setRallyPlayerX,
+  setRallySeed,
+  spawnRallyShuttle,
+  tossPracticeShuttle,
+} from './rallySim';
 import { PAUSABLE_PHASES, canTransition } from './stateMachine';
 
 const DIFFICULTIES: readonly DifficultyPreset[] = ['easy', 'normal', 'hard'];
@@ -125,7 +131,19 @@ export function sandboxToss(m: MatchState, player: PlayerIndex): boolean {
   return true;
 }
 
-/** Sandbox: teleport `player` to `x` (m) at rest on the ground. */
+/** Sandbox: teleport `player` to `(x, z)` (m) at rest on the ground. */
+export function sandboxSetPlayerPos(
+  m: MatchState,
+  player: PlayerIndex,
+  x: number,
+  z: number,
+): boolean {
+  if (!sandboxOnly(m, 'setPlayerPos')) return false;
+  setRallyPlayerPos(m.rally, player, x, z);
+  return true;
+}
+
+/** Sandbox: teleport `player` to `x` (m) at `z = 0` at rest on the ground. */
 export function sandboxSetPlayerX(m: MatchState, player: PlayerIndex, x: number): boolean {
   if (!sandboxOnly(m, 'setPlayerX')) return false;
   setRallyPlayerX(m.rally, player, x);

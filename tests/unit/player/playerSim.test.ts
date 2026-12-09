@@ -18,9 +18,12 @@ import {
 function makeInput(partial: Partial<InputFrame> = {}): InputFrame {
   return {
     moveX: partial.moveX ?? 0,
+    moveZ: partial.moveZ ?? 0,
     jump: partial.jump ?? false,
     swing: partial.swing ?? null,
     aim: partial.aim ?? 0,
+    aimSide: partial.aimSide ?? 0,
+    sprint: partial.sprint ?? false,
   };
 }
 
@@ -121,7 +124,7 @@ describe('Mô phỏng nhân vật playerSim', () => {
 
   it('P1-U07 Tất định: cùng chuỗi input 600 tick chạy 2 lần cho state giống hệt (so sánh hash)', () => {
     const rng = createRng(987654);
-    const swings: SwingButton[] = [null, 'high', 'power', 'soft'];
+    const swings: SwingButton[] = [null, 'high', 'soft'];
     const inputs: Array<[InputFrame, InputFrame]> = [];
 
     for (let tick = 0; tick < 600; tick += 1) {

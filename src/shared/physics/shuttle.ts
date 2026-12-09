@@ -1,7 +1,7 @@
 import {
-  COURT_HALF_WIDTH_DOUBLES,
   DT,
   GRAVITY,
+  NET_HALF_SPAN,
   NET_HEIGHT_CENTER,
   SHUTTLE_MAX_POS_COORD,
   SHUTTLE_MAX_SPEED,
@@ -57,7 +57,7 @@ export const DEFAULT_PHYSICS_CONFIG: Readonly<PhysicsConfig> = {
   maxSpeed: SHUTTLE_MAX_SPEED,
   maxPosCoord: SHUTTLE_MAX_POS_COORD,
   netHeight: NET_HEIGHT_CENTER,
-  netHalfWidth: COURT_HALF_WIDTH_DOUBLES,
+  netHalfWidth: NET_HALF_SPAN,
   collideNet: true,
   gravityEnabled: true,
   dragEnabled: true,

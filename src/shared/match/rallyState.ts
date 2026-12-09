@@ -1,6 +1,7 @@
 import {
   DEBUG_AUTO_RETURN,
   DEFAULT_RNG_SEED,
+  PLAYER_SIDE_LIMIT,
   PRACTICE_TOSS_VY,
   SERVE_CONTACT_OFFSET_X,
   SERVE_CONTACT_Y,
@@ -92,8 +93,8 @@ export function createRallyState(seed: number = DEFAULT_RNG_SEED): RallyState {
     autoReturnEnabled: DEBUG_AUTO_RETURN,
     events: [],
     moveInputs: [
-      { moveX: 0, jump: false, swing: null, aim: 0 },
-      { moveX: 0, jump: false, swing: null, aim: 0 },
+      { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
+      { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
     ],
     bestContact: { x: 0, y: 0, z: 0 },
     candidateContact: { x: 0, y: 0, z: 0 },
@@ -147,6 +148,7 @@ export function resetRallyForServe(s: RallyState): void {
     swing.button = null;
     swing.kind = null;
     swing.aim = 0;
+    swing.aimSide = 0;
     swing.hasHit = false;
   }
   s.players[0].swingState = 'READY';
@@ -165,12 +167,30 @@ export function resetRallyForServe(s: RallyState): void {
  * Teleport `player` to `x` (m) at rest on the ground, clamped to the legal range of that side
  * (test and debug use). A non-finite `x` falls back to the start position.
  */
-export function setRallyPlayerX(s: RallyState, player: PlayerIndex, x: number): void {
+export function setRallyPlayerPos(
+  s: RallyState,
+  player: PlayerIndex,
+  x: number,
+  z = 0,
+): void {
   const target = s.players[player];
-  target.x = createPlayerState(player, x).x;
+  const created = createPlayerState(player, x);
+  target.x = created.x;
   target.y = 0;
+  const rawZ = Number.isFinite(z) ? z : 0;
+  target.z =
+    rawZ < -PLAYER_SIDE_LIMIT ? -PLAYER_SIDE_LIMIT : rawZ > PLAYER_SIDE_LIMIT ? PLAYER_SIDE_LIMIT : rawZ;
   target.vx = 0;
   target.vy = 0;
+  target.vz = 0;
   target.grounded = true;
   target.squeakCooldownS = 0;
+}
+
+/**
+ * Teleport `player` to `x` (m) at `z = 0` on the ground, clamped to the legal range of that side
+ * (test and debug use). A non-finite `x` falls back to the start position.
+ */
+export function setRallyPlayerX(s: RallyState, player: PlayerIndex, x: number): void {
+  setRallyPlayerPos(s, player, x, 0);
 }

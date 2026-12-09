@@ -42,7 +42,7 @@ describe('Máy trạng thái vung vợt swing', () => {
       advanceSwing(swing, ticks);
       if (i === 10) {
         // Nhấn lần 2 khi đang ACTIVE: bị bỏ qua, không xếp hàng lệnh, timeline không đổi.
-        expect(tryStartSwing(swing, 'power', 'overhead', 1)).toBe(false);
+        expect(tryStartSwing(swing, 'soft', 'overhead', 1)).toBe(false);
         expect(swing.button).toBe('high');
         expect(swing.kind).toBe('mid');
         expect(swing.aim).toBe(0);
@@ -91,7 +91,7 @@ describe('Máy trạng thái vung vợt swing', () => {
 
     // moveFactorFor và activeElapsedTicks theo phase.
     const probe = createSwingState();
-    expect(tryStartSwing(probe, 'power', 'overhead', 1)).toBe(true);
+    expect(tryStartSwing(probe, 'high', 'overhead', 1)).toBe(true);
     expect(moveFactorFor(probe)).toBe(SWING_MOVE_FACTOR);
     expect(activeElapsedTicks(probe, ticks)).toBe(-1);
     for (let i = 0; i < ticks.windup; i += 1) advanceSwing(probe, ticks);

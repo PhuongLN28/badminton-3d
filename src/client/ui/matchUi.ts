@@ -215,7 +215,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     }
     if (shown === 'AWAIT_SERVE') {
       if (view.server === 0) {
-        return VI.banner.serveHintP1;
+        return mode === 'pve' ? VI.banner.serveHintP1Pve : VI.banner.serveHintP1;
       }
       return mode === 'pve' ? VI.banner.serveHintBot : VI.banner.serveHintP2;
     }

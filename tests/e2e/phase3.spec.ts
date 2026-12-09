@@ -3,16 +3,20 @@ import { DT, HITBOX_OVERHEAD } from '@shared/config';
 import { predictUntil } from '@shared/physics/flight';
 import {
   DEFAULT_PHYSICS_CONFIG,
+  createShuttleScratch,
   createShuttleState,
   spawnShuttleState,
+  stepShuttle,
 } from '@shared/physics/shuttle';
-import type {
-  BadmintonTestHooks,
-  PlayerIndex,
-  ShuttleSnapshot,
-  SimEvent,
-  SwingButton,
-  TestSnapshot,
+import { createPlayerState, stepPlayer } from '@shared/player/playerSim';
+import {
+  IDLE_INPUT_FRAME,
+  type BadmintonTestHooks,
+  type PlayerIndex,
+  type ShuttleSnapshot,
+  type SimEvent,
+  type SwingButton,
+  type TestSnapshot,
 } from '@shared/types';
 
 declare global {
@@ -153,7 +157,7 @@ async function swingAndWaitForHit(
 }
 
 test.describe('Phase 3 — Vung vợt và các kiểu đánh (e2e)', () => {
-  test('P3-E01 tung cầu vào vùng overhead của P1 rồi nhấn power đúng tick: SMASH, cầu rơi bên P2', async ({
+  test('P3-E01 tung cầu vào vùng overhead của P1 rồi nhảy + nhấn high đúng tick: SMASH, cầu rơi bên P2', async ({
     page,
   }) => {
     const watch = watchConsole(page);
@@ -161,9 +165,62 @@ test.describe('Phase 3 — Vung vợt và các kiểu đánh (e2e)', () => {
 
     const tossed = await tossFromP1(page);
     const p1 = tossed.players[0];
-    const ticksToEntry = ticksUntilOverheadHitbox(tossed.shuttle, p1.x, p1.facing);
+    const standingTicks = ticksUntilOverheadHitbox(tossed.shuttle, p1.x, p1.facing);
+    const jumpAtTick = Math.max(1, standingTicks - 36);
 
-    const { hit, state } = await swingAndWaitForHit(page, 0, 'power', ticksToEntry);
+    // Find exact tick when the falling shuttle enters the jumping player's overhead hitbox.
+    const simPlayer = createPlayerState(0, p1.x);
+    const simShuttle = toShuttleState(tossed.shuttle);
+    const scratch = createShuttleScratch();
+    let ticksToEntry = -1;
+    for (let t = 1; t <= standingTicks + 30; t += 1) {
+      stepPlayer(
+        simPlayer,
+        t === jumpAtTick ? { ...IDLE_INPUT_FRAME, jump: true } : IDLE_INPUT_FRAME,
+        DT,
+      );
+      stepShuttle(simShuttle, DT, DEFAULT_PHYSICS_CONFIG, scratch, t);
+      const cx = simPlayer.x + p1.facing * HITBOX_OVERHEAD.offsetX;
+      const cy = simPlayer.y + HITBOX_OVERHEAD.offsetY;
+      const dx = simShuttle.pos.x - cx;
+      const dy = simShuttle.pos.y - cy;
+      if (
+        !simPlayer.grounded &&
+        simShuttle.vel.y < 0 &&
+        dx * dx + dy * dy <= HITBOX_OVERHEAD.radius * HITBOX_OVERHEAD.radius
+      ) {
+        ticksToEntry = t;
+        break;
+      }
+    }
+    expect(ticksToEntry).toBeGreaterThan(jumpAtTick);
+
+    const pressAtTick = ticksToEntry - PRESS_TO_CONTACT_TICKS;
+    expect(pressAtTick).toBeGreaterThan(jumpAtTick);
+
+    const result = await page.evaluate(
+      ({ jTick, pTick, maxWait }) => {
+        const hooks = window.__BADMINTON__!;
+        const hitsBefore = hooks.getEvents().filter((e) => e.type === 'hit').length;
+        for (let t = 1; t <= pTick + maxWait; t += 1) {
+          if (t === jTick) {
+            hooks.setInput(0, { jump: true }, 1);
+          } else if (t === pTick) {
+            hooks.setInput(0, { swing: 'high' }, 1);
+          }
+          hooks.step(1);
+          const hits = hooks.getEvents().filter((e) => e.type === 'hit');
+          if (hits.length > hitsBefore) {
+            return { hit: hits[hits.length - 1] ?? null, state: hooks.getState() };
+          }
+        }
+        return { hit: null, state: hooks.getState() };
+      },
+      { jTick: jumpAtTick, pTick: pressAtTick, maxWait: MAX_TICKS_AFTER_PRESS },
+    );
+    expect(result.hit, 'a hit event must follow the jump swing press').not.toBeNull();
+    const hit = result.hit as HitEvent;
+    const state = result.state;
     await page.evaluate(() => window.__BADMINTON__!.step(300));
 
     const events = await page.evaluate(() => window.__BADMINTON__!.getEvents());

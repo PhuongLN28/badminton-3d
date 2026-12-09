@@ -57,7 +57,15 @@ export function createBotController(
   let baseSeed = seed >>> 0;
   let rng: SeededRng = createRng((baseSeed ^ seedXor) >>> 0);
 
-  const output: InputFrame = { moveX: 0, jump: false, swing: null, aim: 0 };
+  const output: InputFrame = {
+    moveX: 0,
+    moveZ: 0,
+    jump: false,
+    swing: null,
+    aim: 0,
+    aimSide: 0,
+    sprint: false,
+  };
   const interceptScratch = { x: 0, y: 0 };
   const debugPlan: BotDebugPlan = {
     state: 'IDLE', difficulty: activeDifficulty, standX: null, intercept: null,
@@ -77,7 +85,13 @@ export function createBotController(
   };
 
   const resetNeutralOutput = (): void => {
-    output.moveX = 0; output.jump = false; output.swing = null; output.aim = 0;
+    output.moveX = 0;
+    output.moveZ = 0;
+    output.jump = false;
+    output.swing = null;
+    output.aim = 0;
+    output.aimSide = 0;
+    output.sprint = false;
   };
 
   const clearNonInterceptPlan = (state: BotDebugPlan['state'], standX: number | null): void => {
@@ -147,7 +161,14 @@ export function createBotController(
       return;
     }
 
-    const shot = chooseShotType(chosen.kind, Math.abs(chosen.x), chosen.y, params.smashWeightMult, rng);
+    const shot = chooseShotType(
+      chosen.kind,
+      Math.abs(chosen.x),
+      chosen.y,
+      params.smashWeightMult,
+      rng,
+      chosen.jump,
+    );
     plan.button = shotToSwingButton(shot);
     plan.aim = chooseAim(shot, Math.abs(obs.opponent.x), params.aimSmart, rng);
     plan.jumpSmash = chosen.jump;

@@ -719,17 +719,17 @@ export const AI_OVERHEAD_FAR_M = 4.5;
 /** Distance from net below which an overhead shot is classified as near (m), per GAME_SPEC §8.3. */
 export const AI_OVERHEAD_NEAR_M = 2.5;
 
-/** Base shot selection weights by contact situation (dimensionless), per GAME_SPEC §8.3. */
+/** Base shot selection weights by contact situation (dimensionless), per GAME_SPEC §15.10 (2 buttons). */
 export const AI_SHOT_WEIGHTS = {
-  overheadFar: { CLEAR: 0.5, DROP: 0.35, SMASH: 0.15 },
-  overheadMid: { SMASH: 0.45, DROP: 0.3, CLEAR: 0.25 },
-  overheadNear: { SMASH: 0.7, DROP: 0.2, CLEAR: 0.1 },
-  mid: { DRIVE: 0.5, LIFT: 0.3, BLOCK: 0.2 },
+  overheadJump: { SMASH: 0.8, DROP: 0.2 },
+  overheadStandFar: { CLEAR: 0.6, DROP: 0.4 },
+  overheadStandNear: { CLEAR: 0.4, DROP: 0.6 },
+  mid: { DRIVE: 0.6, BLOCK: 0.4 },
   underhandNear: { NET_SHOT: 0.5, LIFT: 0.5 },
   underhandFar: { LIFT: 0.75, BLOCK: 0.25 },
 } as const;
 
-/** AI behavioral parameter table keyed by difficulty preset, per GAME_SPEC §8.4. */
+/** AI behavioral parameter table keyed by difficulty preset, per GAME_SPEC §8.4 and §15.10. */
 export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficultyParams>> = {
   easy: {
     reactionMs: 380,
@@ -739,7 +739,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     leaveMarginM: Infinity,
     smashWeightMult: 0.5,
     aimSmart: 0.3,
-    jumpSmashChance: 0,
+    jumpSmashChance: 0.1,
     preferLatestCandidate: true,
   },
   normal: {
@@ -750,7 +750,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     leaveMarginM: 0.5,
     smashWeightMult: 1.0,
     aimSmart: 0.6,
-    jumpSmashChance: 0.3,
+    jumpSmashChance: 0.4,
     preferLatestCandidate: false,
   },
   hard: {
@@ -761,7 +761,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     leaveMarginM: 0.15,
     smashWeightMult: 1.4,
     aimSmart: 0.85,
-    jumpSmashChance: 0.6,
+    jumpSmashChance: 0.7,
     preferLatestCandidate: false,
   },
 };
@@ -887,9 +887,8 @@ export const AUDIO_DEFAULT_MASTER_VOLUME = 0.8;
 /** Default sound effects audio volume (dimensionless, 0..1), per GAME_SPEC §11. */
 export const AUDIO_DEFAULT_SFX_VOLUME = 1.0;
 
-/** Swing whoosh gain multiplier per swing button (dimensionless), per GAME_SPEC §12. */
+/** Swing whoosh gain multiplier per swing button (dimensionless), per GAME_SPEC §12 and D-055. */
 export const AUDIO_SWING_GAIN_BY_BUTTON = {
-  power: 1.0,
   high: 0.78,
   soft: 0.55,
 } as const;
@@ -899,3 +898,40 @@ export const SETTINGS_STORAGE_KEY = 'badminton3d.settings.v1';
 
 /** Supported game speed presets in Settings (dimensionless), per GAME_SPEC §3 and §11. */
 export const GAME_SPEED_PRESETS = [1.0, 1.15, 1.3] as const;
+
+// ---------------------------------------------------------------------------
+// Phase 7: 3D simulation, 2D movement, diagonal serve, 2-button shots (GAME_SPEC §15)
+// ---------------------------------------------------------------------------
+
+/** Maximum lateral distance from court centerline a player may move (m), per GAME_SPEC §15.4. */
+export const PLAYER_SIDE_LIMIT = 3.6;
+
+/** Half-span of the net between side posts along Z (m), per GAME_SPEC §15.5. */
+export const NET_HALF_SPAN = COURT_HALF_WIDTH_DOUBLES;
+
+/** Lateral target offset applied per `aimSide` step in rallies (m), per GAME_SPEC §15.7. */
+export const AIM_SIDE_OFFSET_M = 1.8;
+
+/** Largest legal lateral landing target magnitude before noise is added (m), per GAME_SPEC §15.7. */
+export const TARGET_SIDE_MAX_M = COURT_HALF_WIDTH_SINGLES - TARGET_EDGE_MARGIN;
+
+/** Default lateral target distance from centerline into the diagonal service court (m), per GAME_SPEC §15.7. */
+export const SERVE_TARGET_Z = 1.3;
+
+/** Lateral aim shift applied per `aimSide` step on serves (m), per GAME_SPEC §15.7. */
+export const SERVE_AIM_SIDE_OFFSET_M = 0.6;
+
+/** Half-length of each horizontal shoulder-axis hitbox capsule along Z (m), per GAME_SPEC §15.8. */
+export const HITBOX_LATERAL_HALF_LEN = 0.45;
+
+/** Lateral distance from centerline where server and receiver stand at SERVE_SETUP (m), per GAME_SPEC §15.9. */
+export const SERVER_Z = 0.8;
+
+/** Outer lateral limit of the server's legal service court during AWAIT_SERVE (m), per GAME_SPEC §15.9. */
+export const SERVER_MAX_ABS_Z = COURT_HALF_WIDTH_SINGLES;
+
+/** Default lateral base coordinate the AI bot returns to while waiting (m), per GAME_SPEC §15.10. */
+export const AI_BASE_Z = 0;
+
+/** Debug floor overlay hex color highlighting the legal diagonal target service box in `?debug=1`. */
+export const AI_DEBUG_SERVE_BOX_COLOR = 0x38bdf8;

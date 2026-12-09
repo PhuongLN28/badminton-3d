@@ -10,6 +10,7 @@ import {
   PLAYER_INITIAL_X,
   PLAYER_MAX_SPEED,
   PLAYER_NET_MARGIN,
+  PLAYER_SIDE_LIMIT,
   PLAYER_SQUEAK_COOLDOWN_S,
   PLAYER_SQUEAK_MIN_SPEED_MS,
   TIME_EPSILON_S,
@@ -24,6 +25,7 @@ export interface PlayerState {
   z: number;
   vx: number;
   vy: number;
+  vz: number;
   facing: 1 | -1;
   grounded: boolean;
   swingState: PlayerSnapshot['swingState'];
@@ -41,6 +43,7 @@ export interface PlayerPhysicsConfig {
   readonly gravity: number;
   readonly netMargin: number;
   readonly backLimit: number;
+  readonly sideLimit: number;
   readonly groundEpsilon: number;
   readonly squeakMinSpeed: number;
   readonly squeakCooldownS: number;
@@ -56,6 +59,7 @@ export const DEFAULT_PLAYER_PHYSICS_CONFIG: Readonly<PlayerPhysicsConfig> = {
   gravity: PLAYER_GRAVITY,
   netMargin: PLAYER_NET_MARGIN,
   backLimit: PLAYER_BACK_LIMIT,
+  sideLimit: PLAYER_SIDE_LIMIT,
   groundEpsilon: PLAYER_GROUND_EPSILON,
   squeakMinSpeed: PLAYER_SQUEAK_MIN_SPEED_MS,
   squeakCooldownS: PLAYER_SQUEAK_COOLDOWN_S,
@@ -94,6 +98,7 @@ export function createPlayerState(playerIndex: PlayerIndex, initialX?: number): 
     z: 0,
     vx: 0,
     vy: 0,
+    vz: 0,
     facing: playerIndex === 0 ? 1 : -1,
     grounded: true,
     swingState: 'READY',
@@ -111,6 +116,7 @@ export function copyPlayerState(dst: PlayerState, src: Readonly<PlayerState>): v
   dst.z = src.z;
   dst.vx = src.vx;
   dst.vy = src.vy;
+  dst.vz = src.vz;
   dst.facing = src.facing;
   dst.grounded = src.grounded;
   dst.swingState = src.swingState;
@@ -124,12 +130,24 @@ export function toPlayerSnapshot(state: Readonly<PlayerState>): PlayerSnapshot {
   return {
     x: state.x,
     y: state.y,
+    z: state.z,
     vx: state.vx,
     vy: state.vy,
+    vz: state.vz,
     facing: state.facing,
     grounded: state.grounded,
     swingState: state.swingState,
   };
+}
+
+function clampPlayerZ(z: number, sideLimit: number): number {
+  if (z < -sideLimit) {
+    return -sideLimit;
+  }
+  if (z > sideLimit) {
+    return sideLimit;
+  }
+  return z;
 }
 
 function sanitizePlayerState(state: PlayerState, cfg: Readonly<PlayerPhysicsConfig>): void {
@@ -148,10 +166,14 @@ function sanitizePlayerState(state: PlayerState, cfg: Readonly<PlayerPhysicsConf
   if (!Number.isFinite(state.vy)) {
     state.vy = 0;
   }
+  if (!Number.isFinite(state.vz)) {
+    state.vz = 0;
+  }
   if (!Number.isFinite(state.squeakCooldownS) || state.squeakCooldownS < 0) {
     state.squeakCooldownS = 0;
   }
   state.x = clampPlayerX(state.x, state.playerIndex, cfg);
+  state.z = clampPlayerZ(state.z, cfg.sideLimit);
 }
 
 /**
@@ -188,42 +210,107 @@ export function stepPlayer(
     state.grounded = false;
   }
 
+  // `sprint` is part of the 3D InputFrame from Phase 7 and takes effect in Phase 8 (GAME_SPEC §15.13).
+  void input.sprint;
+
   const rawMoveX = Number.isFinite(input.moveX) ? input.moveX : 0;
-  const moveX = rawMoveX < -1 ? -1 : rawMoveX > 1 ? 1 : rawMoveX;
+  let moveX = rawMoveX < -1 ? -1 : rawMoveX > 1 ? 1 : rawMoveX;
+  const rawMoveZ = Number.isFinite(input.moveZ) ? input.moveZ : 0;
+  let moveZ = rawMoveZ < -1 ? -1 : rawMoveZ > 1 ? 1 : rawMoveZ;
   const airFactor = state.grounded ? 1 : cfg.airControl;
-  const targetVx = moveX * cfg.maxSpeed;
 
-  const vxOld = state.vx;
-  const absVxOld = vxOld < 0 ? -vxOld : vxOld;
-  const absTargetVx = targetVx < 0 ? -targetVx : targetVx;
-  const isAccelerating = moveX !== 0 && vxOld * moveX >= 0 && absVxOld <= absTargetVx;
-  const rate = (isAccelerating ? cfg.accel : cfg.decel) * airFactor;
+  let squeaked: boolean;
+  if (moveZ === 0 && state.vz === 0) {
+    // Exact 1D path preserved bit-for-bit from Phase 1 (GAME_SPEC §15.4).
+    const targetVx = moveX * cfg.maxSpeed;
+    const vxOld = state.vx;
+    const absVxOld = vxOld < 0 ? -vxOld : vxOld;
+    const absTargetVx = targetVx < 0 ? -targetVx : targetVx;
+    const isAccelerating = moveX !== 0 && vxOld * moveX >= 0 && absVxOld <= absTargetVx;
+    const rate = (isAccelerating ? cfg.accel : cfg.decel) * airFactor;
 
-  const diff = targetVx - vxOld;
-  const squeaked =
-    state.grounded &&
-    absVxOld > cfg.squeakMinSpeed &&
-    vxOld * diff < 0 &&
-    state.squeakCooldownS <= TIME_EPSILON_S;
-  if (squeaked) {
-    state.squeakCooldownS = cfg.squeakCooldownS;
-  }
-  const absDiff = diff < 0 ? -diff : diff;
-  const maxDeltaV = rate * dtS;
+    const diff = targetVx - vxOld;
+    squeaked =
+      state.grounded &&
+      absVxOld > cfg.squeakMinSpeed &&
+      vxOld * diff < 0 &&
+      state.squeakCooldownS <= TIME_EPSILON_S;
+    if (squeaked) {
+      state.squeakCooldownS = cfg.squeakCooldownS;
+    }
+    const absDiff = diff < 0 ? -diff : diff;
+    const maxDeltaV = rate * dtS;
 
-  let vxNew: number;
-  let dx: number;
-  if (absDiff <= maxDeltaV) {
-    const tSub = rate > 0 ? absDiff / rate : 0;
-    vxNew = targetVx;
-    dx = 0.5 * (vxOld + vxNew) * tSub + vxNew * (dtS - tSub);
+    let vxNew: number;
+    let dx: number;
+    if (absDiff <= maxDeltaV) {
+      const tSub = rate > 0 ? absDiff / rate : 0;
+      vxNew = targetVx;
+      dx = 0.5 * (vxOld + vxNew) * tSub + vxNew * (dtS - tSub);
+    } else {
+      vxNew = vxOld + (diff > 0 ? maxDeltaV : -maxDeltaV);
+      dx = 0.5 * (vxOld + vxNew) * dtS;
+    }
+
+    state.x += dx;
+    state.vx = vxNew;
   } else {
-    vxNew = vxOld + (diff > 0 ? maxDeltaV : -maxDeltaV);
-    dx = 0.5 * (vxOld + vxNew) * dtS;
-  }
+    // 2D horizontal vector acceleration/deceleration using only +, -, *, / and Math.sqrt.
+    const moveSq = moveX * moveX + moveZ * moveZ;
+    if (moveSq > 1) {
+      const invMoveLen = 1 / Math.sqrt(moveSq);
+      moveX *= invMoveLen;
+      moveZ *= invMoveLen;
+    }
+    const hasInput = moveX !== 0 || moveZ !== 0;
+    const targetVx = moveX * cfg.maxSpeed;
+    const targetVz = moveZ * cfg.maxSpeed;
 
-  state.x += dx;
-  state.vx = vxNew;
+    const vxOld = state.vx;
+    const vzOld = state.vz;
+    const vDotMove = vxOld * moveX + vzOld * moveZ;
+    const vSq = vxOld * vxOld + vzOld * vzOld;
+    const targetSq = targetVx * targetVx + targetVz * targetVz;
+    const isAccelerating = hasInput && vDotMove >= 0 && vSq <= targetSq;
+    const rate = (isAccelerating ? cfg.accel : cfg.decel) * airFactor;
+
+    const diffX = targetVx - vxOld;
+    const diffZ = targetVz - vzOld;
+    squeaked =
+      state.grounded &&
+      vSq > cfg.squeakMinSpeed * cfg.squeakMinSpeed &&
+      vxOld * diffX + vzOld * diffZ < 0 &&
+      state.squeakCooldownS <= TIME_EPSILON_S;
+    if (squeaked) {
+      state.squeakCooldownS = cfg.squeakCooldownS;
+    }
+
+    const diffMag = Math.sqrt(diffX * diffX + diffZ * diffZ);
+    const maxDeltaV = rate * dtS;
+
+    let vxNew: number;
+    let vzNew: number;
+    let dx: number;
+    let dz: number;
+    if (diffMag <= maxDeltaV) {
+      const tSub = rate > 0 ? diffMag / rate : 0;
+      vxNew = targetVx;
+      vzNew = targetVz;
+      dx = 0.5 * (vxOld + vxNew) * tSub + vxNew * (dtS - tSub);
+      dz = 0.5 * (vzOld + vzNew) * tSub + vzNew * (dtS - tSub);
+    } else {
+      const stepScale = maxDeltaV / diffMag;
+      vxNew = vxOld + diffX * stepScale;
+      vzNew = vzOld + diffZ * stepScale;
+      dx = 0.5 * (vxOld + vxNew) * dtS;
+      dz = 0.5 * (vzOld + vzNew) * dtS;
+    }
+
+    state.x += dx;
+    state.z += dz;
+    state.vx = vxNew;
+    state.vz = vzNew;
+  }
 
   const minX = state.playerIndex === 0 ? -cfg.backLimit : cfg.netMargin;
   const maxX = state.playerIndex === 0 ? -cfg.netMargin : cfg.backLimit;
@@ -236,6 +323,18 @@ export function stepPlayer(
     state.x = maxX;
     if (state.vx > 0) {
       state.vx = 0;
+    }
+  }
+
+  if (state.z < -cfg.sideLimit) {
+    state.z = -cfg.sideLimit;
+    if (state.vz < 0) {
+      state.vz = 0;
+    }
+  } else if (state.z > cfg.sideLimit) {
+    state.z = cfg.sideLimit;
+    if (state.vz > 0) {
+      state.vz = 0;
     }
   }
 

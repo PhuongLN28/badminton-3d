@@ -15,7 +15,7 @@ describe('AudioManager (môi trường thiếu hoặc lỗi AudioContext)', () =
       mgr.play('hit_smash', { pan: -0.4, gain: 1.0 });
       mgr.handleEvents(
         [
-          { type: 'swing', tick: 1, player: 0, kind: 'overhead', button: 'power' },
+          { type: 'swing', tick: 1, player: 0, kind: 'overhead', button: 'high' },
           { type: 'rallyEnd', tick: 2, winner: 0, reason: 'IN' },
         ],
         [-3, 3],

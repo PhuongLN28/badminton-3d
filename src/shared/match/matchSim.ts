@@ -13,6 +13,7 @@ import {
   quitToMenu,
   rematch,
   restartMatch,
+  sandboxSetPlayerPos,
   sandboxSetPlayerX,
   sandboxSetSeed,
   sandboxSpawnShuttle,
@@ -79,7 +80,9 @@ export interface MatchSim {
   spawnShuttle(p: ReadonlyVec3, v: ReadonlyVec3): boolean;
   /** Sandbox, MENU only: practice toss from the hand of `player`. */
   toss(player: PlayerIndex): boolean;
-  /** Sandbox, MENU only: teleport `player` to `x` (m). */
+  /** Sandbox, MENU only: teleport `player` to `(x, z)` (m). */
+  setPlayerPos(player: PlayerIndex, x: number, z: number): boolean;
+  /** Sandbox, MENU only: teleport `player` to `x` (m) at `z = 0`. */
   setPlayerX(player: PlayerIndex, x: number): boolean;
   /** Sandbox, MENU only: reseed the RNG and the seed of the next match. */
   setSeed(seed: number): boolean;
@@ -254,6 +257,7 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     setGameSpeed: (speed) => setGameSpeed(m, speed),
     spawnShuttle: (p, v) => sandboxSpawnShuttle(m, p, v),
     toss: (player) => sandboxToss(m, player),
+    setPlayerPos: (player, x, z) => sandboxSetPlayerPos(m, player, x, z),
     setPlayerX: (player, x) => sandboxSetPlayerX(m, player, x),
     setSeed: (next) => sandboxSetSeed(m, next),
     setDifficulty: (difficulty) => setDifficulty(m, difficulty),

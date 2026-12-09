@@ -54,8 +54,10 @@ function buildObservation(
     self: {
       x: selfP.x,
       y: selfP.y,
+      z: selfP.z,
       vx: selfP.vx,
       vy: selfP.vy,
+      vz: selfP.vz,
       facing: selfP.facing,
       grounded: selfP.grounded,
       swingState: selfP.swingState,
@@ -63,8 +65,10 @@ function buildObservation(
     opponent: {
       x: oppP.x,
       y: oppP.y,
+      z: oppP.z,
       vx: oppP.vx,
       vy: oppP.vy,
+      vz: oppP.vz,
       facing: oppP.facing,
       grounded: oppP.grounded,
       swingState: oppP.swingState,

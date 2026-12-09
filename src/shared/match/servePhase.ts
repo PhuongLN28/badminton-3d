@@ -116,7 +116,7 @@ export function launchServe(m: MatchState): void {
   }
 
   const ctx: ShotContext = {
-    shot: classifyShot('serve', button, contact.y, Math.abs(holder.x)),
+    shot: classifyShot('serve', button, contact.y, Math.abs(holder.x), false),
     swingKind: 'serve',
     contact,
     facing: holder.facing,

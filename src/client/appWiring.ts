@@ -195,6 +195,10 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
       host.setPlayerX(player, x);
       deps.afterControl();
     },
+    setPlayerPos: (player, x, z) => {
+      host.setPlayerPos(player, x, z);
+      deps.afterControl();
+    },
     forceLanding: (x) => {
       host.forceLanding(x);
       deps.afterControl();

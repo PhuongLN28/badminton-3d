@@ -1,7 +1,6 @@
 import {
   AI_DIFFICULTY_PARAMS,
   AI_OVERHEAD_FAR_M,
-  AI_OVERHEAD_NEAR_M,
   AI_SHOT_WEIGHTS,
   NET_SHOT_MAX_HITTER_DIST,
   SHOT_PARAMS,
@@ -24,8 +23,8 @@ const SHOT_TO_SWING_BUTTON: Readonly<Record<ShotType, PressedSwingButton>> = {
   CLEAR: 'high',
   LIFT: 'high',
   HIGH_SERVE: 'high',
-  SMASH: 'power',
-  DRIVE: 'power',
+  SMASH: 'high',
+  DRIVE: 'high',
   DROP: 'soft',
   BLOCK: 'soft',
   NET_SHOT: 'soft',
@@ -35,13 +34,15 @@ const SHOT_TO_SWING_BUTTON: Readonly<Record<ShotType, PressedSwingButton>> = {
 function getBaseShotWeights(
   kind: AiSwingKind,
   absX: number,
+  willJump = false,
 ): Partial<Record<ShotType, number>> {
   const distM = Math.abs(absX);
   switch (kind) {
     case 'overhead':
-      if (distM > AI_OVERHEAD_FAR_M) return AI_SHOT_WEIGHTS.overheadFar;
-      if (distM < AI_OVERHEAD_NEAR_M) return AI_SHOT_WEIGHTS.overheadNear;
-      return AI_SHOT_WEIGHTS.overheadMid;
+      if (willJump) return AI_SHOT_WEIGHTS.overheadJump;
+      return distM > AI_OVERHEAD_FAR_M
+        ? AI_SHOT_WEIGHTS.overheadStandFar
+        : AI_SHOT_WEIGHTS.overheadStandNear;
     case 'mid':
       return AI_SHOT_WEIGHTS.mid;
     case 'underhand':
@@ -72,8 +73,9 @@ export function getNormalizedShotWeights(
   absX: number,
   contactY: number,
   smashWeightMult: number,
+  willJump = false,
 ): Partial<Record<ShotType, number>> {
-  const baseWeights = getBaseShotWeights(kind, absX);
+  const baseWeights = getBaseShotWeights(kind, absX, willJump);
   const raw: Partial<Record<ShotType, number>> = {};
   let total = 0;
 
@@ -84,7 +86,8 @@ export function getNormalizedShotWeights(
     if (baseWeight === undefined) continue;
     let weight = baseWeight;
     if (shot === 'SMASH') {
-      weight = contactY < SMASH_MIN_CONTACT_Y ? 0 : baseWeight * Math.max(0, smashWeightMult);
+      weight =
+        !willJump || contactY < SMASH_MIN_CONTACT_Y ? 0 : baseWeight * Math.max(0, smashWeightMult);
     }
     raw[shot] = weight;
     total += weight;
@@ -101,12 +104,13 @@ export function getNormalizedShotWeights(
 }
 
 /**
- * Sample a shot type using normalized situation weights and a deterministic RNG, per GAME_SPEC §8.3.
+ * Sample a shot type using normalized situation weights and a deterministic RNG, per GAME_SPEC §15.10.
  * @param kind swing kind ('overhead' | 'mid' | 'underhand')
  * @param absX distance of the contact from the net (m)
  * @param contactY height of the contact above the floor (m)
  * @param smashWeightMult difficulty multiplier applied to base SMASH weight (dimensionless)
  * @param rng deterministic seeded RNG
+ * @param willJump whether the hitter jumps (eligible for SMASH when contactY >= 2.2 m)
  */
 export function chooseShotType(
   kind: AiSwingKind,
@@ -114,8 +118,9 @@ export function chooseShotType(
   contactY: number,
   smashWeightMult: number,
   rng: SeededRng,
+  willJump = false,
 ): ShotType {
-  const weights = getNormalizedShotWeights(kind, absX, contactY, smashWeightMult);
+  const weights = getNormalizedShotWeights(kind, absX, contactY, smashWeightMult, willJump);
   const roll = rng.next();
   let cumulative = 0;
   let lastPositive: ShotType | null = null;
