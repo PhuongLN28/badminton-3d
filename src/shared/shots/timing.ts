@@ -1,10 +1,15 @@
 import {
+  AIM_SIDE_OFFSET_M,
   IRWIN_HALL_OFFSET,
   IRWIN_HALL_SCALE,
+  SERVE_AIM_SIDE_OFFSET_M,
+  SERVE_TARGET_Z,
   SHOT_PARAMS,
   SWING_ACTIVE,
+  TARGET_EDGE_MARGIN,
   TARGET_MAX_DEPTH,
   TARGET_MIN_DEPTH,
+  TARGET_SIDE_MAX_M,
   TIME_EPSILON_S,
   TIMING_GOOD_MAX_S,
   TIMING_PARAMS,
@@ -84,4 +89,46 @@ export function clampTargetDepth(depthM: number): number {
  */
 export function aimTargetDepth(shot: ShotType, baseDepthM: number, aim: AimDirection): number {
   return clampTargetDepth(baseDepthM - aim * SHOT_PARAMS[shot].aimDeltaM);
+}
+
+/**
+ * Clamp a lateral landing target coordinate into the singles sidelines with `TARGET_EDGE_MARGIN`
+ * (`[-TARGET_SIDE_MAX_M, +TARGET_SIDE_MAX_M]`), per GAME_SPEC §15.7.
+ * @param sideM target world Z coordinate (m)
+ */
+export function clampTargetSide(sideM: number): number {
+  return Math.min(TARGET_SIDE_MAX_M, Math.max(-TARGET_SIDE_MAX_M, sideM));
+}
+
+/**
+ * Lateral world Z landing target after applying `aimSide` in a rally, clamped inside `[-TARGET_SIDE_MAX_M, +TARGET_SIDE_MAX_M]`,
+ * per GAME_SPEC §15.7. `aimSide = +1` targets the hitter's right when facing the net (`facing * AIM_SIDE_OFFSET_M`).
+ * @param facing hitter facing direction along X (+1 P1, -1 P2)
+ * @param aimSide lateral aim modifier (-1 left, 0 center, +1 right)
+ */
+export function aimTargetSide(facing: 1 | -1, aimSide: AimDirection): number {
+  if (aimSide === 0) {
+    return 0;
+  }
+  return clampTargetSide(facing * aimSide * AIM_SIDE_OFFSET_M);
+}
+
+/**
+ * Lateral world Z landing target for a serve into the diagonal receiver service box (`-serverSide`),
+ * shifted by `aimSide * SERVE_AIM_SIDE_OFFSET_M` and clamped `[TARGET_EDGE_MARGIN, TARGET_SIDE_MAX_M]`
+ * away from the centerline and singles sideline, per GAME_SPEC §15.7.
+ * @param serverSide Z sign of the server's own box (+1 or -1)
+ * @param facing hitter facing direction along X (+1 P1, -1 P2)
+ * @param aimSide lateral aim modifier (-1 left, 0 center, +1 right)
+ */
+export function aimServeTargetSide(
+  serverSide: 1 | -1,
+  facing: 1 | -1,
+  aimSide: AimDirection,
+): number {
+  const targetSign = -serverSide;
+  const rawZ = targetSign * SERVE_TARGET_Z + facing * aimSide * SERVE_AIM_SIDE_OFFSET_M;
+  const mag = Math.abs(rawZ);
+  const clampedMag = Math.min(TARGET_SIDE_MAX_M, Math.max(TARGET_EDGE_MARGIN, mag));
+  return targetSign * clampedMag;
 }

@@ -1,4 +1,4 @@
-import { JUMP_SMASH_SPEED_MULT, KMH_PER_MS } from '../config';
+import { JUMP_SMASH_SPEED_MULT, KMH_PER_MS, SHUTTLE_TERMINAL_VELOCITY } from '../config';
 import type { SeededRng } from '../math/rng';
 import { length } from '../math/vec3';
 import { simulateFlight, type FlightResult } from '../physics/flight';
@@ -15,7 +15,14 @@ import type {
 } from '../types';
 import { solveShot, type ShotSolution } from './shotSolver';
 import { getShotParams } from './shotTypes';
-import { aimTargetDepth, gaussIrwinHall, getTimingParams, timingSpeedFactor } from './timing';
+import {
+  aimServeTargetSide,
+  aimTargetDepth,
+  aimTargetSide,
+  gaussIrwinHall,
+  getTimingParams,
+  timingSpeedFactor,
+} from './timing';
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -25,7 +32,7 @@ export interface ShotContext {
   shot: ShotType;
   /** Swing kind of the swing that made contact. */
   swingKind: SwingKind;
-  /** Racket contact point (m). Only the x-y plane is solved. */
+  /** Racket contact point (m). */
   contact: ReadonlyVec3;
   /** Hitting direction along x: +1 for P1, -1 for P2. */
   facing: 1 | -1;
@@ -33,9 +40,15 @@ export interface ShotContext {
   airborne: boolean;
   /** Aim captured at the swing press (-1 deeper, 0 neutral, +1 shorter). */
   aim: AimDirection;
+  /** Lateral aim captured at the swing press (-1 hitter's left, 0 neutral, +1 hitter's right). */
+  aimSide?: AimDirection;
+  /** Own-half Z sign (+1 or -1) when serving, so serves target the legal diagonal service box. */
+  serveServerSide?: 1 | -1;
+  /** Active shuttle terminal velocity (m/s), defaults to `SHUTTLE_TERMINAL_VELOCITY`. */
+  vt?: number;
   /** Timing grade of the contact. */
   grade: TimingGrade;
-  /** Seeded RNG; every shot draws exactly 12 uniforms (3 normal samples), also for PERFECT. */
+  /** Seeded RNG; every shot draws exactly 16 uniforms (4 normal samples), also for PERFECT. */
   rng: SeededRng;
   /** Simulation step the trial flights use (s). */
   dtS: number;
@@ -53,6 +66,10 @@ export interface ShotOutcome {
   targetDepth: number;
   /** Landing depth aimed at after the timing noise was added (m from the net). */
   noisyTargetDepth: number;
+  /** Ideal lateral Z coordinate before timing noise (m). */
+  targetSide: number;
+  /** Lateral Z coordinate aimed at after timing noise was added (m). */
+  noisyTargetSide: number;
   /** True when the assist changed the angle or target of the ideal shot. */
   adjusted: boolean;
   /** True when the final solve reached its landing target within tolerance. */
@@ -86,23 +103,13 @@ function noisyParams(
 }
 
 /**
- * Turn a racket contact into a launch velocity, per GAME_SPEC §5.5 to §5.7 and DECISIONS D-011..D-013.
- *
- * 1. Aim moves the default landing depth, clamped into the court (`aimTargetDepth`).
- * 2. The ideal shot is solved with `assist = true`. SMASH scales its fixed speed first
- *    (`JUMP_SMASH_SPEED_MULT` when airborne, times the timing speed factor).
- * 3. Three normal samples (target, angle, clearance) are drawn from the RNG, always in that order.
- * 4. The shot is solved again with `assist = false` using the noisy inputs. FIXED_ELEV adds the angle
- *    noise to the elevation, FIXED_SPEED rotates `v0` by the angle noise after solving, TWO_POINT adds
- *    the clearance noise. Nothing is clamped after the noise, so a bad timing can fault.
- * 5. DRIVE multiplies `v0` by its timing speed factor after solving.
- *
- * A grade without any noise (PERFECT) skips the re-solve: the result equals the ideal solution.
- * Runs once per hit, so it may allocate. Never throws for finite input.
+ * Turn a racket contact into a 3D launch velocity, per GAME_SPEC §5.5–§5.7, §15.6–§15.7 and D-011..D-013.
+ * Draws 4 normal samples per shot (16 uniforms): depth, lateral side, elevation angle, and net clearance.
  */
 export function resolveShot(ctx: ShotContext): ShotOutcome {
   const baseParams = getShotParams(ctx.shot);
   const timing = getTimingParams(ctx.grade);
+  const vt = ctx.vt ?? SHUTTLE_TERMINAL_VELOCITY;
 
   const jumpMult = ctx.shot === 'SMASH' && ctx.airborne ? JUMP_SMASH_SPEED_MULT : 1;
   const speedMult = jumpMult * timingSpeedFactor(ctx.grade, ctx.shot);
@@ -110,22 +117,34 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
   const idealParams = scaledSpeedParams(baseParams, speedMult);
   const postSolveFactor = scalesBeforeSolve ? 1 : speedMult;
 
+  const aimSide = ctx.aimSide ?? 0;
+  const isServeShot = ctx.shot === 'HIGH_SERVE' || ctx.shot === 'LOW_SERVE';
+  const targetSide =
+    isServeShot && ctx.serveServerSide !== undefined
+      ? aimServeTargetSide(ctx.serveServerSide, ctx.facing, aimSide)
+      : aimTargetSide(ctx.facing, aimSide);
+
   const ideal = solveShot({
     shot: ctx.shot,
     contact: ctx.contact,
     facing: ctx.facing,
     targetDepth: aimTargetDepth(ctx.shot, baseParams.defaultDepth, ctx.aim),
+    targetSide,
     params: idealParams,
     assist: true,
     dtS: ctx.dtS,
+    vt,
   });
 
-  // Exactly three normal samples per shot keep the RNG stream aligned across timing grades.
+  // Exactly four normal samples per shot (16 uniforms) per GAME_SPEC §15.7.
   const targetNoiseM = timing.targetSigmaM * gaussIrwinHall(ctx.rng);
+  const sideNoiseM = timing.targetSigmaM * gaussIrwinHall(ctx.rng);
   const angleNoiseDeg = timing.angleSigmaDeg * gaussIrwinHall(ctx.rng);
   const clearanceNoiseM = timing.clearanceSigmaM * gaussIrwinHall(ctx.rng);
   const noisyTargetDepth = ideal.targetDepth + targetNoiseM;
-  const hasNoise = targetNoiseM !== 0 || angleNoiseDeg !== 0 || clearanceNoiseM !== 0;
+  const noisyTargetSide = targetSide + sideNoiseM;
+  const hasNoise =
+    targetNoiseM !== 0 || sideNoiseM !== 0 || angleNoiseDeg !== 0 || clearanceNoiseM !== 0;
 
   let solution: ShotSolution = ideal;
   let rotationDeg = 0;
@@ -136,22 +155,37 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
       contact: ctx.contact,
       facing: ctx.facing,
       targetDepth: noisyTargetDepth,
+      targetSide: noisyTargetSide,
       params,
       assist: false,
       dtS: ctx.dtS,
+      vt,
     });
     rotationDeg = params.solveMode === 'FIXED_SPEED' ? angleNoiseDeg : 0;
   }
 
   const v0: Vec3 = { x: solution.v0.x, y: solution.v0.y, z: solution.v0.z };
   if (rotationDeg !== 0) {
-    // Rotate in the x-y plane, positive angle raises the elevation toward the hitting direction.
     const rad = rotationDeg * DEG_TO_RAD;
     const c = Math.cos(rad);
     const s = Math.sin(rad);
-    const forward = v0.x * ctx.facing;
-    v0.x = (forward * c - v0.y * s) * ctx.facing;
-    v0.y = forward * s + v0.y * c;
+    if (v0.z === 0) {
+      // Exact 2D rotation preserved for z = 0 flights.
+      const forward = v0.x * ctx.facing;
+      v0.x = (forward * c - v0.y * s) * ctx.facing;
+      v0.y = forward * s + v0.y * c;
+    } else {
+      // Rotate elevation inside the 3D vertical launch plane preserving total speed and horizontal azimuth.
+      const horiz = Math.sqrt(v0.x * v0.x + v0.z * v0.z);
+      if (horiz > 1e-9) {
+        const ux = v0.x / horiz;
+        const uz = v0.z / horiz;
+        const newHoriz = horiz * c - v0.y * s;
+        v0.y = horiz * s + v0.y * c;
+        v0.x = newHoriz * ux;
+        v0.z = newHoriz * uz;
+      }
+    }
   }
   if (postSolveFactor !== 1) {
     v0.x *= postSolveFactor;
@@ -166,20 +200,18 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
     elevationDeg: solution.elevationDeg + rotationDeg,
     targetDepth: ideal.targetDepth,
     noisyTargetDepth,
+    targetSide,
+    noisyTargetSide,
     adjusted: ideal.adjusted,
     solved: solution.solved,
     flight: changed
-      ? simulateFlight(ctx.contact, v0, { collideNet: false, dt: ctx.dtS })
+      ? simulateFlight(ctx.contact, v0, { collideNet: false, dt: ctx.dtS, vt })
       : solution.flight,
   };
 }
 
 /**
  * Build the `hit` event of GAME_SPEC §5.8 (plus `timingOffsetS`, D-018). `speedKmh = |v0| * KMH_PER_MS`.
- *
- * @param tick Simulation tick of the hit.
- * @param hitter Player who made contact.
- * @param timingOffsetS Contact time minus the center of the ACTIVE span (s); negative means early.
  */
 export function buildHitEvent(
   tick: number,

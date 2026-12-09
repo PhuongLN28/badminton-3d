@@ -6,7 +6,7 @@ import {
   SOLVER_WARM_START_HALF_WIDTH_RATIO,
 } from '../config';
 import type { Vec3 } from '../types';
-import { probeLandingX } from './flightProbe';
+import { probeLandingDist, probeLandingX } from './flightProbe';
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -26,14 +26,26 @@ export interface SearchResult {
 
 /** Launch point of the trial flights (m), set by the caller before a search. */
 export const launchP0: Vec3 = { x: 0, y: 0, z: 0 };
+/** Horizontal unit direction in the local `(x toward net, z world)` plane (dimensionless). */
+export const launchDir: { x: number; z: number } = { x: 1, z: 0 };
 /** Launch velocity scratch of the trial flights (m/s), written by `setLaunch`. */
 export const launchV0: Vec3 = { x: 0, y: 0, z: 0 };
 
-/** Write the launch velocity for `speed` (m/s) at `angleDeg` above horizontal, hitting toward +x. */
+/** Write the launch velocity for `speed` (m/s) at `angleDeg` above horizontal in the 2D `z = 0` plane. */
 export function setLaunch(speed: number, angleDeg: number): void {
   const angleRad = angleDeg * DEG_TO_RAD;
   launchV0.x = speed * Math.cos(angleRad);
   launchV0.y = speed * Math.sin(angleRad);
+  launchV0.z = 0;
+}
+
+/** Write the launch velocity for `speed` (m/s) at `angleDeg` in the vertical plane along `launchDir`. */
+export function setLaunch3d(speed: number, angleDeg: number): void {
+  const angleRad = angleDeg * DEG_TO_RAD;
+  const horiz = speed * Math.cos(angleRad);
+  launchV0.x = horiz * launchDir.x;
+  launchV0.y = speed * Math.sin(angleRad);
+  launchV0.z = horiz * launchDir.z;
 }
 
 type LandingFn = (value: number) => number;
@@ -88,27 +100,39 @@ function searchRange(
   bisectBracket(landAt, lo0, hi0, target, out);
 }
 
-function speedLanding(angleDeg: number, targetX: number, dtS: number): LandingFn {
-  const stopX = targetX + SOLVER_LAND_TOL;
+function speedLanding(
+  angleDeg: number,
+  targetCoord: number,
+  dtS: number,
+  is3d: boolean,
+): LandingFn {
+  const stopCoord = targetCoord + SOLVER_LAND_TOL;
+  if (!is3d) {
+    return (speed) => {
+      setLaunch(speed, angleDeg);
+      return probeLandingX(launchP0, launchV0, dtS, stopCoord);
+    };
+  }
   return (speed) => {
-    setLaunch(speed, angleDeg);
-    return probeLandingX(launchP0, launchV0, dtS, stopX);
+    setLaunch3d(speed, angleDeg);
+    return probeLandingDist(launchP0, launchV0, dtS, launchDir.x, launchDir.z, stopCoord);
   };
 }
 
 /**
- * Find the speed in `[minSpeed, maxSpeed]` (m/s) that lands at `targetX` for a fixed launch angle.
- * Trial flights start from `launchP0`.
+ * Find the speed in `[minSpeed, maxSpeed]` (m/s) that lands at `targetCoord` (x in 2D, horizontal distance along `launchDir` in 3D)
+ * for a fixed launch angle. Trial flights start from `launchP0`.
  */
 export function searchSpeed(
   angleDeg: number,
-  targetX: number,
+  targetCoord: number,
   minSpeed: number,
   maxSpeed: number,
   dtS: number,
   out: SearchResult,
+  is3d = false,
 ): void {
-  searchRange(speedLanding(angleDeg, targetX, dtS), minSpeed, maxSpeed, targetX, out);
+  searchRange(speedLanding(angleDeg, targetCoord, dtS, is3d), minSpeed, maxSpeed, targetCoord, out);
 }
 
 /**
@@ -118,14 +142,15 @@ export function searchSpeed(
  */
 export function searchSpeedNear(
   angleDeg: number,
-  targetX: number,
+  targetCoord: number,
   guessSpeed: number,
   minSpeed: number,
   maxSpeed: number,
   dtS: number,
   out: SearchResult,
+  is3d = false,
 ): void {
-  const landAt = speedLanding(angleDeg, targetX, dtS);
+  const landAt = speedLanding(angleDeg, targetCoord, dtS, is3d);
   let half = Math.max(guessSpeed * SOLVER_WARM_START_HALF_WIDTH_RATIO, SOLVER_LAND_TOL);
   let lo = Math.max(minSpeed, guessSpeed - half);
   let hi = Math.min(maxSpeed, guessSpeed + half);
@@ -134,8 +159,8 @@ export function searchSpeedNear(
   // Raise `hi` until it reaches the target (every skipped `hi` becomes a valid short `lo`).
   for (;;) {
     const xHi = landAt(hi);
-    if (xHi >= targetX - SOLVER_LAND_TOL) {
-      if (xHi <= targetX + SOLVER_LAND_TOL) {
+    if (xHi >= targetCoord - SOLVER_LAND_TOL) {
+      if (xHi <= targetCoord + SOLVER_LAND_TOL) {
         out.value = hi;
         out.status = 'OK';
         return;
@@ -156,9 +181,9 @@ export function searchSpeedNear(
   // Lower `lo` until it lands short of the target (every skipped `lo` becomes a valid `hi`).
   while (!loIsShort) {
     const xLo = landAt(lo);
-    if (xLo < targetX - SOLVER_LAND_TOL) {
+    if (xLo < targetCoord - SOLVER_LAND_TOL) {
       loIsShort = true;
-    } else if (xLo <= targetX + SOLVER_LAND_TOL) {
+    } else if (xLo <= targetCoord + SOLVER_LAND_TOL) {
       out.value = lo;
       out.status = 'OK';
       return;
@@ -172,31 +197,36 @@ export function searchSpeedNear(
       lo = Math.max(minSpeed, lo - half);
     }
   }
-  bisectBracket(landAt, lo, hi, targetX, out);
+  bisectBracket(landAt, lo, hi, targetCoord, out);
 }
 
 /**
- * Find the launch angle (deg) that lands at `targetX` for a fixed speed. Searches
- * `[loDeg, hiDeg]`, which defaults to the full FIXED_SPEED range. Pass a narrower range only when
- * it is known to contain the solution (the landing x increases with the angle).
+ * Find the launch angle (deg) that lands at `targetCoord` (x in 2D, horizontal distance along `launchDir` in 3D)
+ * for a fixed speed. Searches `[loDeg, hiDeg]`, which defaults to the full FIXED_SPEED range.
  */
 export function searchAngle(
   speed: number,
-  targetX: number,
+  targetCoord: number,
   dtS: number,
   out: SearchResult,
   loDeg: number = SOLVER_ANGLE_MIN_DEG,
   hiDeg: number = SOLVER_ANGLE_MAX_DEG,
+  is3d = false,
 ): void {
-  const stopX = targetX + SOLVER_LAND_TOL;
+  const stopCoord = targetCoord + SOLVER_LAND_TOL;
   searchRange(
-    (angleDeg) => {
-      setLaunch(speed, angleDeg);
-      return probeLandingX(launchP0, launchV0, dtS, stopX);
-    },
+    is3d
+      ? (angleDeg) => {
+          setLaunch3d(speed, angleDeg);
+          return probeLandingDist(launchP0, launchV0, dtS, launchDir.x, launchDir.z, stopCoord);
+        }
+      : (angleDeg) => {
+          setLaunch(speed, angleDeg);
+          return probeLandingX(launchP0, launchV0, dtS, stopCoord);
+        },
     loDeg,
     hiDeg,
-    targetX,
+    targetCoord,
     out,
   );
 }

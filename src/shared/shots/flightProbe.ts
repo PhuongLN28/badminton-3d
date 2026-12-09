@@ -14,9 +14,17 @@ import type { ReadonlyVec3 } from '../types';
  * matching `simulateFlight` metric exactly. Net collisions are off (free flight), like the solver.
  * State and scratch live at module level and are reused by every call (not re-entrant).
  */
-const PROBE_CONFIG: Readonly<PhysicsConfig> = { ...DEFAULT_PHYSICS_CONFIG, collideNet: false };
+const PROBE_CONFIG: { -readonly [K in keyof PhysicsConfig]: PhysicsConfig[K] } = {
+  ...DEFAULT_PHYSICS_CONFIG,
+  collideNet: false,
+};
 const probeState = createShuttleState();
 const probeScratch = createShuttleScratch();
+
+/** Configure terminal velocity VT (m/s) used by subsequent allocation-free trial probes. */
+export function setProbeVt(vt: number): void {
+  PROBE_CONFIG.vt = Number.isFinite(vt) && vt > 0 ? vt : DEFAULT_PHYSICS_CONFIG.vt;
+}
 
 function startProbe(p0: ReadonlyVec3, v0: ReadonlyVec3): void {
   probeState.pos.x = p0.x;
@@ -61,6 +69,42 @@ export function probeLandingX(
     }
   }
   return probeState.pos.x;
+}
+
+/**
+ * Fly `(p0, v0)` in 3D and return the horizontal landing distance signed along unit horizontal direction
+ * `(ux, uz)` from `(p0.x, p0.z)` (m). Stops early when projected distance exceeds `stopBeyondDistM`.
+ *
+ * @param p0 Start position (m).
+ * @param v0 Start velocity (m/s).
+ * @param dtS Fixed step (s).
+ * @param ux Unit horizontal direction X component (dimensionless).
+ * @param uz Unit horizontal direction Z component (dimensionless).
+ * @param stopBeyondDistM Early-exit projected horizontal bound (m).
+ */
+export function probeLandingDist(
+  p0: ReadonlyVec3,
+  v0: ReadonlyVec3,
+  dtS: number,
+  ux: number,
+  uz: number,
+  stopBeyondDistM: number,
+): number {
+  startProbe(p0, v0);
+  const maxSteps = maxProbeSteps(dtS);
+  const x0 = p0.x;
+  const z0 = p0.z;
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const result = stepShuttle(probeState, dtS, PROBE_CONFIG, probeScratch, step);
+    if (result.landEvent !== null) {
+      return (result.landEvent.x - x0) * ux + (result.landEvent.z - z0) * uz;
+    }
+    const proj = (probeState.pos.x - x0) * ux + (probeState.pos.z - z0) * uz;
+    if (proj > stopBeyondDistM) {
+      return proj;
+    }
+  }
+  return (probeState.pos.x - x0) * ux + (probeState.pos.z - z0) * uz;
 }
 
 /**

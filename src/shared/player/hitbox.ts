@@ -1,4 +1,5 @@
 import {
+  HITBOX_LATERAL_HALF_LEN,
   HITBOX_MID,
   HITBOX_OVERHEAD,
   HITBOX_UNDERHAND,
@@ -124,18 +125,20 @@ export function hitboxRadius(kind: HitKind): number {
  * @returns Smallest fraction in [0, 1] at which the segment is inside the sphere (0 when `p0` is already
  *   inside), or `null` when the segment never reaches the sphere.
  */
-export function sweptSphereEntry(
+function sweptSphereEntryCoords(
   p0: ReadonlyVec3,
   p1: ReadonlyVec3,
-  c: ReadonlyVec3,
+  cx: number,
+  cy: number,
+  cz: number,
   rM: number,
 ): number | null {
   const dx = p1.x - p0.x;
   const dy = p1.y - p0.y;
   const dz = p1.z - p0.z;
-  const fx = p0.x - c.x;
-  const fy = p0.y - c.y;
-  const fz = p0.z - c.z;
+  const fx = p0.x - cx;
+  const fy = p0.y - cy;
+  const fz = p0.z - cz;
 
   // Solve |f + t d|^2 = r^2 with the start point outside: a t^2 + 2 b t + cc = 0.
   const cc = fx * fx + fy * fy + fz * fz - rM * rM;
@@ -155,6 +158,125 @@ export function sweptSphereEntry(
   // Stable form of the smaller root: cc / (-b + sqrt(disc)), no cancellation because -b > 0.
   const t = cc / (Math.sqrt(disc) - b);
   return t >= 0 && t <= 1 ? t : null;
+}
+
+/**
+ * Entry fraction of the segment `p0 -> p1` into the sphere (center `c`, radius `rM`).
+ * Only `+ - * /` and `Math.sqrt`; no allocation.
+ *
+ * @param p0 Segment start (m).
+ * @param p1 Segment end (m).
+ * @param c Sphere center (m).
+ * @param rM Sphere radius (m).
+ * @returns Smallest fraction in [0, 1] at which the segment is inside the sphere (0 when `p0` is already
+ *   inside), or `null` when the segment never reaches the sphere.
+ */
+export function sweptSphereEntry(
+  p0: ReadonlyVec3,
+  p1: ReadonlyVec3,
+  c: ReadonlyVec3,
+  rM: number,
+): number | null {
+  return sweptSphereEntryCoords(p0, p1, c.x, c.y, c.z, rM);
+}
+
+/**
+ * Entry fraction of segment `p0 -> p1` into the horizontal Z-axis capsule centered at `(cx, cy, cz)`
+ * with segment `z ∈ [cz - halfLen, cz + halfLen]` and radius `radiusM` (GAME_SPEC §15.8).
+ * Computed as the exact union of the finite Z-cylinder and the two endcap spheres using only
+ * `+ - * /` and `Math.sqrt` with zero allocations. Reduces bit-for-bit to `sweptSphereEntry` in `z = cz`.
+ */
+export function sweptCapsuleEntry(
+  p0: ReadonlyVec3,
+  p1: ReadonlyVec3,
+  cx: number,
+  cy: number,
+  cz: number,
+  radiusM: number,
+  halfLen: number,
+): number | null {
+  const zMin = cz - halfLen;
+  const zMax = cz + halfLen;
+  const dz = p1.z - p0.z;
+
+  // 1. Finite Z-cylinder: interval t in [0, 1] where z(t) in [zMin, zMax] and (x-cx)^2+(y-cy)^2 <= r^2.
+  let bestT = 2;
+  let tZLo = 0;
+  let tZHi = 1;
+  let zSlabNonEmpty = true;
+  if (dz === 0) {
+    if (p0.z < zMin || p0.z > zMax) {
+      zSlabNonEmpty = false;
+    }
+  } else {
+    const invDz = 1 / dz;
+    let za = (zMin - p0.z) * invDz;
+    let zb = (zMax - p0.z) * invDz;
+    if (za > zb) {
+      const tmp = za;
+      za = zb;
+      zb = tmp;
+    }
+    if (za > tZLo) tZLo = za;
+    if (zb < tZHi) tZHi = zb;
+    if (tZLo > tZHi) {
+      zSlabNonEmpty = false;
+    }
+  }
+
+  if (zSlabNonEmpty) {
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const fx = p0.x - cx;
+    const fy = p0.y - cy;
+    const cXY = fx * fx + fy * fy - radiusM * radiusM;
+    const aXY = dx * dx + dy * dy;
+
+    if (aXY === 0) {
+      if (cXY <= 0) {
+        bestT = tZLo;
+      }
+    } else {
+      const bXY = fx * dx + fy * dy;
+      const discXY = bXY * bXY - aXY * cXY;
+      if (discXY >= 0) {
+        const sqXY = Math.sqrt(discXY);
+        let tDiskLo = 0;
+        let tDiskHi = 1;
+        let diskValid = true;
+        if (cXY <= 0) {
+          tDiskLo = 0;
+          tDiskHi = (sqXY - bXY) / aXY;
+        } else if (bXY < 0) {
+          tDiskLo = cXY / (sqXY - bXY);
+          tDiskHi = (-bXY + sqXY) / aXY;
+        } else {
+          diskValid = false;
+        }
+        if (diskValid) {
+          const tEnter = tDiskLo > tZLo ? tDiskLo : tZLo;
+          const tExit = tDiskHi < tZHi ? tDiskHi : tZHi;
+          if (tEnter <= tExit && tEnter >= 0 && tEnter <= 1) {
+            bestT = tEnter;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Endcap spheres at z = cz - halfLen and z = cz + halfLen.
+  if (halfLen > 0) {
+    const tNeg = sweptSphereEntryCoords(p0, p1, cx, cy, zMin, radiusM);
+    if (tNeg !== null && tNeg < bestT) {
+      bestT = tNeg;
+    }
+    const tPos = sweptSphereEntryCoords(p0, p1, cx, cy, zMax, radiusM);
+    if (tPos !== null && tPos < bestT) {
+      bestT = tPos;
+    }
+  }
+
+  return bestT <= 1 ? bestT : null;
 }
 
 /** Push a contact on the net plane `HIT_NET_CONTACT_INSET_M` into the own half (x only), see `detectSwingHit`. */
@@ -194,18 +316,28 @@ export function detectSwingHit(
   prevPos: ReadonlyVec3,
   currPos: ReadonlyVec3,
   outContact: Vec3,
+  reachScale = 1,
 ): number | null {
   const kind = swing.kind;
   if (swing.phase !== 'ACTIVE' || swing.hasHit || kind === null || kind === 'serve') {
     return null;
   }
   hitboxCenterOut(player, kind, centerScratch);
-  const radiusM = hitboxRadius(kind);
+  const radiusM = hitboxRadius(kind) * reachScale;
+  const halfLen = HITBOX_LATERAL_HALF_LEN * reachScale;
   const facing = player.facing;
 
   if (prevPos.x * facing <= 0) {
     // Starts on the own half: the entry point must itself be on the own half.
-    const fraction = sweptSphereEntry(prevPos, currPos, centerScratch, radiusM);
+    const fraction = sweptCapsuleEntry(
+      prevPos,
+      currPos,
+      centerScratch.x,
+      centerScratch.y,
+      centerScratch.z,
+      radiusM,
+      halfLen,
+    );
     if (fraction === null) {
       return null;
     }
@@ -229,7 +361,15 @@ export function detectSwingHit(
   netCrossScratch.x = 0;
   netCrossScratch.y = prevPos.y + (currPos.y - prevPos.y) * fNet;
   netCrossScratch.z = prevPos.z + (currPos.z - prevPos.z) * fNet;
-  const t = sweptSphereEntry(netCrossScratch, currPos, centerScratch, radiusM);
+  const t = sweptCapsuleEntry(
+    netCrossScratch,
+    currPos,
+    centerScratch.x,
+    centerScratch.y,
+    centerScratch.z,
+    radiusM,
+    halfLen,
+  );
   if (t === null) {
     return null;
   }

@@ -147,6 +147,8 @@ function applyHit(
     facing: hitter.facing,
     airborne,
     aim: swing.aim,
+    aimSide: swing.aimSide,
+    vt: s.physicsCfg.vt,
     grade: gradeTiming(contactTimeS),
     rng: s.rng,
     dtS,
