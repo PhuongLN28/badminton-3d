@@ -18,12 +18,12 @@ import {
   PLAYER_SIDE_LIMIT,
   SPRINT_DRAIN_PER_S,
   SPRINT_SPEED_MULT,
+  STAMINA_EPSILON,
   STAMINA_SPRINT_RESUME,
   SWING_MID_MIN_HEIGHT,
   SWING_OVERHEAD_MIN_HEIGHT,
   SWING_PREDICT_LEAD_S,
   SWING_WINDUP,
-  TIME_EPSILON_S,
 } from '../config';
 import { predictUntil } from '../physics/flight';
 import { DEFAULT_PHYSICS_CONFIG, createShuttleState } from '../physics/shuttle';
@@ -96,6 +96,15 @@ export function estimateTravelTimeS(
 /**
  * Estimate 2D travel time (s) when sprinting is permitted (`canSprint`) and `stamina` is available.
  * Uses only `config.ts` constants without importing `player/`.
+ *
+ * @param fromX Current player world X coordinate (m).
+ * @param toX Target stand world X coordinate (m).
+ * @param speedFactor Difficulty horizontal speed multiplier (dimensionless).
+ * @param fromZ Current player world Z coordinate (m).
+ * @param toZ Target stand world Z coordinate (m).
+ * @param stamina Normalized player stamina in `[0, 1]` (dimensionless).
+ * @param canSprint Whether sprinting is enabled for this difficulty preset.
+ * @returns Estimated 2D travel time to target (s).
  */
 export function estimateTravelTimeWithSprintS(
   fromX: number,
@@ -111,7 +120,7 @@ export function estimateTravelTimeWithSprintS(
   const vNormal = PLAYER_MAX_SPEED * speedFactor;
   if (vNormal <= 0) return Infinity;
   const normalTime = dist / vNormal + vNormal / PLAYER_ACCEL;
-  if (!canSprint || !Number.isFinite(stamina) || stamina <= TIME_EPSILON_S) {
+  if (!canSprint || !Number.isFinite(stamina) || stamina <= STAMINA_EPSILON) {
     return normalTime;
   }
   const vSprint = vNormal * SPRINT_SPEED_MULT;

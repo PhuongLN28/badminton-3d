@@ -1,10 +1,11 @@
 import {
-  AI_BASE_X, AI_BASE_Z, AI_BRAKE_SLACK_M, AI_DIFFICULTY_PARAMS, AI_JUMP_APEX_TIME_S, AI_JUMP_COMMIT_TOL_M,
+  AI_BASE_X, AI_BASE_Z, AI_BRAKE_SLACK_M, AI_DIFFICULTY_PARAMS, AI_DISTANCE_EPSILON_M,
+  AI_JUMP_APEX_TIME_S, AI_JUMP_COMMIT_TOL_M,
   AI_MOVE_DEADZONE_M, AI_MOVE_RAMP_M, AI_MOVE_STOP_SPEED_MS, AI_REPLAN_NOISE_MULT,
   AI_RNG_SEED_XOR_P1, AI_RNG_SEED_XOR_P2, AI_SERVE_DELAY_MAX_S, AI_SERVE_DELAY_MIN_S,
   AI_SERVE_LOW_PROB, AI_SPRINT_STOP_MARGIN_S, COURT_HALF_LENGTH, COURT_HALF_WIDTH_SINGLES, DT,
-  PLAYER_ACCEL, PLAYER_DECEL, PLAYER_MAX_SPEED, STAMINA_SPRINT_RESUME, SWING_PREDICT_LEAD_S,
-  SWING_WINDUP, TIME_EPSILON_S,
+  PLAYER_ACCEL, PLAYER_DECEL, PLAYER_MAX_SPEED, STAMINA_EPSILON, STAMINA_SPRINT_RESUME,
+  SWING_PREDICT_LEAD_S, SWING_WINDUP, TIME_EPSILON_S,
 } from '../config';
 import { createRng, type SeededRng } from '../math/rng';
 import { serviceCourtSide } from '../rules/serve';
@@ -53,7 +54,7 @@ function steerMove2D(
     out.moveZ = 0;
     return;
   }
-  if (dist <= 1e-9) {
+  if (dist <= AI_DISTANCE_EPSILON_M) {
     out.moveX = 0;
     out.moveZ = 0;
     return;
@@ -378,7 +379,7 @@ export function createBotController(
         const dz = debugPlan.standZ - obs.self.z;
         const dist = Math.hypot(dx, dz);
         const vNormal = PLAYER_MAX_SPEED * params.speedFactor;
-        const vAlong = dist > 1e-9 ? (obs.self.vx * dx + obs.self.vz * dz) / dist : 0;
+        const vAlong = dist > AI_DISTANCE_EPSILON_M ? (obs.self.vx * dx + obs.self.vz * dz) / dist : 0;
         const vAlongPos = vAlong > 0 ? vAlong : 0;
         const accelGap = vNormal > vAlongPos ? (vNormal - vAlongPos) / PLAYER_ACCEL : 0;
         const normalNeededS = vNormal > 0 ? dist / vNormal + accelGap : Infinity;
@@ -386,7 +387,7 @@ export function createBotController(
         const timeLeftS = Math.max(0, (plan.contactTick - obs.tick) * dtS - leadS);
         if (plan.sprinting) {
           plan.sprinting =
-            obs.self.stamina > TIME_EPSILON_S && normalNeededS > timeLeftS - AI_SPRINT_STOP_MARGIN_S;
+            obs.self.stamina > STAMINA_EPSILON && normalNeededS > timeLeftS - AI_SPRINT_STOP_MARGIN_S;
         } else {
           plan.sprinting =
             obs.self.stamina >= STAMINA_SPRINT_RESUME && normalNeededS > timeLeftS;

@@ -142,10 +142,10 @@ export function createHud(parent: HTMLElement): Hud {
   let lastCameraModeTag = '';
   let popupRemainingS = 0;
 
-  const syncStaminaEl = (el: SideEls, rawValue: number): number => {
-    const clamped = Number.isFinite(rawValue)
-      ? Math.max(0, Math.min(STAMINA_MAX, rawValue))
-      : STAMINA_MAX;
+  const clampStamina = (rawValue: number): number =>
+    Number.isFinite(rawValue) ? Math.max(0, Math.min(STAMINA_MAX, rawValue)) : STAMINA_MAX;
+
+  const syncStaminaEl = (el: SideEls, clamped: number): number => {
     const pct = (clamped / STAMINA_MAX) * 100;
     el.staminaFill.style.width = `${pct.toFixed(1)}%`;
     el.staminaBar.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -185,15 +185,15 @@ export function createHud(parent: HTMLElement): Hud {
       sides[lastServer].slot.appendChild(server);
       setAttr(server, 'data-server', String(lastServer));
     }
-    const s0 = view.stamina?.[0] ?? STAMINA_MAX;
-    const q0 = Math.round(Math.max(0, Math.min(STAMINA_MAX, s0)) * 1000);
+    const c0 = clampStamina(view.stamina?.[0] ?? STAMINA_MAX);
+    const q0 = Math.round(c0 * 1000);
     if (q0 !== lastStamina0) {
-      lastStamina0 = syncStaminaEl(sides[0], s0);
+      lastStamina0 = syncStaminaEl(sides[0], c0);
     }
-    const s1 = view.stamina?.[1] ?? STAMINA_MAX;
-    const q1 = Math.round(Math.max(0, Math.min(STAMINA_MAX, s1)) * 1000);
+    const c1 = clampStamina(view.stamina?.[1] ?? STAMINA_MAX);
+    const q1 = Math.round(c1 * 1000);
     if (q1 !== lastStamina1) {
-      lastStamina1 = syncStaminaEl(sides[1], s1);
+      lastStamina1 = syncStaminaEl(sides[1], c1);
     }
     const camMode: CameraMode = view.cameraMode ?? 'side';
     const camTag = `${mode}:${camMode}`;

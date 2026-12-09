@@ -1025,6 +1025,12 @@ export const STAMINA_REGEN_PER_S = 0.15;
 /** Minimum stamina required to unlock sprinting again after hitting zero (dimensionless), per GAME_SPEC §15.13. */
 export const STAMINA_SPRINT_RESUME = 0.2;
 
+/** Dimensionless epsilon for normalized stamina zero and threshold comparisons (dimensionless). */
+export const STAMINA_EPSILON = 1e-9;
+
+/** Minimum 2D horizontal distance threshold before normalizing AI steering/sprint vectors (m). */
+export const AI_DISTANCE_EPSILON_M = 1e-9;
+
 /** Margin subtracted from remaining intercept time before the bot drops sprint (s) to avoid flicker. */
 export const AI_SPRINT_STOP_MARGIN_S = 0.05;
 

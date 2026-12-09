@@ -1,10 +1,10 @@
 import {
   SPRINT_DRAIN_PER_S,
   SPRINT_SPEED_MULT,
+  STAMINA_EPSILON,
   STAMINA_MAX,
   STAMINA_REGEN_PER_S,
   STAMINA_SPRINT_RESUME,
-  TIME_EPSILON_S,
 } from '../config';
 
 /** Mutable authoritative stamina and exhaustion lock state for one player. */
@@ -52,7 +52,7 @@ export function sanitizeStamina(
     state.sprintLocked = false;
     return;
   }
-  if (state.stamina <= TIME_EPSILON_S) {
+  if (state.stamina <= STAMINA_EPSILON) {
     state.stamina = 0;
     state.sprintLocked = true;
     return;
@@ -60,7 +60,7 @@ export function sanitizeStamina(
   if (state.stamina > cfg.max) {
     state.stamina = cfg.max;
   }
-  if (state.sprintLocked && state.stamina + TIME_EPSILON_S >= cfg.sprintResume) {
+  if (state.sprintLocked && state.stamina + STAMINA_EPSILON >= cfg.sprintResume) {
     state.sprintLocked = false;
   }
 }
@@ -77,7 +77,7 @@ export function canPlayerSprint(
     hasMoveInput &&
     wantsSprint &&
     !state.sprintLocked &&
-    state.stamina > TIME_EPSILON_S
+    state.stamina > STAMINA_EPSILON
   );
 }
 
@@ -107,7 +107,7 @@ export function stepStamina(
 
   if (canPlayerSprint(state, grounded, hasMoveInput, wantsSprint)) {
     state.stamina -= cfg.drainPerS * dtS;
-    if (state.stamina <= TIME_EPSILON_S) {
+    if (state.stamina <= STAMINA_EPSILON) {
       state.stamina = 0;
       state.sprintLocked = true;
     }
@@ -118,7 +118,7 @@ export function stepStamina(
   if (state.stamina >= cfg.max) {
     state.stamina = cfg.max;
   }
-  if (state.sprintLocked && state.stamina + TIME_EPSILON_S >= cfg.sprintResume) {
+  if (state.sprintLocked && state.stamina + STAMINA_EPSILON >= cfg.sprintResume) {
     state.sprintLocked = false;
   }
   return 1;

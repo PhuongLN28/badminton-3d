@@ -42,6 +42,13 @@ export function computeChaseYawTargetDeg(qHeld: boolean, eHeld: boolean): number
 /**
  * Compute target chase camera position and look-at point behind `player` looking toward the net
  * along `facing`, per GAME_SPEC §15.12. Zero heap allocations; writes into `out`.
+ *
+ * @param player Tracked player world position in meters (`y` ignored; floor-referenced).
+ * @param facing Player horizontal facing direction (`+1` for P1 toward `+X`, `-1` for P2 toward `-X`).
+ * @param yawOffsetDeg Horizontal look yaw offset in degrees (clamped to `±CHASE_CAM_YAW_OFFSET_DEG`).
+ * @param shuttleY Current shuttlecock height above the court floor in meters.
+ * @param out Pre-allocated output pose mutated in place.
+ * @returns The same `out` pose reference.
  */
 export function computeChaseCamera(
   player: ReadonlyVec3,

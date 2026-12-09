@@ -14,6 +14,7 @@ import {
   CAMERA_NEAR,
   CHASE_CAM_FOV_DEG,
   CHASE_CAM_YAW_OFFSET_DEG,
+  SERVER_X,
 } from '@shared/config';
 import type { CameraMode, ReadonlyVec3 } from '@shared/types';
 import {
@@ -36,7 +37,7 @@ export interface ChaseCameraTarget {
 
 const CLOSEUP_MIN_CAM_Y_M = 0.45;
 const CLOSEUP_MIN_LOOK_Y_M = 0.25;
-const DEFAULT_CHASE_PLAYER_POS: ReadonlyVec3 = { x: -2.6, y: 0, z: 0 };
+const DEFAULT_CHASE_PLAYER_POS: ReadonlyVec3 = { x: -SERVER_X, y: 0, z: 0 };
 
 /** Managed perspective camera supporting `'chase'` (3rd-person), `'side'`, and debug `'closeup'`. */
 export interface SideCameraController {
