@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { DT, SERVE_CONTACT_OFFSET_X, SERVE_CONTACT_Y } from '@shared/config';
+import { DT, SERVE_CONTACT_OFFSET_X, SERVE_CONTACT_Y, SERVER_Z } from '@shared/config';
 import { serveWindupTicks } from '@shared/match/stateMachine';
 import {
   IDLE_PAIR,
@@ -110,7 +110,7 @@ describe('luồng giao cầu (D-027, D-028)', () => {
     const sim = startedMatch(0);
     stepUntilPhase(sim, 'AWAIT_SERVE');
     const shuttle = sim.state.rally.shuttle;
-    expect(shuttle.pos).toEqual({ x: -2.6 + SERVE_CONTACT_OFFSET_X, y: SERVE_CONTACT_Y, z: 0 });
+    expect(shuttle.pos).toEqual({ x: -2.6 + SERVE_CONTACT_OFFSET_X, y: SERVE_CONTACT_Y, z: SERVER_Z });
     stepN(sim, 30, holdPair(0, -1));
     const p1 = sim.state.rally.players[0];
     expect(p1.x).toBeLessThan(-2.6);
@@ -142,7 +142,7 @@ describe('luồng giao cầu (D-027, D-028)', () => {
   it('cầu về tay người giao mỗi tick ở MATCH_INTRO, SERVE_SETUP và AWAIT_SERVE, dù bị dịch đi chỗ khác (D-028)', () => {
     const sim = startedMatch(0);
     const shuttle = mutable(sim).rally.shuttle;
-    const hand = { x: -2.6 + SERVE_CONTACT_OFFSET_X, y: SERVE_CONTACT_Y, z: 0 };
+    const hand = { x: -2.6 + SERVE_CONTACT_OFFSET_X, y: SERVE_CONTACT_Y, z: SERVER_Z };
     for (const phase of ['MATCH_INTRO', 'SERVE_SETUP', 'AWAIT_SERVE'] as const) {
       stepUntilPhase(sim, phase);
       expect(sim.state.phase).toBe(phase);

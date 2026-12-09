@@ -4,8 +4,10 @@ import {
   SERVE_CONTACT_OFFSET_X,
   SERVE_CONTACT_Y,
   SERVER_MAX_ABS_X,
+  SERVER_MAX_ABS_Z,
   SERVER_MIN_ABS_X,
   SERVER_X,
+  SERVER_Z,
 } from '../config';
 import { createRng } from '../math/rng';
 import type { PlayerIndex, ServiceCourt, Vec3 } from '../types';
@@ -58,17 +60,64 @@ export function clampServerX(player: PlayerIndex, x: number): number {
 }
 
 /**
+ * Z-half (`+1` or `-1`) the server stands on in the current game, per GAME_SPEC §15.9:
+ * - P1 (at `x < 0` facing `+x`): even = right court (`+1`), odd = left court (`-1`).
+ * - P2 (at `x > 0` facing `-x`): even = right court (`-1`), odd = left court (`+1`).
+ * @param serverPoints points of the server in the current game (points)
+ */
+export function serviceCourtSide(server: PlayerIndex, serverPoints: number): 1 | -1 {
+  const rightSide = serverPoints % 2 === 0 ? 1 : -1;
+  return server === 0 ? rightSide : ((-rightSide) as 1 | -1);
+}
+
+/**
+ * Initial z coordinate (m) before a serve for the server or diagonal receiver (GAME_SPEC §15.9).
+ * @param serverPoints points of the server in the current game (points)
+ */
+export function serveStartZ(
+  server: PlayerIndex,
+  serverPoints: number,
+  role: 'server' | 'receiver',
+): number {
+  const serverSide = serviceCourtSide(server, serverPoints);
+  return (role === 'server' ? serverSide : -serverSide) * SERVER_Z;
+}
+
+/**
+ * Clamp `z` (m) inside the server's lateral half-court during AWAIT_SERVE: `[0, 2.59]` when
+ * `serverSide === 1`, or `[-2.59, 0]` when `serverSide === -1`.
+ */
+export function clampServerZ(z: number, serverSide: 1 | -1): number {
+  const minZ = serverSide > 0 ? 0 : -SERVER_MAX_ABS_Z;
+  const maxZ = serverSide > 0 ? SERVER_MAX_ABS_Z : 0;
+  if (z < minZ) {
+    return minZ;
+  }
+  if (z > maxZ) {
+    return maxZ;
+  }
+  return z;
+}
+
+/**
  * Racket contact point of a serve, which is also where the held shuttle sits, per GAME_SPEC §7.3.
- * Writes `(x + facing * SERVE_CONTACT_OFFSET_X, y + SERVE_CONTACT_Y, 0)` into `out`; allocation free.
+ * Writes `(x + facing * SERVE_CONTACT_OFFSET_X, y + SERVE_CONTACT_Y, playerZ)` into `out`; allocation free.
  * @param playerX server x (m)
  * @param playerY server feet height (m)
  * @param facing +1 for P1, -1 for P2
  * @param out vector receiving the contact point (m)
+ * @param playerZ server z (m), defaults to `0`
  * @returns `out`
  */
-export function serveContactOut(playerX: number, playerY: number, facing: 1 | -1, out: Vec3): Vec3 {
+export function serveContactOut(
+  playerX: number,
+  playerY: number,
+  facing: 1 | -1,
+  out: Vec3,
+  playerZ = 0,
+): Vec3 {
   out.x = playerX + facing * SERVE_CONTACT_OFFSET_X;
   out.y = playerY + SERVE_CONTACT_Y;
-  out.z = 0;
+  out.z = playerZ;
   return out;
 }

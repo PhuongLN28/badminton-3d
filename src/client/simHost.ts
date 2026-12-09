@@ -89,8 +89,8 @@ export interface SimHost {
   quitToMenu(): boolean;
   /** Result screen "Chơi lại": new match; the seed follows the same rule as `restart`. */
   rematch(): boolean;
-  /** Test hook: make the shuttle land at `x` (m) on the next RALLY step. */
-  forceLanding(x: number): boolean;
+  /** Test hook: make the shuttle land at `(x, z)` (m) on the next RALLY step. */
+  forceLanding(x: number, z?: number): boolean;
   /**
    * MENU sandbox: launch the shuttle with default physics plus `cfg` and clear the event history.
    * @param p Start position (m).
@@ -356,7 +356,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       return control(ok);
     },
     rematch: () => startNewMatch(() => match.rematch({ seed: repeatSeed() })),
-    forceLanding: (x) => match.forceLanding(x),
+    forceLanding: (x, z = 0) => match.forceLanding(x, z),
 
     spawnShuttle(p, v, physics) {
       if (!inSandbox()) {

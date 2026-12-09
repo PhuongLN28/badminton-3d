@@ -199,8 +199,8 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
       host.setPlayerPos(player, x, z);
       deps.afterControl();
     },
-    forceLanding: (x) => {
-      host.forceLanding(x);
+    forceLanding: (x, z) => {
+      host.forceLanding(x, z);
       deps.afterControl();
     },
     setInput: (player, input, ticks) => host.setInput(player, input, ticks),

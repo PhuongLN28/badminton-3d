@@ -1,6 +1,6 @@
 import { SERVE_TIMING_GRADE } from '../config';
 import { judgeServeContact } from '../rules/rallyJudge';
-import { clampServerX, serveContactOut } from '../rules/serve';
+import { clampServerX, clampServerZ, serveContactOut } from '../rules/serve';
 import {
   buildHitEvent,
   resolveShot,
@@ -22,13 +22,18 @@ import { recordMatchHit } from './matchStats';
 import { spawnRallyShuttle, stepRally } from './rallySim';
 import { serveWindupTicks } from './stateMachine';
 
-/** Keep the server inside the serving area (GAME_SPEC §7.3); a clamped server stops. */
+/** Keep the server inside the serving area (GAME_SPEC §7.3, §15.9); a clamped server stops. */
 function clampServer(m: MatchState): void {
   const server = m.rally.players[m.server];
-  const clamped = clampServerX(m.server, server.x);
-  if (clamped !== server.x) {
-    server.x = clamped;
+  const clampedX = clampServerX(m.server, server.x);
+  if (clampedX !== server.x) {
+    server.x = clampedX;
     server.vx = 0;
+  }
+  const clampedZ = clampServerZ(server.z, m.serveServerSide);
+  if (clampedZ !== server.z) {
+    server.z = clampedZ;
+    server.vz = 0;
   }
 }
 
@@ -43,13 +48,14 @@ function startServe(m: MatchState, server: PlayerIndex, input: Readonly<InputFra
   }
   const rally = m.rally;
   const swing = rally.swings[server];
-  if (!tryStartSwing(swing, button, 'serve', input.aim)) {
+  if (!tryStartSwing(swing, button, 'serve', input.aim, input.aimSide)) {
     return;
   }
   rally.players[server].swingState = swing.phase;
   m.serve.pending = true;
   m.serve.button = button;
   m.serve.aim = input.aim;
+  m.serve.aimSide = input.aimSide;
   m.serve.windupTicks = 0;
   m.serve.windupTotalTicks = serveWindupTicks(m.stepDtS);
   rally.events.push({ type: 'swing', tick: rally.tick, player: server, kind: 'serve', button });
@@ -106,7 +112,7 @@ export function launchServe(m: MatchState): void {
     clearServe(m.serve);
     return;
   }
-  const contact = serveContactOut(holder.x, holder.y, holder.facing, m.serveContact);
+  const contact = serveContactOut(holder.x, holder.y, holder.facing, m.serveContact, holder.z);
   const fault = judgeServeContact(contact.y);
   if (fault !== null) {
     clearServe(m.serve);
@@ -122,9 +128,12 @@ export function launchServe(m: MatchState): void {
     facing: holder.facing,
     airborne: false,
     aim: m.serve.aim,
+    aimSide: m.serve.aimSide,
+    serveServerSide: m.serveServerSide,
     grade: SERVE_TIMING_GRADE,
     rng: rally.rng,
     dtS: m.stepDtS,
+    vt: rally.physicsCfg.vt,
   };
   let outcome: ShotOutcome;
   try {
@@ -137,6 +146,7 @@ export function launchServe(m: MatchState): void {
     swing.button = null;
     swing.kind = null;
     swing.aim = 0;
+    swing.aimSide = 0;
     holder.swingState = 'READY';
     return;
   }

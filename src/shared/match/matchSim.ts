@@ -72,8 +72,8 @@ export interface MatchSim {
   quitToMenu(): boolean;
   /** MATCH_END -> MATCH_INTRO (result screen "Chơi lại"). */
   rematch(cfg?: Readonly<Partial<MatchConfig>>): boolean;
-  /** Make the shuttle land at `x` (m) on the next step; RALLY only (D-031). */
-  forceLanding(x: number): boolean;
+  /** Make the shuttle land at `(x, z)` (m) on the next step; RALLY only (D-031). */
+  forceLanding(x: number, z?: number): boolean;
   /** Set the game speed multiplier (dimensionless). */
   setGameSpeed(speed: number): boolean;
   /** Sandbox, MENU only (D-025): launch the shuttle at `p` (m) with velocity `v` (m/s). */
@@ -151,21 +151,24 @@ function judgeFloor(m: MatchState, ev: LandEvent): void {
     server: m.server,
     serveInPlay: m.serveInPlay,
     netTouched: m.netTouched,
+    ...(m.serveInPlay ? { serverSide: m.serveServerSide } : {}),
   });
   endRally(m, verdict.winner, verdict.reason, ev.tick);
 }
 
-/** Pending `forceLanding`: put the shuttle on the floor at that x and return x, else `null`. */
+/** Pending `forceLanding`: put the shuttle on the floor at `(x, z)` and return x, else `null`. */
 function takeForcedLanding(m: MatchState): number | null {
   const x = m.pendingForcedLandX;
   if (x === null) {
     return null;
   }
+  const z = m.pendingForcedLandZ;
   m.pendingForcedLandX = null;
+  m.pendingForcedLandZ = 0;
   const shuttle = m.rally.shuttle;
   shuttle.pos.x = x;
   shuttle.pos.y = 0;
-  shuttle.pos.z = 0;
+  shuttle.pos.z = z;
   shuttle.vel.x = 0;
   shuttle.vel.y = 0;
   shuttle.vel.z = 0;
@@ -216,9 +219,10 @@ export function stepMatch(m: MatchState, inputs: InputPair): readonly SimEvent[]
         break;
       case 'RALLY': {
         const forcedX = takeForcedLanding(m);
+        const forcedZ = m.rally.shuttle.pos.z;
         stepRally(m.rally, inputs, m.stepDtS);
         if (forcedX !== null) {
-          out.push({ type: 'land', tick: m.rally.tick, x: forcedX, z: 0, subTickFraction: 0 });
+          out.push({ type: 'land', tick: m.rally.tick, x: forcedX, z: forcedZ, subTickFraction: 0 });
         }
         applyRallyEvents(m, out);
         break;
@@ -253,7 +257,7 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     restart: (next) => restartMatch(m, next),
     quitToMenu: () => quitToMenu(m),
     rematch: (next) => rematch(m, next),
-    forceLanding: (x) => forceLanding(m, x),
+    forceLanding: (x, z = 0) => forceLanding(m, x, z),
     setGameSpeed: (speed) => setGameSpeed(m, speed),
     spawnShuttle: (p, v) => sandboxSpawnShuttle(m, p, v),
     toss: (player) => sandboxToss(m, player),

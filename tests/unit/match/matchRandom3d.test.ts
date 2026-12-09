@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { createRng } from '@shared/math/rng';
+import { createMatchSim } from '@shared/match/matchSim';
+import {
+  IDLE_INPUT_FRAME,
+  type AimDirection,
+  type InputFrame,
+  type PressedSwingButton,
+  type SimEvent,
+} from '@shared/types';
+import { expectNoFailureWarnings, mutable, stateDigest } from './matchTestUtils';
+
+const TICKS = 20_000;
+
+let warn: MockInstance;
+
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  expectNoFailureWarnings(warn);
+  vi.restoreAllMocks();
+});
+
+function createRandom3dInputs(seed: number): () => readonly [InputFrame, InputFrame] {
+  const rng = createRng(seed);
+  const buttons: readonly PressedSwingButton[] = ['high', 'soft'];
+  const frames: [InputFrame, InputFrame] = [
+    { ...IDLE_INPUT_FRAME },
+    { ...IDLE_INPUT_FRAME },
+  ];
+  let tick = 0;
+  return () => {
+    for (const frame of frames) {
+      if (tick % 12 === 0) {
+        frame.moveX = rng.int(-1, 1);
+        frame.moveZ = rng.int(-1, 1);
+      }
+      frame.jump = rng.next() < 0.02;
+      if (rng.next() < 0.03) {
+        frame.swing = buttons[rng.int(0, 1)] ?? 'high';
+        frame.aim = rng.int(-1, 1) as AimDirection;
+        frame.aimSide = rng.int(-1, 1) as AimDirection;
+      } else {
+        frame.swing = null;
+        frame.aim = 0;
+        frame.aimSide = 0;
+      }
+    }
+    tick += 1;
+    return frames;
+  };
+}
+
+function run3dMatch(seed: number): {
+  eventsJson: string[];
+  digest: string;
+  rallyEnds: number;
+  maxRallySum: number;
+} {
+  const sim = createMatchSim({ pointsToWin: 5, gamesToWin: 1, seed });
+  sim.startMatch();
+  const nextInput = createRandom3dInputs(seed ^ 0x13579bdf);
+  const eventsJson: string[] = [];
+  let rallyEnds = 0;
+  let ralliesThisGame = 0;
+
+  for (let t = 0; t < TICKS; t += 1) {
+    if (sim.state.phase === 'MATCH_END') {
+      expect(sim.rematch()).toBe(true);
+      ralliesThisGame = 0;
+    }
+    const events: readonly SimEvent[] = sim.step(nextInput());
+    for (const ev of events) {
+      eventsJson.push(JSON.stringify(ev));
+      if (ev.type === 'rallyEnd') {
+        rallyEnds += 1;
+        ralliesThisGame += 1;
+      } else if (ev.type === 'gameEnd') {
+        ralliesThisGame = 0;
+      }
+    }
+
+    for (const p of sim.state.rally.players) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+      expect(Number.isFinite(p.z)).toBe(true);
+      expect(Number.isFinite(p.vx)).toBe(true);
+      expect(Number.isFinite(p.vy)).toBe(true);
+      expect(Number.isFinite(p.vz)).toBe(true);
+    }
+    const sh = sim.state.rally.shuttle;
+    expect(Number.isFinite(sh.pos.x)).toBe(true);
+    expect(Number.isFinite(sh.pos.y)).toBe(true);
+    expect(Number.isFinite(sh.pos.z)).toBe(true);
+    expect(Number.isFinite(sh.vel.x)).toBe(true);
+    expect(Number.isFinite(sh.vel.y)).toBe(true);
+    expect(Number.isFinite(sh.vel.z)).toBe(true);
+
+    if (sim.state.phase !== 'GAME_END' && sim.state.phase !== 'MATCH_END') {
+      expect(sim.state.score[0] + sim.state.score[1]).toBe(ralliesThisGame);
+    }
+  }
+
+  return {
+    eventsJson,
+    digest: stateDigest(mutable(sim)),
+    rallyEnds,
+    maxRallySum: sim.state.score[0] + sim.state.score[1],
+  };
+}
+
+describe('Trận ngẫu nhiên 3D dài và tất định (GAME_SPEC §15)', () => {
+  it('P7-U20 Tất định và bền 3D: input ngẫu nhiên 20 000 tick có moveZ/aimSide -> 0 exception, hữu hạn, 2 lần giống hệt', { timeout: 30_000 }, () => {
+    const runA = run3dMatch(7773);
+    const runB = run3dMatch(7773);
+    expect(runA.rallyEnds).toBeGreaterThan(0);
+    expect(runA.digest).toBe(runB.digest);
+    expect(runA.eventsJson).toEqual(runB.eventsJson);
+  });
+});

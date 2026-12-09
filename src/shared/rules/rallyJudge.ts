@@ -28,6 +28,8 @@ export interface LandingInput {
   serveInPlay: boolean;
   /** True if the shuttle touched the net since the most recent hit. */
   netTouched: boolean;
+  /** Server's z-side (+1 or -1) during serve; target box is the opposite half. */
+  serverSide?: 1 | -1;
 }
 
 /**
@@ -69,6 +71,9 @@ export function judgeLanding(input: LandingInput): RallyVerdict {
     }
     if (!inBounds) {
       return { winner: otherPlayer(server), reason: 'OUT' };
+    }
+    if (input.serverSide !== undefined && z * input.serverSide > 0) {
+      return { winner: otherPlayer(server), reason: 'SERVE_WRONG_COURT' };
     }
     return { winner: server, reason: 'IN' };
   }

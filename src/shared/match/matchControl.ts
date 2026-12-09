@@ -81,19 +81,20 @@ export function quitToMenu(m: MatchState): boolean {
 }
 
 /**
- * Ask for the shuttle to land at `x` (m) on the next RALLY step, as if it fell there (D-031).
+ * Ask for the shuttle to land at `(x, z)` (m) on the next RALLY step, as if it fell there (D-031).
  * The landing goes through the normal judging. Only valid in RALLY; other phases warn and ignore it.
  */
-export function forceLanding(m: MatchState, x: number): boolean {
+export function forceLanding(m: MatchState, x: number, z = 0): boolean {
   if (m.phase !== 'RALLY') {
     console.warn(`matchControl: forceLanding ignored in phase ${m.phase}, only RALLY has a rally`);
     return false;
   }
-  if (!Number.isFinite(x)) {
-    console.warn('matchControl: forceLanding ignored, x is not finite');
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    console.warn('matchControl: forceLanding ignored, x or z is not finite');
     return false;
   }
   m.pendingForcedLandX = x;
+  m.pendingForcedLandZ = z;
   return true;
 }
 

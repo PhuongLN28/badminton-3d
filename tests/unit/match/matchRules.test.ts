@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { DT, SERVE_CONTACT_OFFSET_X } from '@shared/config';
+import { DT, SERVE_CONTACT_OFFSET_X, SERVE_TARGET_Z } from '@shared/config';
 import { applyRallyEvents, createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import {
   createRallyState,
@@ -152,8 +152,8 @@ describe('luật trong pha cầu', () => {
 // The receiver returns the serve (D-034)
 // ---------------------------------------------------------------------------
 
-/** Step of the RALLY, counted from the launch, on which P2 presses soft; 201..204 all return the serve with a DROP. */
-const RETURN_PRESS_STEP = 202;
+/** Step of the RALLY, counted from the launch, on which P2 presses soft to return the diagonal high serve with a DROP. */
+const RETURN_PRESS_STEP = 228;
 
 /**
  * P1 serves high, P2 waits at x = 6.0 where the serve comes down and presses soft on RALLY step
@@ -162,6 +162,7 @@ const RETURN_PRESS_STEP = 202;
 function serveAndReturn(sim: MatchSim, serveTouchedNet = false): SimEvent[] {
   servePoint(sim, 'high');
   mutable(sim).rally.players[1].x = 6.0;
+  mutable(sim).rally.players[1].z = -SERVE_TARGET_Z;
   // A serve that clipped the net is net-touched only until the receiver hits it.
   mutable(sim).netTouched = serveTouchedNet;
   const events: SimEvent[] = [];

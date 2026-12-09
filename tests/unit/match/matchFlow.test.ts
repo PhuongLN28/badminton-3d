@@ -335,10 +335,11 @@ describe('lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
     // Let the serve swing of P1 run out, then drop a new shuttle above P1's hitbox. Spawning also clears
     // the rally's own double-hit lock, so the racket can hit while the rules still remember P1 as last hitter.
     stepUntilSwingReady(sim, 0);
-    spawnRallyShuttle(m.rally, DROP_POINT, REST);
+    const playerZ = m.rally.players[0].z;
+    spawnRallyShuttle(m.rally, { x: DROP_POINT.x, y: DROP_POINT.y, z: playerZ }, REST);
     expect(m.rally.lastHitter).toBeNull();
     expect(m.lastHitter).toBe(0);
-    const entryCall = predictEntryCall(sim);
+    const entryCall = predictEntryCall(sim, playerZ);
 
     const events: SimEvent[] = [];
     for (let call = 1; call <= entryCall + 5 && sim.state.phase === 'RALLY'; call += 1) {
@@ -422,10 +423,11 @@ describe('lỗi tức thời DOUBLE_HIT và REACH_OVER', () => {
 });
 
 /** Number of `step` calls after which the falling shuttle first sits inside the P1 overhead hitbox. */
-function predictEntryCall(sim: MatchSim): number {
+function predictEntryCall(sim: MatchSim, playerZ = 0): number {
+  const center = { x: P1_OVERHEAD_CENTER.x, y: P1_OVERHEAD_CENTER.y, z: playerZ };
   const result = predictUntil(
     sim.state.rally.shuttle,
-    (p, v) => distance(p, P1_OVERHEAD_CENTER) <= P1_OVERHEAD_RADIUS && v.y < 0,
+    (p, v) => distance(p, center) <= P1_OVERHEAD_RADIUS && v.y < 0,
     3,
     DT,
     DEFAULT_PHYSICS_CONFIG,

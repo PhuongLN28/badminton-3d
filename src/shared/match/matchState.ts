@@ -1,6 +1,6 @@
 import { DEFAULT_MATCH_CONFIG, DT, PLAYER_INITIAL_X } from '../config';
 import { scoringRulesFor } from '../rules/scoring';
-import { drawFirstServer, serveContactOut, serveStartX } from '../rules/serve';
+import { drawFirstServer, serveContactOut, serveStartX, serveStartZ, serviceCourtSide } from '../rules/serve';
 import type {
   AimDirection,
   DifficultyPreset,
@@ -20,6 +20,7 @@ import { createMatchStats, resetMatchStats } from './matchStats';
 import {
   createRallyState,
   resetRallyForServe,
+  setRallyPlayerPos,
   setRallyPlayerX,
   setRallySeed,
   type RallyState,
@@ -33,6 +34,8 @@ export interface ServeProgress {
   button: PressedSwingButton | null;
   /** Aim captured at the press. */
   aim: AimDirection;
+  /** Lateral aim captured at the press. */
+  aimSide: AimDirection;
   /** Ticks since the press tick (ticks); the press tick has value 0. */
   windupTicks: number;
   /** Length of this serve's wind-up (ticks), fixed at the press so a game speed change cannot alter it (D-036). */
@@ -71,6 +74,8 @@ export interface MatchState {
   gameScores: Array<[number, number]>;
   /** Player who serves the next rally; the other one receives. */
   server: PlayerIndex;
+  /** Server's z-side (`+1` or `-1`) for the current/next serve (GAME_SPEC §15.9). */
+  serveServerSide: 1 | -1;
   /** True while the server holds the shuttle in hand (the shuttle state stays `idle`, D-028). */
   shuttleHeld: boolean;
   /** Serve being wound up during AWAIT_SERVE. */
@@ -91,6 +96,8 @@ export interface MatchState {
   stats: MatchStats;
   /** Landing x (m) requested by `forceLanding`, applied on the next RALLY step. */
   pendingForcedLandX: number | null;
+  /** Landing z (m) requested by `forceLanding`, applied alongside `pendingForcedLandX`. */
+  pendingForcedLandZ: number;
   /** Inputs handed to the rally with swing and jump filters applied; preallocated and reused. */
   maskedInputs: [InputFrame, InputFrame];
   /** Racket contact point of the serve under construction (m), reused. */
@@ -200,8 +207,9 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
     gameNumber: 1,
     gameScores: [],
     server: 0,
+    serveServerSide: 1,
     shuttleHeld: false,
-    serve: { pending: false, button: null, aim: 0, windupTicks: 0, windupTotalTicks: 0 },
+    serve: { pending: false, button: null, aim: 0, aimSide: 0, windupTicks: 0, windupTotalTicks: 0 },
     serveInPlay: false,
     lastHitter: null,
     netTouched: false,
@@ -210,6 +218,7 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
     lastRallyWinner: null,
     stats: createMatchStats(),
     pendingForcedLandX: null,
+    pendingForcedLandZ: 0,
     maskedInputs: [
       { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
       { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
@@ -223,6 +232,7 @@ export function clearServe(serve: ServeProgress): void {
   serve.pending = false;
   serve.button = null;
   serve.aim = 0;
+  serve.aimSide = 0;
   serve.windupTicks = 0;
   serve.windupTotalTicks = 0;
 }
@@ -235,7 +245,7 @@ export function holdShuttle(m: MatchState): void {
   const rally = m.rally;
   const holder = rally.players[m.server];
   const shuttle = rally.shuttle;
-  serveContactOut(holder.x, holder.y, holder.facing, shuttle.pos);
+  serveContactOut(holder.x, holder.y, holder.facing, shuttle.pos, holder.z);
   shuttle.vel.x = 0;
   shuttle.vel.y = 0;
   shuttle.vel.z = 0;
@@ -249,19 +259,22 @@ function clearRallyFlags(m: MatchState): void {
   m.lastHitter = null;
   m.netTouched = false;
   m.pendingForcedLandX = null;
+  m.pendingForcedLandZ = 0;
 }
 
 /**
- * Teleport both players to their serve spots and get the serve ready (D-029): the server stands at
- * `SERVER_X`, the receiver at `RECEIVER_X`, both at rest on the ground with READY swings. The shuttle
- * sits in the hand of the server, `hitsEnabled` is off and the server may not jump.
+ * Teleport both players to their diagonal service spots and get the serve ready (D-029, §15.9): the
+ * server stands at `(serveStartX, serveStartZ)`, the receiver diagonally opposite at `(RECEIVER_X, -serverZ)`,
+ * both at rest on the ground with READY swings.
  */
 export function placeForServe(m: MatchState): void {
   const rally = m.rally;
   const server = m.server;
   const receiver = otherPlayer(server);
-  setRallyPlayerX(rally, server, serveStartX(server, 'server'));
-  setRallyPlayerX(rally, receiver, serveStartX(receiver, 'receiver'));
+  const serverPoints = m.score[server];
+  m.serveServerSide = serviceCourtSide(server, serverPoints);
+  setRallyPlayerPos(rally, server, serveStartX(server, 'server'), serveStartZ(server, serverPoints, 'server'));
+  setRallyPlayerPos(rally, receiver, serveStartX(receiver, 'receiver'), serveStartZ(server, serverPoints, 'receiver'));
   resetRallyForServe(rally);
   rally.hitsEnabled = false;
   rally.canJump[server] = false;
