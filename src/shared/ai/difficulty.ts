@@ -7,7 +7,7 @@ import {
   SMASH_MIN_CONTACT_Y,
 } from '../config';
 import type { SeededRng } from '../math/rng';
-import { aimTargetDepth } from '../shots/timing';
+import { aimServeTargetSide, aimTargetDepth, aimTargetSide } from '../shots/timing';
 import type {
   AiDifficultyParams,
   AimDirection,
@@ -176,4 +176,53 @@ export function chooseAim(
   }
 
   return AIM_DIRECTIONS[rng.int(0, AIM_DIRECTIONS.length - 1)] ?? 0;
+}
+
+/**
+ * Choose `(aim, aimSide)` maximizing 2D landing distance from `(opponentAbsX, opponentZ)`
+ * with probability `aimSmart`, otherwise uniformly in `[-1, 0, 1]^2` (GAME_SPEC §15.10).
+ * Writes into `out` without allocating. Pass `serveServerSide` when aiming a serve.
+ */
+export function chooseAim2D(
+  shot: ShotType,
+  opponentAbsX: number,
+  opponentZ: number,
+  hitterFacing: 1 | -1,
+  aimSmart: number,
+  rng: SeededRng,
+  out: { aim: AimDirection; aimSide: AimDirection },
+  serveServerSide?: 1 | -1,
+): void {
+  if (rng.next() < aimSmart) {
+    const oppDistM = Math.abs(opponentAbsX);
+    const baseDepthM = SHOT_PARAMS[shot].defaultDepth;
+    let bestAim: AimDirection = AIM_DIRECTIONS[0];
+    let bestAimSide: AimDirection = AIM_DIRECTIONS[0];
+    let bestDistSq = -1;
+
+    for (const aim of AIM_DIRECTIONS) {
+      const depthM = aimTargetDepth(shot, baseDepthM, aim);
+      const dx = depthM - oppDistM;
+      for (const aimSide of AIM_DIRECTIONS) {
+        const targetZ =
+          serveServerSide !== undefined
+            ? aimServeTargetSide(serveServerSide, hitterFacing, aimSide)
+            : aimTargetSide(hitterFacing, aimSide);
+        const dz = targetZ - opponentZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq > bestDistSq) {
+          bestDistSq = distSq;
+          bestAim = aim;
+          bestAimSide = aimSide;
+        }
+      }
+    }
+
+    out.aim = bestAim;
+    out.aimSide = bestAimSide;
+    return;
+  }
+
+  out.aim = AIM_DIRECTIONS[rng.int(0, AIM_DIRECTIONS.length - 1)] ?? 0;
+  out.aimSide = AIM_DIRECTIONS[rng.int(0, AIM_DIRECTIONS.length - 1)] ?? 0;
 }

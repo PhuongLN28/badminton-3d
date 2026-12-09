@@ -7,6 +7,7 @@ import {
   AI_PREDICT_MAX_TIME_S,
   AI_REACH_RADIUS_FACTOR,
   DT,
+  HITBOX_LATERAL_HALF_LEN,
   HITBOX_MID,
   HITBOX_OVERHEAD,
   HITBOX_UNDERHAND,
@@ -14,6 +15,7 @@ import {
   PLAYER_BACK_LIMIT,
   PLAYER_MAX_SPEED,
   PLAYER_NET_MARGIN,
+  PLAYER_SIDE_LIMIT,
   SWING_MID_MIN_HEIGHT,
   SWING_OVERHEAD_MIN_HEIGHT,
   SWING_PREDICT_LEAD_S,
@@ -28,6 +30,7 @@ interface TrajectorySample {
   t: number;
   x: number;
   y: number;
+  z: number;
 }
 
 const SPHERE_STATIC_EPS_SQ = 1e-18;
@@ -57,6 +60,12 @@ export function clampBotStandX(rawX: number, botFacing: 1 | -1): number {
   return rawX < minX ? minX : rawX > maxX ? maxX : rawX;
 }
 
+/** Clamp a desired bot standing Z coordinate (m) into `[-PLAYER_SIDE_LIMIT, PLAYER_SIDE_LIMIT]`. */
+export function clampBotStandZ(rawZ: number): number {
+  if (!Number.isFinite(rawZ)) return 0;
+  return rawZ < -PLAYER_SIDE_LIMIT ? -PLAYER_SIDE_LIMIT : rawZ > PLAYER_SIDE_LIMIT ? PLAYER_SIDE_LIMIT : rawZ;
+}
+
 /** Compute clamped standing X (m) aligning the `kind` hitbox center with `candidateX` (m). */
 export function standXForCandidate(
   candidateX: number,
@@ -66,9 +75,15 @@ export function standXForCandidate(
   return clampBotStandX(candidateX - botFacing * HITBOX_BY_KIND[kind].offsetX, botFacing);
 }
 
-/** Estimate horizontal travel time (s) from `fromX` to `toX` (m) with `speedFactor` (0..1). */
-export function estimateTravelTimeS(fromX: number, toX: number, speedFactor: number): number {
-  const dist = Math.abs(toX - fromX);
+/** Estimate horizontal travel time (s) from `(fromX, fromZ)` to `(toX, toZ)` (m) with `speedFactor` (0..1). */
+export function estimateTravelTimeS(
+  fromX: number,
+  toX: number,
+  speedFactor: number,
+  fromZ = 0,
+  toZ = 0,
+): number {
+  const dist = fromZ === 0 && toZ === 0 ? Math.abs(toX - fromX) : Math.hypot(toX - fromX, toZ - fromZ);
   if (dist <= AI_MOVE_DEADZONE_M) return 0;
   const maxV = PLAYER_MAX_SPEED * speedFactor;
   return maxV > 0 ? dist / maxV + maxV / PLAYER_ACCEL : Infinity;
@@ -82,6 +97,72 @@ function clampLinearLeq(v0: number, dv: number, lo: number, hi: number): [number
   return nextLo <= nextHi ? [nextLo, nextHi] : null;
 }
 
+function earliestCapsuleSliceEntry(
+  a: Readonly<TrajectorySample>,
+  b: Readonly<TrajectorySample>,
+  hx: number,
+  hy: number,
+  hz: number,
+  rSq: number,
+  fMin: number,
+  fMax: number,
+): number | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  const zMin = hz - HITBOX_LATERAL_HALF_LEN;
+  const zMax = hz + HITBOX_LATERAL_HALF_LEN;
+  let bestF = Infinity;
+
+  // 1. Finite Z-axis cylinder for z in [zMin, zMax].
+  const lowZ = clampLinearLeq(zMin - a.z, -dz, fMin, fMax);
+  const cylSpan = lowZ ? clampLinearLeq(a.z - zMax, dz, lowZ[0], lowZ[1]) : null;
+  if (cylSpan) {
+    const [cLo, cHi] = cylSpan;
+    const ox = a.x - hx;
+    const oy = a.y - hy;
+    const qA = dx * dx + dy * dy;
+    const qB = 2 * (ox * dx + oy * dy);
+    const qC = ox * ox + oy * oy - rSq;
+    if (qA <= SPHERE_STATIC_EPS_SQ) {
+      if (qC <= 0 && cLo < bestF) bestF = cLo;
+    } else {
+      const disc = qB * qB - 4 * qA * qC;
+      if (disc >= 0) {
+        const sq = Math.sqrt(disc);
+        const inv2A = 0.5 / qA;
+        const enterF = Math.max(cLo, (-qB - sq) * inv2A);
+        const exitF = Math.min(cHi, (-qB + sq) * inv2A);
+        if (enterF <= exitF && enterF < bestF) bestF = enterF;
+      }
+    }
+  }
+
+  // 2. Two Z-axis endcap spheres centered at zMin and zMax (only needed when path moves away from z=hz).
+  const ox = a.x - hx;
+  const oy = a.y - hy;
+  const qA3 = dx * dx + dy * dy + dz * dz;
+  for (let capIdx = 0; capIdx < 2; capIdx += 1) {
+    const capZ = capIdx === 0 ? zMin : zMax;
+    const oz = a.z - capZ;
+    const qC3 = ox * ox + oy * oy + oz * oz - rSq;
+    if (qA3 <= SPHERE_STATIC_EPS_SQ) {
+      if (qC3 <= 0 && fMin < bestF) bestF = fMin;
+      continue;
+    }
+    const qB3 = 2 * (ox * dx + oy * dy + oz * dz);
+    const disc3 = qB3 * qB3 - 4 * qA3 * qC3;
+    if (disc3 < 0) continue;
+    const sq3 = Math.sqrt(disc3);
+    const inv2A3 = 0.5 / qA3;
+    const enterF3 = Math.max(fMin, (-qB3 - sq3) * inv2A3);
+    const exitF3 = Math.min(fMax, (-qB3 + sq3) * inv2A3);
+    if (enterF3 <= exitF3 && enterF3 < bestF) bestF = enterF3;
+  }
+
+  return bestF <= fMax ? bestF : null;
+}
+
 function findEarliestHitboxEntry(
   samples: readonly TrajectorySample[],
   c: Readonly<InterceptCandidate>,
@@ -90,6 +171,7 @@ function findEarliestHitboxEntry(
   const spec = HITBOX_BY_KIND[c.kind];
   const hx = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
   const hy = c.jump ? AI_JUMP_OVERHEAD_Y : spec.offsetY;
+  const hz = clampBotStandZ(c.z);
   const rSq = spec.radius * spec.radius;
   const maxH = MAX_HEIGHT_BY_KIND[c.kind];
 
@@ -114,25 +196,8 @@ function findEarliestHitboxEntry(
       [fMin, fMax] = ht;
     }
 
-    const ox = a.x - hx;
-    const oy = a.y - hy;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const qA = dx * dx + dy * dy;
-    const qB = 2 * (ox * dx + oy * dy);
-    const qC = ox * ox + oy * oy - rSq;
-
-    if (qA <= SPHERE_STATIC_EPS_SQ) {
-      if (qC <= 0) return a.t + spanT * fMin;
-      continue;
-    }
-    const disc = qB * qB - 4 * qA * qC;
-    if (disc < 0) continue;
-    const sq = Math.sqrt(disc);
-    const inv2A = 0.5 / qA;
-    const enterF = Math.max(fMin, (-qB - sq) * inv2A);
-    const exitF = Math.min(fMax, (-qB + sq) * inv2A);
-    if (enterF <= exitF) return a.t + spanT * enterF;
+    const entryF = earliestCapsuleSliceEntry(a, b, hx, hy, hz, rSq, fMin, fMax);
+    if (entryF !== null) return a.t + spanT * entryF;
   }
   return c.t;
 }
@@ -150,7 +215,14 @@ export function predictIntercepts(
 ): FlightPrediction {
   const { x, y, z, vx, vy, vz } = shuttle;
   if (shuttle.state !== 'flying' || ![x, y, z, vx, vy, vz].every(Number.isFinite)) {
-    return { candidates: [], landX: null, tLand: null, hitsNet: false, crossesToBot: false };
+    return {
+      candidates: [],
+      landX: null,
+      landZ: null,
+      tLand: null,
+      hitsNet: false,
+      crossesToBot: false,
+    };
   }
 
   const state = createShuttleState();
@@ -158,7 +230,7 @@ export function predictIntercepts(
   state.vel = { x: vx, y: vy, z: vz };
   state.state = 'flying';
 
-  const samples: TrajectorySample[] = [{ t: 0, x, y }];
+  const samples: TrajectorySample[] = [{ t: 0, x, y, z }];
   const targets: { kind: AiSwingKind; jump: boolean; h: number; found: boolean }[] = [
     { kind: 'overhead', jump: true, h: AI_JUMP_OVERHEAD_Y, found: false },
     { kind: 'overhead', jump: false, h: HITBOX_OVERHEAD.offsetY, found: false },
@@ -167,16 +239,17 @@ export function predictIntercepts(
   ];
 
   const candidates: InterceptCandidate[] = [];
-  let [prevX, prevY, prevT, prevVx] = [x, y, 0, vx];
+  let [prevX, prevY, prevZ, prevT, prevVx] = [x, y, z, 0, vx];
   let crossesToBot = x * botFacing <= 0;
   let hitsNet = false;
   let landX: number | null = null;
+  let landZ: number | null = null;
   let tLand: number | null = null;
 
   predictUntil(
     state,
     (p, v, t) => {
-      samples.push({ t, x: p.x, y: p.y });
+      samples.push({ t, x: p.x, y: p.y, z: p.z });
       if (p.x * botFacing <= 0) crossesToBot = true;
       if ((prevVx > 0 && v.x < 0) || (prevVx < 0 && v.x > 0)) hitsNet = true;
 
@@ -188,12 +261,14 @@ export function predictIntercepts(
             const xCross = prevX + (p.x - prevX) * f;
             if (xCross * botFacing <= 0) {
               const tCross = prevT + (t - prevT) * f;
+              const zCross = prevZ + (p.z - prevZ) * f;
               tgt.found = true;
               candidates.push({
                 kind: tgt.kind,
                 t: tCross,
                 x: xCross,
                 y: tgt.h,
+                z: zCross,
                 tContact: tCross,
                 jump: tgt.jump,
               });
@@ -204,11 +279,13 @@ export function predictIntercepts(
 
       if (p.y <= 0) {
         landX = p.x;
+        landZ = p.z;
         tLand = t;
         return true;
       }
       prevX = p.x;
       prevY = p.y;
+      prevZ = p.z;
       prevT = t;
       prevVx = v.x;
       return false;
@@ -225,25 +302,29 @@ export function predictIntercepts(
     y > AI_EMERGENCY_MIN_Y &&
     y <= HITBOX_UNDERHAND.offsetY;
   if (emergencyOk) {
-    candidates.push({ kind: 'underhand', t: 0, x, y, tContact: 0, jump: false });
+    candidates.push({ kind: 'underhand', t: 0, x, y, z, tContact: 0, jump: false });
   }
   if (!crossesToBot) hitsNet = true;
 
   for (const c of candidates) c.tContact = findEarliestHitboxEntry(samples, c, botFacing);
-  return { candidates, landX, tLand, hitsNet, crossesToBot };
+  return { candidates, landX, landZ, tLand, hitsNet, crossesToBot };
 }
 
 function isReachable(c: Readonly<InterceptCandidate>, botFacing: 1 | -1): boolean {
   const spec = HITBOX_BY_KIND[c.kind];
   const hitboxX = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
-  return Math.abs(hitboxX - c.x) <= spec.radius * AI_REACH_RADIUS_FACTOR;
+  const standZ = clampBotStandZ(c.z);
+  return (
+    Math.abs(hitboxX - c.x) <= spec.radius * AI_REACH_RADIUS_FACTOR &&
+    Math.abs(standZ - c.z) <= (HITBOX_LATERAL_HALF_LEN + spec.radius) * AI_REACH_RADIUS_FACTOR
+  );
 }
 
 const priorityRank = (c: Readonly<InterceptCandidate>): number =>
   c.kind === 'overhead' ? (c.jump ? 0 : 1) : c.kind === 'mid' ? 2 : 3;
 
 /**
- * Select the best intercept candidate from `candidates` given bot X (m),
+ * Select the best intercept candidate from `candidates` given bot `(x, z)` (m),
  * remaining reaction delay (s), difficulty `params`, and `allowJumpSmash`.
  */
 export function selectCandidate(
@@ -253,6 +334,7 @@ export function selectCandidate(
   reactionRemainingS: number,
   params: Readonly<AiDifficultyParams>,
   allowJumpSmash: boolean,
+  botZ = 0,
 ): InterceptCandidate | null {
   const reachable: InterceptCandidate[] = [];
   const feasible: InterceptCandidate[] = [];
@@ -261,12 +343,17 @@ export function selectCandidate(
     if ((c.jump && !allowJumpSmash) || !isReachable(c, botFacing)) continue;
     reachable.push(c);
     const standX = standXForCandidate(c.x, c.kind, botFacing);
-    const travel = estimateTravelTimeS(botX, standX, params.speedFactor);
+    const standZ = clampBotStandZ(c.z);
+    const travel = estimateTravelTimeS(botX, standX, params.speedFactor, botZ, standZ);
     const leadS = c.jump ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
     if (travel + reactionRemainingS <= c.tContact - leadS) feasible.push(c);
   }
 
   if (params.preferLatestCandidate) {
+    if (allowJumpSmash) {
+      const jumping = feasible.find((c) => c.jump);
+      if (jumping) return jumping;
+    }
     const standing = feasible.filter((c) => !c.jump);
     if (standing.length > 0) {
       return standing.reduce((best, c) =>

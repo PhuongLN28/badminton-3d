@@ -351,6 +351,7 @@ describe('AI Trajectory Predictor (predictor.ts)', () => {
     expect(idlePred).toEqual({
       candidates: [],
       landX: null,
+      landZ: null,
       tLand: null,
       hitsNet: false,
       crossesToBot: false,
@@ -451,15 +452,15 @@ describe('AI Trajectory Predictor (predictor.ts)', () => {
     const params = AI_DIFFICULTY_PARAMS.normal;
     // Out-of-reach candidate at x = 9.0 (clamped standX = 8.0, hitboxX = 7.8 -> distance 1.2 > 0.5*0.85)
     const unreachableOnly = [
-      { kind: 'overhead' as const, t: 1.5, x: 9.0, y: 2.3, tContact: 1.4, jump: false },
+      { kind: 'overhead' as const, t: 1.5, x: 9.0, y: 2.3, z: 0, tContact: 1.4, jump: false },
     ];
     expect(selectCandidate(unreachableOnly, AI_BASE_X, -1, 0, params, false)).toBeNull();
 
     // When no candidate is feasible in time, fallback picks latest reachable with tContact >= SWING_WINDUP
     const lateCandidates = [
-      { kind: 'overhead' as const, t: 0.4, x: 6.0, y: 2.3, tContact: 0.35, jump: false },
-      { kind: 'mid' as const, t: 0.55, x: 6.0, y: 1.4, tContact: 0.5, jump: false },
-      { kind: 'underhand' as const, t: 0.7, x: 6.0, y: 0.6, tContact: 0.65, jump: false },
+      { kind: 'overhead' as const, t: 0.4, x: 6.0, y: 2.3, z: 0, tContact: 0.35, jump: false },
+      { kind: 'mid' as const, t: 0.55, x: 6.0, y: 1.4, z: 0, tContact: 0.5, jump: false },
+      { kind: 'underhand' as const, t: 0.7, x: 6.0, y: 0.6, z: 0, tContact: 0.65, jump: false },
     ];
     const fallback = selectCandidate(lateCandidates, AI_BASE_X, -1, 1.0, params, false);
     expect(fallback?.kind).toBe('underhand');
@@ -471,6 +472,7 @@ describe('AI Trajectory Predictor (predictor.ts)', () => {
         t: SWING_WINDUP * 0.5,
         x: 3.0,
         y: 0.6,
+        z: 0,
         tContact: SWING_WINDUP * 0.5,
         jump: false,
       },

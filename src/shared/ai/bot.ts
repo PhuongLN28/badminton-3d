@@ -1,39 +1,75 @@
 import {
-  AI_BASE_X, AI_BRAKE_SLACK_M, AI_DIFFICULTY_PARAMS, AI_JUMP_APEX_TIME_S, AI_JUMP_COMMIT_TOL_M,
+  AI_BASE_X, AI_BASE_Z, AI_BRAKE_SLACK_M, AI_DIFFICULTY_PARAMS, AI_JUMP_APEX_TIME_S, AI_JUMP_COMMIT_TOL_M,
   AI_MOVE_DEADZONE_M, AI_MOVE_RAMP_M, AI_MOVE_STOP_SPEED_MS, AI_REPLAN_NOISE_MULT,
   AI_RNG_SEED_XOR_P1, AI_RNG_SEED_XOR_P2, AI_SERVE_DELAY_MAX_S, AI_SERVE_DELAY_MIN_S,
-  AI_SERVE_LOW_PROB, COURT_HALF_LENGTH, DT, PLAYER_DECEL, SWING_PREDICT_LEAD_S, SWING_WINDUP,
+  AI_SERVE_LOW_PROB, COURT_HALF_LENGTH, COURT_HALF_WIDTH_SINGLES, DT, PLAYER_DECEL, SWING_PREDICT_LEAD_S, SWING_WINDUP,
   TIME_EPSILON_S,
 } from '../config';
 import { createRng, type SeededRng } from '../math/rng';
+import { serviceCourtSide } from '../rules/serve';
 import { gaussIrwinHall } from '../shots/timing';
 import type {
   AimDirection, DifficultyPreset, InputFrame, PlayerIndex, PressedSwingButton, ShotType,
 } from '../types';
-import { chooseAim, chooseShotType, shotToSwingButton } from './difficulty';
-import { predictIntercepts, selectCandidate, standXForCandidate } from './predictor';
+import { chooseAim2D, chooseShotType, shotToSwingButton } from './difficulty';
+import { clampBotStandZ, predictIntercepts, selectCandidate, standXForCandidate } from './predictor';
 import type { BotController, BotDebugPlan, BotObservation, InterceptCandidate } from './types';
 
 const MAX_CANDIDATE_POOL = 4;
 
 /**
- * Compute braking-aware horizontal movement intent in `[-speedFactor, speedFactor]`.
- * @param currX Current player X coordinate (m).
- * @param currVx Current player horizontal velocity (m/s).
- * @param targetX Target standing X coordinate (m).
- * @param speedFactor Difficulty maximum speed multiplier (0..1).
+ * Compute braking-aware 2D horizontal movement intent clamped to `speedFactor` in (x, z),
+ * preserving D-049 deadzone and predictive deceleration along the target direction.
  */
-function steerMoveX(currX: number, currVx: number, targetX: number, speedFactor: number): number {
-  if (!Number.isFinite(currX) || !Number.isFinite(currVx) || !Number.isFinite(targetX)) return 0;
-  const diff = targetX - currX;
-  const absDiff = diff < 0 ? -diff : diff;
-  const absVx = currVx < 0 ? -currVx : currVx;
-  if (absDiff <= AI_MOVE_DEADZONE_M && absVx <= AI_MOVE_STOP_SPEED_MS) return 0;
-  const stopDist = (currVx * absVx) / (2 * PLAYER_DECEL);
-  if (currVx * diff > 0 && Math.abs(stopDist) >= absDiff - AI_BRAKE_SLACK_M) return 0;
-  const raw = diff / AI_MOVE_RAMP_M;
-  const clamped = raw < -speedFactor ? -speedFactor : raw > speedFactor ? speedFactor : raw;
-  return clamped < -1 ? -1 : clamped > 1 ? 1 : clamped;
+function steerMove2D(
+  currX: number,
+  currZ: number,
+  currVx: number,
+  currVz: number,
+  targetX: number,
+  targetZ: number,
+  speedFactor: number,
+  out: InputFrame,
+): void {
+  if (
+    !Number.isFinite(currX) ||
+    !Number.isFinite(currZ) ||
+    !Number.isFinite(currVx) ||
+    !Number.isFinite(currVz) ||
+    !Number.isFinite(targetX) ||
+    !Number.isFinite(targetZ)
+  ) {
+    out.moveX = 0;
+    out.moveZ = 0;
+    return;
+  }
+  const dx = targetX - currX;
+  const dz = targetZ - currZ;
+  const dist = Math.hypot(dx, dz);
+  const speed = Math.hypot(currVx, currVz);
+  if (dist <= AI_MOVE_DEADZONE_M && speed <= AI_MOVE_STOP_SPEED_MS) {
+    out.moveX = 0;
+    out.moveZ = 0;
+    return;
+  }
+  if (dist <= 1e-9) {
+    out.moveX = 0;
+    out.moveZ = 0;
+    return;
+  }
+  const ux = dx / dist;
+  const uz = dz / dist;
+  const vAlong = currVx * ux + currVz * uz;
+  if (vAlong > 0 && (vAlong * vAlong) / (2 * PLAYER_DECEL) >= dist - AI_BRAKE_SLACK_M) {
+    out.moveX = 0;
+    out.moveZ = 0;
+    return;
+  }
+  const raw = dist / AI_MOVE_RAMP_M;
+  const cap = speedFactor < 1 ? speedFactor : 1;
+  const mag = raw < cap ? raw : cap;
+  out.moveX = ux * mag;
+  out.moveZ = uz * mag;
 }
 
 /**
@@ -66,13 +102,15 @@ export function createBotController(
     aimSide: 0,
     sprint: false,
   };
-  const interceptScratch = { x: 0, y: 0 };
+  const interceptScratch = { x: 0, y: 0, z: 0 };
+  const aimScratch: { aim: AimDirection; aimSide: AimDirection } = { aim: 0, aimSide: 0 };
   const debugPlan: BotDebugPlan = {
-    state: 'IDLE', difficulty: activeDifficulty, standX: null, intercept: null,
-    predictedLandX: null, candidateKind: null, intendedShot: null, jumpSmash: false, planStage: 0,
+    state: 'IDLE', difficulty: activeDifficulty, standX: null, standZ: null, intercept: null,
+    predictedLandX: null, predictedLandZ: null, candidateKind: null, intendedShot: null,
+    jumpSmash: false, planStage: 0,
   };
   const candidatePool: InterceptCandidate[] = Array.from({ length: MAX_CANDIDATE_POOL }, () => ({
-    kind: 'overhead', t: 0, x: 0, y: 0, tContact: 0, jump: false,
+    kind: 'overhead', t: 0, x: 0, y: 0, z: 0, tContact: 0, jump: false,
   }));
   const shiftedCandidates: InterceptCandidate[] = [];
 
@@ -80,8 +118,8 @@ export function createBotController(
   const plan = {
     active: false, awaitingOppHit: false, keepReturn: false, reactionTicks: 0,
     stage: 0 as 0 | 1 | 2, timingNoiseS: 0, allowJump: false,
-    button: null as PressedSwingButton | null, aim: 0 as AimDirection, jumpSmash: false,
-    pressTick: 0, jumpTick: 0, swung: false, jumped: false,
+    button: null as PressedSwingButton | null, aim: 0 as AimDirection, aimSide: 0 as AimDirection,
+    jumpSmash: false, pressTick: 0, jumpTick: 0, swung: false, jumped: false,
   };
 
   const resetNeutralOutput = (): void => {
@@ -94,17 +132,23 @@ export function createBotController(
     output.sprint = false;
   };
 
-  const clearNonInterceptPlan = (state: BotDebugPlan['state'], standX: number | null): void => {
-    debugPlan.state = state; debugPlan.standX = standX; debugPlan.intercept = null;
-    debugPlan.candidateKind = null; debugPlan.intendedShot = null; debugPlan.jumpSmash = false;
-    plan.button = null; plan.aim = 0; plan.jumpSmash = false;
+  const clearNonInterceptPlan = (
+    state: BotDebugPlan['state'],
+    standX: number | null,
+    standZ: number | null,
+  ): void => {
+    debugPlan.state = state; debugPlan.standX = standX; debugPlan.standZ = standZ;
+    debugPlan.intercept = null; debugPlan.candidateKind = null; debugPlan.intendedShot = null;
+    debugPlan.jumpSmash = false; plan.button = null; plan.aim = 0; plan.aimSide = 0;
+    plan.jumpSmash = false;
   };
 
   const clearRallyPlan = (): void => {
     plan.active = false; plan.keepReturn = false; plan.reactionTicks = 0; plan.stage = 0;
     plan.timingNoiseS = 0; plan.allowJump = false; plan.pressTick = 0; plan.jumpTick = 0;
-    plan.swung = false; plan.jumped = false; debugPlan.predictedLandX = null; debugPlan.planStage = 0;
-    clearNonInterceptPlan('IDLE', null);
+    plan.swung = false; plan.jumped = false; debugPlan.predictedLandX = null;
+    debugPlan.predictedLandZ = null; debugPlan.planStage = 0;
+    clearNonInterceptPlan('IDLE', null, null);
   };
 
   const clearAllPlanState = (): void => {
@@ -130,14 +174,19 @@ export function createBotController(
     debugPlan.planStage = plan.stage;
 
     const noiseX = gaussIrwinHall(rng) * params.predictNoiseM * noiseScale;
+    const noiseZ = gaussIrwinHall(rng) * params.predictNoiseM * noiseScale;
     const noisyLandX = prediction.landX !== null ? prediction.landX + noiseX : null;
+    const noisyLandZ = prediction.landZ !== null ? prediction.landZ + noiseZ : null;
     debugPlan.predictedLandX = noisyLandX;
+    debugPlan.predictedLandZ = noisyLandZ;
 
     if (
-      noisyLandX !== null && prediction.crossesToBot &&
-      Math.abs(noisyLandX) > COURT_HALF_LENGTH + params.leaveMarginM
+      noisyLandX !== null &&
+      prediction.crossesToBot &&
+      (Math.abs(noisyLandX) > COURT_HALF_LENGTH + params.leaveMarginM ||
+        (noisyLandZ !== null && Math.abs(noisyLandZ) > COURT_HALF_WIDTH_SINGLES + params.leaveMarginM))
     ) {
-      clearNonInterceptPlan('LEAVE', baseX);
+      clearNonInterceptPlan('LEAVE', baseX, AI_BASE_Z);
       return;
     }
 
@@ -150,14 +199,23 @@ export function createBotController(
       dst.t = src.t;
       dst.x = prediction.crossesToBot ? src.x + noiseX : src.x;
       dst.y = src.y;
+      dst.z = prediction.crossesToBot ? src.z + noiseZ : src.z;
       dst.tContact = src.tContact;
       dst.jump = src.jump;
       shiftedCandidates.push(dst);
     }
 
-    const chosen = selectCandidate(shiftedCandidates, obs.self.x, botFacing, 0, params, plan.allowJump);
+    const chosen = selectCandidate(
+      shiftedCandidates,
+      obs.self.x,
+      botFacing,
+      0,
+      params,
+      plan.allowJump,
+      obs.self.z,
+    );
     if (chosen === null) {
-      clearNonInterceptPlan('RETURN_BASE', baseX);
+      clearNonInterceptPlan('RETURN_BASE', baseX, AI_BASE_Z);
       return;
     }
 
@@ -170,7 +228,17 @@ export function createBotController(
       chosen.jump,
     );
     plan.button = shotToSwingButton(shot);
-    plan.aim = chooseAim(shot, Math.abs(obs.opponent.x), params.aimSmart, rng);
+    chooseAim2D(
+      shot,
+      Math.abs(obs.opponent.x),
+      obs.opponent.z,
+      botFacing,
+      params.aimSmart,
+      rng,
+      aimScratch,
+    );
+    plan.aim = aimScratch.aim;
+    plan.aimSide = aimScratch.aimSide;
     plan.jumpSmash = chosen.jump;
 
     const contactTick = obs.tick + Math.round(chosen.tContact / dtS);
@@ -181,8 +249,10 @@ export function createBotController(
 
     debugPlan.state = 'INTERCEPT';
     debugPlan.standX = standXForCandidate(chosen.x, chosen.kind, botFacing);
+    debugPlan.standZ = clampBotStandZ(chosen.z);
     interceptScratch.x = chosen.x;
     interceptScratch.y = chosen.y;
+    interceptScratch.z = chosen.z;
     debugPlan.intercept = interceptScratch;
     debugPlan.candidateKind = chosen.kind;
     debugPlan.intendedShot = shot;
@@ -198,6 +268,7 @@ export function createBotController(
       serve.sent = false;
       debugPlan.state = 'IDLE';
       debugPlan.standX = obs.self.x;
+      debugPlan.standZ = obs.self.z;
       return output;
     }
     if (!serve.active) {
@@ -209,11 +280,24 @@ export function createBotController(
     }
     debugPlan.state = 'SERVING';
     debugPlan.standX = obs.self.x;
+    debugPlan.standZ = obs.self.z;
     if (!serve.sent) {
       if (serve.waitTicks >= serve.delayTicks) {
         const shot: ShotType = rng.next() < AI_SERVE_LOW_PROB[activeDifficulty] ? 'LOW_SERVE' : 'HIGH_SERVE';
+        const serverSide = serviceCourtSide(player, obs.score.points[player]);
+        chooseAim2D(
+          shot,
+          Math.abs(obs.opponent.x),
+          obs.opponent.z,
+          botFacing,
+          params.aimSmart,
+          rng,
+          aimScratch,
+          serverSide,
+        );
         output.swing = shotToSwingButton(shot);
-        output.aim = chooseAim(shot, Math.abs(obs.opponent.x), params.aimSmart, rng);
+        output.aim = aimScratch.aim;
+        output.aimSide = aimScratch.aimSide;
         debugPlan.intendedShot = shot;
         serve.sent = true;
       }
@@ -242,6 +326,7 @@ export function createBotController(
       plan.awaitingOppHit = true;
       debugPlan.state = 'RETURN_BASE';
       debugPlan.standX = baseX;
+      debugPlan.standZ = AI_BASE_Z;
     } else if (oppHit) {
       beginReaction(dtS, debugPlan.state === 'RETURN_BASE');
     } else if (obs.shuttle.state !== 'flying') {
@@ -255,13 +340,16 @@ export function createBotController(
     if (plan.reactionTicks > 0) {
       plan.reactionTicks -= 1;
       debugPlan.state = 'REACTING';
-      output.moveX = plan.keepReturn ? steerMoveX(obs.self.x, obs.self.vx, baseX, params.speedFactor) : 0;
+      if (plan.keepReturn) {
+        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
+      }
       return output;
     }
     if (plan.awaitingOppHit) {
       debugPlan.state = 'RETURN_BASE';
       debugPlan.standX = baseX;
-      output.moveX = steerMoveX(obs.self.x, obs.self.vx, baseX, params.speedFactor);
+      debugPlan.standZ = AI_BASE_Z;
+      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
       return output;
     }
 
@@ -270,19 +358,35 @@ export function createBotController(
       runPlan(obs, dtS, shuttleOnBotSide);
     }
 
-    if (debugPlan.state === 'INTERCEPT' && debugPlan.standX !== null) {
-      output.moveX = steerMoveX(obs.self.x, obs.self.vx, debugPlan.standX, params.speedFactor);
-      if (plan.jumpSmash && !plan.jumped && obs.self.grounded && obs.tick >= plan.jumpTick && Math.abs(obs.self.x - debugPlan.standX) <= AI_JUMP_COMMIT_TOL_M) {
+    if (debugPlan.state === 'INTERCEPT' && debugPlan.standX !== null && debugPlan.standZ !== null) {
+      steerMove2D(
+        obs.self.x,
+        obs.self.z,
+        obs.self.vx,
+        obs.self.vz,
+        debugPlan.standX,
+        debugPlan.standZ,
+        params.speedFactor,
+        output,
+      );
+      if (
+        plan.jumpSmash &&
+        !plan.jumped &&
+        obs.self.grounded &&
+        obs.tick >= plan.jumpTick &&
+        Math.hypot(obs.self.x - debugPlan.standX, obs.self.z - debugPlan.standZ) <= AI_JUMP_COMMIT_TOL_M
+      ) {
         output.jump = true;
         plan.jumped = true;
       }
       if (!plan.swung && plan.button !== null && obs.self.swingState === 'READY' && obs.shuttle.state === 'flying' && obs.tick >= plan.pressTick) {
         output.swing = plan.button;
         output.aim = plan.aim;
+        output.aimSide = plan.aimSide;
         plan.swung = true;
       }
     } else if (debugPlan.state === 'RETURN_BASE' || debugPlan.state === 'LEAVE') {
-      output.moveX = steerMoveX(obs.self.x, obs.self.vx, baseX, params.speedFactor);
+      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
     }
     return output;
   };

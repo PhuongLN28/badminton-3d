@@ -23,6 +23,8 @@ export interface InterceptCandidate {
   x: number;
   /** Shuttle Y coordinate at the candidate point (m). */
   y: number;
+  /** Shuttle Z coordinate at the candidate point (m). */
+  z: number;
   /** Optimal racket contact time from prediction start (s). */
   tContact: number;
   /** True when the candidate requires a jump to reach overhead height. */
@@ -35,6 +37,8 @@ export interface FlightPrediction {
   candidates: InterceptCandidate[];
   /** Predicted floor landing X coordinate (m), or null if not reached within horizon. */
   landX: number | null;
+  /** Predicted floor landing Z coordinate (m), or null if not reached within horizon. */
+  landZ: number | null;
   /** Predicted flight time to floor landing (s), or null if not reached within horizon. */
   tLand: number | null;
   /** True when the predicted path collides with the net. */
@@ -79,10 +83,14 @@ export interface BotDebugPlan {
   difficulty: DifficultyPreset;
   /** Target standing X coordinate (m), or null when idle. */
   standX: number | null;
+  /** Target standing Z coordinate (m), or null when idle. */
+  standZ: number | null;
   /** Target shuttle intercept position (m), or null when not intercepting. */
-  intercept: { x: number; y: number } | null;
+  intercept: { x: number; y: number; z: number } | null;
   /** Predicted shuttle landing X coordinate (m), or null when unavailable. */
   predictedLandX: number | null;
+  /** Predicted shuttle landing Z coordinate (m), or null when unavailable. */
+  predictedLandZ: number | null;
   /** Selected swing kind for the planned intercept, or null. */
   candidateKind: AiSwingKind | null;
   /** Intended shot type for the planned intercept, or null. */
