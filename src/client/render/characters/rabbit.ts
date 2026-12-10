@@ -1,21 +1,23 @@
 import * as THREE from 'three';
 import { getCharacterSpec, getJerseyHex } from '@shared/characters';
-import type { RigPose } from '../../anim/types';
 import { mergeColoredGeometries, type ColoredGeometryPart } from './geomUtil';
 import { LAN_MODEL_DIM } from './modelDimensions';
+import {
+  buildPlushArm,
+  buildPlushEar,
+  buildPlushLeg,
+  buildPlushShoeGeometry,
+  createPlushApplyPose,
+  createPlushBaseMaterials,
+  disposeRigResources,
+} from './rigBuilders';
 import {
   RIG_BONE_NAMES,
   RIG_DIMENSIONS_LAN,
   createRacketAssembly,
   type CharacterRigHandle,
 } from './rigTypes';
-import {
-  createJerseyTexture,
-  createPlushHeadTexture,
-  createSkirtTexture,
-  createToonMaterial,
-  createTwoToneGradientMap,
-} from './toonMaterial';
+import { createSkirtTexture, createToonMaterial } from './toonMaterial';
 
 function buildRabbitEarGeometry(
   furHex: string,
@@ -98,40 +100,17 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
 
-  const gradientMap = createTwoToneGradientMap();
-  textures.push(gradientMap);
-
-  const jerseyTex = createJerseyTexture(spec, jerseyHex);
-  if (jerseyTex) textures.push(jerseyTex);
-  const headTex = createPlushHeadTexture(spec);
-  if (headTex) textures.push(headTex);
+  const { gradientMap, torsoMat, headMat, vertexToonMat, sleeveMat, furMat } =
+    createPlushBaseMaterials(spec, jerseyHex, materials, textures);
   const skirtTex = createSkirtTexture(spec.colors.bottom, jerseyHex);
   if (skirtTex) textures.push(skirtTex);
-
-  const torsoMat = createToonMaterial({
-    color: jerseyTex ? 0xffffff : jerseyHex,
-    gradientMap,
-    map: jerseyTex,
-  });
-  const headMat = createToonMaterial({
-    color: headTex ? 0xffffff : spec.colors.fur,
-    gradientMap,
-    map: headTex,
-  });
   const skirtMat = createToonMaterial({
     color: skirtTex ? 0xffffff : spec.colors.bottom,
     gradientMap,
     map: skirtTex,
     side: THREE.DoubleSide,
   });
-  const vertexToonMat = createToonMaterial({
-    color: 0xffffff,
-    gradientMap,
-    vertexColors: true,
-  });
-  const sleeveMat = createToonMaterial({ color: jerseyHex, gradientMap });
-  const furMat = createToonMaterial({ color: spec.colors.fur, gradientMap });
-  materials.push(torsoMat, headMat, skirtMat, vertexToonMat, sleeveMat, furMat);
+  materials.push(skirtMat);
 
   const group = new THREE.Group();
   group.name = 'Character_Lan';
@@ -209,23 +188,24 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   const earRightGeom = buildRabbitEarGeometry(spec.colors.fur, spec.colors.earInner, null);
   geometries.push(earLeftGeom, earRightGeom);
 
-  const earL = new THREE.Group();
-  earL.name = RIG_BONE_NAMES.earL;
-  earL.position.set(0, eDim.pivotOffsetYM, -eDim.pivotOffsetZM);
-  const earLMesh = new THREE.Mesh(earLeftGeom, vertexToonMat);
-  earLMesh.name = 'LanEarLeft';
-  earLMesh.castShadow = false;
-  earL.add(earLMesh);
-  headPivot.add(earL);
-
-  const earR = new THREE.Group();
-  earR.name = RIG_BONE_NAMES.earR;
-  earR.position.set(0, eDim.pivotOffsetYM, eDim.pivotOffsetZM);
-  const earRMesh = new THREE.Mesh(earRightGeom, vertexToonMat);
-  earRMesh.name = 'LanEarRight';
-  earRMesh.castShadow = false;
-  earR.add(earRMesh);
-  headPivot.add(earR);
+  const earL = buildPlushEar({
+    headPivot,
+    boneName: RIG_BONE_NAMES.earL,
+    meshName: 'LanEarLeft',
+    geometry: earLeftGeom,
+    material: vertexToonMat,
+    offsetYM: eDim.pivotOffsetYM,
+    offsetZM: -eDim.pivotOffsetZM,
+  });
+  const earR = buildPlushEar({
+    headPivot,
+    boneName: RIG_BONE_NAMES.earR,
+    meshName: 'LanEarRight',
+    geometry: earRightGeom,
+    material: vertexToonMat,
+    offsetYM: eDim.pivotOffsetYM,
+    offsetZM: eDim.pivotOffsetZM,
+  });
 
   // 5. Arms (short sleeve + cream forearm + white wristband + paw)
   const upperArmGeom = new THREE.CapsuleGeometry(
@@ -257,36 +237,16 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   ]);
   geometries.push(upperArmGeom, forearmMergedGeom);
 
-  const buildArm = (zOffset: number, side: 'Left' | 'Right') => {
-    const shoulderPivot = new THREE.Group();
-    shoulderPivot.name = side === 'Left' ? RIG_BONE_NAMES.shoulderL : RIG_BONE_NAMES.shoulderR;
-    shoulderPivot.position.set(0, dims.shoulderOffsetYM, zOffset);
-    torsoPivot.add(shoulderPivot);
-
-    const upperArmMesh = new THREE.Mesh(upperArmGeom, sleeveMat);
-    upperArmMesh.position.set(0, -dims.upperArmLengthM * 0.5, 0);
-    upperArmMesh.castShadow = false;
-    shoulderPivot.add(upperArmMesh);
-
-    const elbowPivot = new THREE.Group();
-    elbowPivot.name = side === 'Left' ? RIG_BONE_NAMES.elbowL : RIG_BONE_NAMES.elbowR;
-    elbowPivot.position.set(0, -dims.upperArmLengthM, 0);
-    shoulderPivot.add(elbowPivot);
-
-    const forearmMesh = new THREE.Mesh(forearmMergedGeom, vertexToonMat);
-    forearmMesh.castShadow = false;
-    elbowPivot.add(forearmMesh);
-
-    const handPivot = new THREE.Group();
-    handPivot.name = side === 'Left' ? RIG_BONE_NAMES.handL : RIG_BONE_NAMES.handR;
-    handPivot.position.set(0, -dims.forearmLengthM, 0);
-    elbowPivot.add(handPivot);
-
-    return { shoulderPivot, elbowPivot, handPivot };
+  const armOpts = {
+    torsoPivot,
+    upperArmGeom,
+    forearmGeom: forearmMergedGeom,
+    sleeveMat,
+    vertexToonMat,
+    dims,
   };
-
-  const leftArm = buildArm(-dims.shoulderOffsetZM, 'Left');
-  const rightArm = buildArm(dims.shoulderOffsetZM, 'Right');
+  const leftArm = buildPlushArm({ ...armOpts, zOffset: -dims.shoulderOffsetZM, side: 'Left' });
+  const rightArm = buildPlushArm({ ...armOpts, zOffset: dims.shoulderOffsetZM, side: 'Right' });
 
   const racketPivot = createRacketAssembly(
     spec.colors.racketFrame,
@@ -310,98 +270,41 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
     lDim.capSegs,
     lDim.radialSegs,
   );
-
-  const shoeUpperGeom = new THREE.CapsuleGeometry(
-    sDim.upperRadiusM,
-    sDim.upperLenM,
-    sDim.upperCapSegs,
-    sDim.upperRadialSegs,
-  );
-  shoeUpperGeom.rotateZ(Math.PI / 2);
-  shoeUpperGeom.scale(1.0, 1.0, sDim.upperScaleZ);
-  shoeUpperGeom.translate(sDim.upperOffsetXM, sDim.upperOffsetYM, 0);
-  const shoeSoleGeom = new THREE.CylinderGeometry(
-    sDim.soleTopRadiusM,
-    sDim.soleBottomRadiusM,
-    sDim.soleHeightM,
-    sDim.soleSegs,
-  );
-  shoeSoleGeom.scale(sDim.soleScaleX, 1.0, 1.0);
-  shoeSoleGeom.translate(sDim.soleOffsetXM, sDim.soleOffsetYM, 0);
-  const shoeMergedGeom = mergeColoredGeometries([
-    { geometry: shoeUpperGeom, colorHex: spec.colors.shoe },
-    { geometry: shoeSoleGeom, colorHex: jerseyHex },
-  ]);
+  const shoeMergedGeom = buildPlushShoeGeometry(sDim, spec.colors.shoe, jerseyHex);
   geometries.push(thighGeom, shinGeom, shoeMergedGeom);
 
-  const buildLeg = (zOffset: number, side: 'Left' | 'Right') => {
-    const hipPivot = new THREE.Group();
-    hipPivot.name = side === 'Left' ? RIG_BONE_NAMES.hipL : RIG_BONE_NAMES.hipR;
-    hipPivot.position.set(0, 0, zOffset);
-    pelvisPivot.add(hipPivot);
-
-    const thighMesh = new THREE.Mesh(thighGeom, furMat);
-    thighMesh.position.set(0, -dims.thighLengthM * 0.5, 0);
-    thighMesh.castShadow = false;
-    hipPivot.add(thighMesh);
-
-    const kneePivot = new THREE.Group();
-    kneePivot.name = side === 'Left' ? RIG_BONE_NAMES.kneeL : RIG_BONE_NAMES.kneeR;
-    kneePivot.position.set(0, -dims.thighLengthM, 0);
-    hipPivot.add(kneePivot);
-
-    const shinMesh = new THREE.Mesh(shinGeom, furMat);
-    shinMesh.position.set(0, -dims.shinLengthM * 0.5, 0);
-    shinMesh.castShadow = true;
-    kneePivot.add(shinMesh);
-
-    const footPivot = new THREE.Group();
-    footPivot.name = side === 'Left' ? RIG_BONE_NAMES.footL : RIG_BONE_NAMES.footR;
-    footPivot.position.set(0, -dims.shinLengthM, 0);
-    kneePivot.add(footPivot);
-
-    const shoeMesh = new THREE.Mesh(shoeMergedGeom, vertexToonMat);
-    shoeMesh.castShadow = false;
-    footPivot.add(shoeMesh);
-
-    return { hipPivot, kneePivot };
+  const legOpts = {
+    pelvisPivot,
+    thighGeom,
+    shinGeom,
+    shoeGeom: shoeMergedGeom,
+    thighMat: furMat,
+    furMat,
+    vertexToonMat,
+    dims,
   };
+  const leftLeg = buildPlushLeg({ ...legOpts, zOffset: -dims.hipOffsetZM, side: 'Left' });
+  const rightLeg = buildPlushLeg({ ...legOpts, zOffset: dims.hipOffsetZM, side: 'Right' });
 
-  const leftLeg = buildLeg(-dims.hipOffsetZM, 'Left');
-  const rightLeg = buildLeg(dims.hipOffsetZM, 'Right');
-
-  const applyPose = (pose: Readonly<RigPose>): void => {
-    pelvisPivot.position.y = dims.hipHeightM + pose.hipOffsetY;
-    torsoPivot.rotation.set(0, pose.torsoTwistY, pose.torsoLeanZ);
-    headPivot.rotation.set(0, 0, pose.headPitchZ);
-    earL.rotation.set(pose.leftEarX, 0, pose.leftEarZ);
-    earR.rotation.set(pose.rightEarX, 0, pose.rightEarZ);
-
-    leftArm.shoulderPivot.rotation.set(pose.leftShoulderX, 0, pose.leftShoulderZ);
-    leftArm.elbowPivot.rotation.set(0, 0, pose.leftElbowZ);
-
-    rightArm.shoulderPivot.rotation.set(pose.rightShoulderX, 0, pose.rightShoulderZ);
-    rightArm.elbowPivot.rotation.set(0, 0, pose.rightElbowZ);
-    racketPivot.rotation.set(0, 0, pose.wristZ);
-
-    leftLeg.hipPivot.rotation.set(0, 0, pose.leftHipZ);
-    leftLeg.kneePivot.rotation.set(0, 0, pose.leftKneeZ);
-
-    rightLeg.hipPivot.rotation.set(0, 0, pose.rightHipZ);
-    rightLeg.kneePivot.rotation.set(0, 0, pose.rightKneeZ);
-  };
-
-  const dispose = (): void => {
-    for (const g of geometries) g.dispose();
-    for (const m of materials) m.dispose();
-    for (const t of textures) t.dispose();
-  };
+  const applyPose = createPlushApplyPose({
+    hipHeightM: dims.hipHeightM,
+    pelvisPivot,
+    torsoPivot,
+    headPivot,
+    earL,
+    earR,
+    leftArm,
+    rightArm,
+    racketPivot,
+    leftLeg,
+    rightLeg,
+  });
 
   return {
     character: 'lan',
     jerseyIndex,
     group,
     applyPose,
-    dispose,
+    dispose: () => disposeRigResources(geometries, materials, textures),
   };
 }
