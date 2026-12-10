@@ -493,3 +493,19 @@
 - **Quyết định**: Chọn A (theo duyệt của người dùng ngày 2026-12-09 trong đợt nâng cấp sau nghiệm thu Phase 8).
 - **Hệ quả**: Giữ nguyên `D-025`; `tests/e2e/phase8.spec.ts` (`P8-E01`) kiểm tra đầy đủ di chuyển `↑`/`→`, nhảy `Space`, và đập nhảy `KeyA` trên nền trận PvE thực tế.
 - **Người duyệt**: người dùng (duyệt gói C trong chat ngày 2026-12-09).
+
+### D-068 — Luồng điều hướng qua màn Chọn nhân vật trước trận PvE/Local và bước click tương ứng trong E2E cũ — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Phase 9 bổ sung màn **Chọn nhân vật** (`GAME_SPEC §15.19`) giữa Menu chính (`menu-pve` / `menu-local`) và khi trận đấu bắt đầu. 5 test E2E của các phase trước (`P4-E01`, `P5-E01`, `P5-E02`, `P6-E02`, `P7-E02`) trước đây bấm `menu-local` hoặc `menu-pve` và kỳ vọng `HUD` / `MATCH_INTRO` hiện ngay lập tức.
+- **Phương án đã cân nhắc**: A: bấm `Chơi với máy` (`menu-pve`) hoặc `2 người 1 máy` (`menu-local`) mở màn `Chọn nhân vật` (`character-select-screen`), bấm `Bắt đầu trận` (`character-select-start`) mới bắt đầu trận; cập nhật 5 test E2E cũ bằng đúng một bước `click('character-select-start')` giữ nguyên toàn bộ ID, assertion và dung sai / B: giữ bấm menu vào thẳng trận và đặt chọn nhân vật ở nút phụ.
+- **Quyết định**: Chọn A (đúng trải nghiệm `GAME_SPEC §15.19` và checklist `ROADMAP` Phase 9).
+- **Hệ quả**: `src/client/ui/matchUi.ts`, `characterSelectScreen.ts`, cập nhật `tests/e2e/phase4.spec.ts`, `phase5.spec.ts`, `phase6.spec.ts`, `phase7.spec.ts`.
+- **Người duyệt**: người dùng (xác nhận phương án A trong chat ngày 2026-12-10).
+
+### D-069 — Mã hex bảng màu áo đấu phụ của Minh và Lan lấy mẫu từ bản thiết kế PDF — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: `GAME_SPEC §15.14` và `docs/thiet-ke-nhan-vat-vat-pham.pdf` (trang 2–3) quy định mỗi nhân vật có 4 màu áo đấu (màu đầu là mặc định), trong đó tài liệu chỉ ghi mã hex của màu chính (`#257DE0` cho Minh, `#F47230` cho Lan), 3 ô màu phụ chỉ có mẫu tròn trên bản vẽ PDF.
+- **Phương án đã cân nhắc**: A: lấy mẫu trực tiếp từ các ô màu trên trang 2–3 của `docs/thiet-ke-nhan-vat-vat-pham.pdf` và chốt vào `src/shared/characters.ts`: Minh `['#257DE0', '#2E7D4E', '#14202E', '#FACC15']` (Xanh, Lá, Đen, Vàng; kèm `hudAccentHex: '#94A3B8'` cho áo đen trên nền HUD tối), Lan `['#F47230', '#DB2777', '#7C3AED', '#0F766E']` (Cam, Hồng, Tím, Ngọc) / B: đặt mã màu tùy chọn khác.
+- **Quyết định**: Chọn A theo mẫu màu PDF đã trình trong Implementation Plan.
+- **Hệ quả**: `src/shared/characters.ts` (`MINH_SPEC.jerseys`, `LAN_SPEC.jerseys`, `hudAccentHex`), `tests/unit/characters.test.ts` (`P9-U01`).
+- **Người duyệt**: người dùng (duyệt Implementation Plan Phase 9 trong chat ngày 2026-12-10).

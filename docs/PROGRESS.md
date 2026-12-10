@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (đã xong Phase 8, chờ duyệt sang Phase 9 — Nhân vật thú bông Minh và Lan) |
-| Phase đã xong | 8 |
-| Tag gần nhất | `phase-8-done` |
+| Phase đang làm | — (đã xong Phase 9, chờ duyệt sang Phase 10 — Chỉ số, trang bị, thể lực và hai loại cầu) |
+| Phase đã xong | 9 |
+| Tag gần nhất | `phase-9-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -25,12 +25,58 @@
 | 6 Đồ họa + âm thanh | ✅ | 7/7 (+5 không ID) | 3/3 | 2026-12-01 |
 | 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
 | 8 Camera sau lưng, điều khiển | ✅ (đã nghiệm thu) | 11/11 (+1 đối chứng P8-U11) | 3/3 | 2026-12-09 |
-| 9 Nhân vật Minh, Lan | ⬜ | – | – | – |
+| 9 Nhân vật Minh, Lan | ✅ | 8/8 | 2/2 | 2026-12-10 |
 | 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
 | 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 9 — Nhân vật thú bông Minh và Lan — 2026-12-10
+
+**Đã làm**
+- **Bước 1** (`4394248`): bổ sung cấu hình nhân vật thuần trong `src/shared/characters.ts` (`Minh #07`, `Lan #12`, thông số `GAME_SPEC §15.14`, 4 màu áo mỗi nhân vật + màu nhấn HUD), hằng số rig/budget trong `src/shared/config.ts`, `CharacterId` / `MatchConfig.characters` / `MatchConfig.jerseys` / `PlayerSnapshot.character` (`types.ts`, `matchState.ts`, `playerSim.ts`, `simHost.ts`), thu phóng tâm hitbox `overhead` theo chiều cao (`hitbox.ts`, `predictor.ts`, `bot.ts` giữ nguyên `P5-U08`).
+- **Bước 2** (`d228289`): dựng mô hình 3D thú bông chibi `bear.ts` (`Minh #07`: băng đầu, mõm sáng, má hồng, đường chỉ khâu, quần short navy, đuôi tròn, giày trắng đế viền màu đội, vợt `#14202E`) và `rabbit.ts` (`Lan #12`: tai dài 2 xương lót hồng, nơ cam trên `ear_L`, váy xếp ly trắng viền áo, băng cổ tay trắng, đuôi bông, vợt `#5B2A86`) cùng `toonMaterial.ts` (gradient 2 tông + `CanvasTexture` áo/mặt/váy) và `geomUtil.ts` (`mergeColoredGeometries`, `measureRigGeometryStats`). Giữ nguyên toàn bộ xương của `stickFigure.ts` + `ear_L`, `ear_R`, vợt gắn `hand_R`.
+- **Bước 3** (`fa5944f`): bộ keyframe riêng cho tay chân ngắn (`src/client/anim/plushKeyframes.ts`) giữ khung chạm = tâm ACTIVE, kênh animation tai (`ears_up` / `ears_down` / `ears_idle` tại `resolveEarAnimState`), ăn mừng riêng (`celebrate_belly` Minh / `celebrate_ears` Lan), tầm với ngang thân (`shuttleRelRightM`), đồng bộ ánh sáng toon ở `scene.ts` và bỏ `delete` trên đối tượng scratch ở `playerMesh.ts` (giải quyết nợ D6 từ Phase 8).
+- **Bước 4** (`91ddd55`, `70c3bda`): màn **Chọn nhân vật** (`characterSelectScreen.ts`, `characterPreview.ts` studio xoay 360° + nút Mặt trước/bên/sau, `characterStore.ts` lưu `localStorage`), phối màu HUD & bảng tên theo nhân vật/màu áo (`hud.ts`, `matchUi.ts`, `matchUi.css`), chỉ số `Vẽ / Tam giác` trên `debugOverlay.ts`, `public/CREDITS.md`, 5 bước click `character-select-start` ở E2E cũ (`D-068`), và `tests/e2e/phase9.spec.ts` (`P9-E01`, `P9-E02`).
+- **Tinh chỉnh từ đối chiếu PDF** (`70c3bda`): bo tròn tai Minh ở góc nhìn ngang, thu bán kính trong quần/váy loại bỏ Z-fighting mép áo, tách bóng đổ ở chi tiết nhỏ bên trong để giảm draw call, tinh chỉnh tư thế showcase và khung hình `characterPreview.ts`.
+
+**Kết quả test Phase 9 (`npm run check`: 66/66 file, 208/208 test; `npm run test:e2e`: 27/27 test)**
+
+| ID | Kiểm tra | Kết quả | Số liệu đo được |
+|---|---|---|---|
+| P9-U01 | Cấu hình nhân vật (`tests/unit/characters.test.ts`) | ✅ | Đủ bảng màu/chiều cao/chỉ số `8/6/7/5` & `6/8/6/8`, 4 màu áo/nhân vật (`D-069`) |
+| P9-U02 | Rig chung (`tests/unit/render/characters.test.ts`) | ✅ | Đủ xương `stickFigure` + `ear_L`/`ear_R`, vợt con của `hand_R`, bounding box khớp `1.75 m` & `1.65 m` (±2 cm) |
+| P9-U03 | Khung chạm cầu (`tests/unit/anim/plushKeyframes.test.ts`) | ✅ | Mọi clip vung của Minh & Lan chạm đúng tâm ACTIVE (±1 tick), FK nằm trong hitbox |
+| P9-U04 | Trạng thái tai (`tests/unit/anim/plushStateMachine.test.ts`) | ✅ | Đủ mọi `MatchPhase`: RALLY/vung → `ears_up`, thua pha cầu → `ears_down` hết `POINT_END`, còn lại → `ears_idle` |
+| P9-U05 | Ăn mừng riêng (`tests/unit/anim/plushStateMachine.test.ts`) | ✅ | Thắng: Minh `celebrate_belly`, Lan `celebrate_ears`; thua: `disappointed` |
+| P9-U06 | Ngân sách hình học (`tests/unit/render/characterBudget.test.ts`) | ✅ | Minh: `18` mesh, `4 698` tris, `18` draw calls; Lan: `18` mesh, `4 478` tris, `18` draw calls; Cả cảnh: `62` mesh, `10 896` tris, `63` draw calls (< 80) |
+| P9-U07 | Hitbox theo chiều cao (`tests/unit/player/hitboxCharacter.test.ts`) | ✅ | Lan overhead `2.169 m` (±1 mm), Minh/trung tính `2.30 m`; mid/underhand giữ nguyên |
+| P9-U08 | Chọn nhân vật (`tests/unit/ui/characterSelection.test.ts`) | ✅ | Bot nhận nhân vật còn lại trong PvE; đọc/ghi `localStorage` bền, dữ liệu hỏng về mặc định |
+| P9-E01 | Chọn Lan vào trận PvE (`tests/e2e/phase9.spec.ts`) | ✅ | `players[0].character === 'lan'`, `players[1].character === 'minh'`, canvas `stdDev > 8`, `0 console.error` (`13.8 s`) |
+| P9-E02 | Màu áo bền qua reload (`tests/e2e/phase9.spec.ts`) | ✅ | Đổi Minh sang `jersey-swatch-2`, `page.reload()` giữ nguyên lựa chọn, `0 console.error` (`17.9 s`) |
+
+**Chỉ số cổng Phase Gate**
+- `npm run check`: ✅ **66/66** file, **208/208** test xanh (`P3-U20 median ms: FIXED_ELEV=1.218 FIXED_SPEED=2.161 TWO_POINT=3.230`; `tsc --noEmit` & `eslint` 0 lỗi).
+- `npm run test:e2e`: ✅ **27/27** test Chromium xanh (`4.7 m`, `0 console.error`, `0 pageerror`).
+- `npm run build`: ✅ `dist/assets/index-BW-zyjMO.js` `792.46 kB` raw / `212.72 kB` gzip; `dist/assets/index-CnehvYj6.css` `11.72 kB` raw / `3.02 kB` gzip.
+- `git diff phase-8-done -- tests/fixtures`: rỗng (fixture vật lý không đổi).
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1&test=1`, Playwright Chromium + đối chiếu `docs/thiet-ke-nhan-vat-vat-pham.pdf` trang 2–3)
+- [x] **Đối chiếu turnaround Minh (#07) và Lan (#12)** (mặt trước, bên, sau trong Chọn nhân vật): khớp tỷ lệ đầu ~2/5, đường chỉ khâu trước/sau đầu, số áo `07`/`12` + tên lưng `MINH`/`LAN`, phụ kiện (băng đầu xanh, tai dài nơ cam, váy xếp ly viền cam, đuôi bông, băng cổ tay trắng, giày trắng viền màu đội, vợt `#14202E`/`#5B2A86`). Bằng chứng đối chiếu đặt tại thư mục artifact (`minh_turnaround_vs_pdf.png`, `lan_turnaround_vs_pdf.png`, `phase9_select_minh.png`, `phase9_select_lan.png`).
+- [x] **Cảnh thi đấu (`phase9_gameplay_chase_debug.png`, `phase9_gameplay_side_debug.png`)**: camera sau lưng và camera ngang hiển thị hai nhân vật rõ nét, `P1 · Lan` / `Máy · Minh` đổi màu theo áo, không cắt xuyên thân ở tay chân ngắn.
+- [x] **Animation tai & ăn mừng (`phase9_point_end_minh_win.png`)**: tai Lan dựng (`ears_up`) trong `RALLY`, cụp (`ears_down`) khi thua điểm ở `POINT_END`, và Minh vỗ bụng (`celebrate_belly`) khi ghi điểm.
+- [x] **Ngân sách & lỗi console**: `P9-U06` đo cảnh `63` draw calls (< 80) và `10 896` tam giác (< 150k); khi bật `?debug=1` (thêm shadow pass + wireframe hitbox/debugDraw/aiDebug), `debug-render-info` hiển thị `89–101 calls · 16.5k–17.9k tris`; `0 console.error`, `0 pageerror`. *(Lưu ý: Chromium headless dùng SwiftShader software rasterizer đo ~3.5–11.3 FPS; kiểm tra ≥ 55 FPS trên GPU desktop thật nằm ở mục thử tay bên dưới.)*
+
+**Lệch so với spec**
+- `D-068` (**Đã duyệt**): luồng UI qua màn `Chọn nhân vật` trước PvE/Local; bổ sung 1 click `character-select-start` vào 5 test E2E cũ.
+- `D-069` (**Đã duyệt**): chốt 3 mã màu áo phụ của Minh & Lan từ các ô màu trang 2–3 trong `docs/thiet-ke-nhan-vat-vat-pham.pdf`.
+
+**Cần người dùng tự thử bằng tay**
+- Mở `http://localhost:5173/?debug=1` trên trình duyệt desktop có GPU thật: kiểm tra FPS ≥ 55 khi đánh rally 3D và đối chiếu trực tiếp hai ảnh ghép `minh_turnaround_vs_pdf.png` / `lan_turnaround_vs_pdf.png`.
+- Chơi thử cả hai nhân vật (Minh đập nhảy & ăn mừng vỗ bụng; Lan di chuyển, tai dựng/cụp/vẫy, ăn mừng vẫy tai), thử đổi cả 4 màu áo đấu rồi reload trang.
 
 ---
 
