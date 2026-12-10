@@ -1,10 +1,12 @@
 import { judgeHit, judgeLanding } from '../rules/rallyJudge';
 import type {
   DifficultyPreset,
+  Equipment,
   InputFrame,
   MatchConfig,
   PlayerIndex,
   ReadonlyVec3,
+  ShuttleType,
   SimEvent,
 } from '../types';
 import {
@@ -13,9 +15,11 @@ import {
   quitToMenu,
   rematch,
   restartMatch,
+  sandboxSetEquipment,
   sandboxSetPlayerPos,
   sandboxSetPlayerX,
   sandboxSetSeed,
+  sandboxSetShuttleType,
   sandboxSpawnShuttle,
   sandboxToss,
   setDifficulty,
@@ -88,6 +92,10 @@ export interface MatchSim {
   setSeed(seed: number): boolean;
   /** Sandbox, MENU only: set the AI difficulty preset for the next match. */
   setDifficulty(difficulty: DifficultyPreset): boolean;
+  /** Sandbox, MENU only: override `player` equipment loadout (GAME_SPEC §15.21). */
+  setEquipment(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): boolean;
+  /** Sandbox, MENU only: switch shuttlecock type (`'feather' | 'plastic'`) for Practice mode (D-063). */
+  setShuttleType(type: ShuttleType): boolean;
 }
 
 /**
@@ -265,5 +273,7 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     setPlayerX: (player, x) => sandboxSetPlayerX(m, player, x),
     setSeed: (next) => sandboxSetSeed(m, next),
     setDifficulty: (difficulty) => setDifficulty(m, difficulty),
+    setEquipment: (player, eq) => sandboxSetEquipment(m, player, eq),
+    setShuttleType: (type) => sandboxSetShuttleType(m, type),
   };
 }

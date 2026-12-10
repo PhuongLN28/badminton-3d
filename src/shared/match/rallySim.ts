@@ -1,9 +1,9 @@
-import { DT } from '../config';
+import { DT, SWING_ACTIVE } from '../config';
 import { resolvePlayerBoxAutoReturn } from '../physics/collision';
 import { shuttleOrientation } from '../physics/orientation';
 import { sanitizeAndClampShuttle, stepShuttle } from '../physics/shuttle';
 import { detectSwingHit, predictSwingKind } from '../player/hitbox';
-import { DEFAULT_PLAYER_PHYSICS_CONFIG, stepPlayer } from '../player/playerSim';
+import { stepPlayer } from '../player/playerSim';
 import {
   activeElapsedTicks,
   advanceSwing,
@@ -20,9 +20,11 @@ import type { RallyState } from './rallyState';
 export {
   createRallyState,
   resetRallyForServe,
+  setRallyPlayerParams,
   setRallyPlayerPos,
   setRallyPlayerX,
   setRallySeed,
+  setRallyShuttleType,
   spawnRallyShuttle,
   tossPracticeShuttle,
   type MutablePhysicsConfig,
@@ -44,12 +46,13 @@ function updateSwing(
   dtS: number,
 ): void {
   const swing = s.swings[player];
-  advanceSwing(swing, s.ticks);
+  advanceSwing(swing, s.playerTicks[player]);
   const button = input.swing;
   if (button === null || swing.phase !== 'READY') {
     return;
   }
-  const kind = predictSwingKind(s.shuttle, s.players[player], dtS, s.physicsCfg);
+  const leadS = s.playerParams[player].swingWindupS + SWING_ACTIVE / 2;
+  const kind = predictSwingKind(s.shuttle, s.players[player], dtS, s.physicsCfg, leadS);
   if (tryStartSwing(swing, button, kind, input.aim, input.aimSide)) {
     s.events.push({ type: 'swing', tick: tickNo, player, kind, button });
   }
@@ -83,7 +86,7 @@ function updatePlayer(
   moveInput.jump = input.jump;
   moveInput.sprint = input.sprint;
   const state = s.players[player];
-  const squeaked = stepPlayer(state, moveInput, dtS, DEFAULT_PLAYER_PHYSICS_CONFIG, s.canJump[player]);
+  const squeaked = stepPlayer(state, moveInput, dtS, s.playerPhysicsCfg[player], s.canJump[player]);
   state.swingState = swing.phase;
   if (squeaked) {
     s.events.push({ type: 'squeak', tick: tickNo, player, x: state.x });
@@ -106,6 +109,7 @@ function considerHit(s: RallyState, player: PlayerIndex, bestFraction: number): 
     s.shuttleScratch.prevPos,
     s.shuttle.pos,
     s.candidateContact,
+    s.playerParams[player].hitboxScale,
   );
   if (fraction === null || fraction >= bestFraction) {
     return bestFraction;
@@ -138,7 +142,8 @@ function applyHit(
     return false;
   }
 
-  const contactTimeS = (activeElapsedTicks(swing, s.ticks) + fraction) * dtS;
+  const params = s.playerParams[player];
+  const contactTimeS = (activeElapsedTicks(swing, s.playerTicks[player]) + fraction) * dtS;
   const airborne = !hitter.grounded;
   const ctx: ShotContext = {
     shot: classifyShot(kind, button, s.bestContact.y, Math.abs(hitter.x), airborne),
@@ -149,6 +154,8 @@ function applyHit(
     aim: swing.aim,
     aimSide: swing.aimSide,
     vt: s.physicsCfg.vt,
+    powerSpeedMult: params.powerSpeedMult,
+    controlSigmaMult: params.controlSigmaMult,
     grade: gradeTiming(contactTimeS),
     rng: s.rng,
     dtS,
@@ -199,7 +206,8 @@ export function stepRally(
   const tickNo = s.tick + 1;
   const out = s.events;
   out.length = 0;
-  swingTicksForOut(stepS, s.ticks);
+  swingTicksForOut(stepS, s.playerTicks[0], s.playerParams[0].swingWindupS);
+  swingTicksForOut(stepS, s.playerTicks[1], s.playerParams[1].swingWindupS);
 
   updateSwing(s, 0, inputs[0], tickNo, stepS);
   updateSwing(s, 1, inputs[1], tickNo, stepS);

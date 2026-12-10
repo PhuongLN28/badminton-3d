@@ -46,6 +46,10 @@ export interface ShotContext {
   serveServerSide?: 1 | -1;
   /** Active shuttle terminal velocity (m/s), defaults to `SHUTTLE_TERMINAL_VELOCITY`. */
   vt?: number;
+  /** Power stat speed multiplier for SMASH and post-solve DRIVE (dimensionless, defaults to 1). */
+  powerSpeedMult?: number;
+  /** Control stat multiplier applied to timing error sigmas (dimensionless, defaults to 1). */
+  controlSigmaMult?: number;
   /** Timing grade of the contact. */
   grade: TimingGrade;
   /** Seeded RNG; every shot draws exactly 16 uniforms (4 normal samples), also for PERFECT. */
@@ -112,7 +116,17 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
   const vt = ctx.vt ?? SHUTTLE_TERMINAL_VELOCITY;
 
   const jumpMult = ctx.shot === 'SMASH' && ctx.airborne ? JUMP_SMASH_SPEED_MULT : 1;
-  const speedMult = jumpMult * timingSpeedFactor(ctx.grade, ctx.shot);
+  const powerMult =
+    (ctx.shot === 'SMASH' || ctx.shot === 'DRIVE') &&
+    ctx.powerSpeedMult !== undefined &&
+    Number.isFinite(ctx.powerSpeedMult) &&
+    ctx.powerSpeedMult > 0
+      ? ctx.powerSpeedMult
+      : 1;
+  const speedMult =
+    powerMult === 1
+      ? jumpMult * timingSpeedFactor(ctx.grade, ctx.shot)
+      : jumpMult * powerMult * timingSpeedFactor(ctx.grade, ctx.shot);
   const scalesBeforeSolve = baseParams.solveMode === 'FIXED_SPEED';
   const idealParams = scaledSpeedParams(baseParams, speedMult);
   const postSolveFactor = scalesBeforeSolve ? 1 : speedMult;
@@ -137,10 +151,20 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
   });
 
   // Exactly four normal samples per shot (16 uniforms) per GAME_SPEC §15.7.
-  const targetNoiseM = timing.targetSigmaM * gaussIrwinHall(ctx.rng);
-  const sideNoiseM = timing.targetSigmaM * gaussIrwinHall(ctx.rng);
-  const angleNoiseDeg = timing.angleSigmaDeg * gaussIrwinHall(ctx.rng);
-  const clearanceNoiseM = timing.clearanceSigmaM * gaussIrwinHall(ctx.rng);
+  const sigmaMult =
+    ctx.controlSigmaMult !== undefined &&
+    Number.isFinite(ctx.controlSigmaMult) &&
+    ctx.controlSigmaMult >= 0
+      ? ctx.controlSigmaMult
+      : 1;
+  const targetSigmaM = sigmaMult === 1 ? timing.targetSigmaM : timing.targetSigmaM * sigmaMult;
+  const angleSigmaDeg = sigmaMult === 1 ? timing.angleSigmaDeg : timing.angleSigmaDeg * sigmaMult;
+  const clearanceSigmaM =
+    sigmaMult === 1 ? timing.clearanceSigmaM : timing.clearanceSigmaM * sigmaMult;
+  const targetNoiseM = targetSigmaM * gaussIrwinHall(ctx.rng);
+  const sideNoiseM = targetSigmaM * gaussIrwinHall(ctx.rng);
+  const angleNoiseDeg = angleSigmaDeg * gaussIrwinHall(ctx.rng);
+  const clearanceNoiseM = clearanceSigmaM * gaussIrwinHall(ctx.rng);
   const noisyTargetDepth = ideal.targetDepth + targetNoiseM;
   const noisyTargetSide = targetSide + sideNoiseM;
   const hasNoise =

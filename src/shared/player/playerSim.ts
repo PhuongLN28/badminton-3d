@@ -16,7 +16,14 @@ import {
   STAMINA_MAX,
   TIME_EPSILON_S,
 } from '@shared/config';
-import type { CharacterId, InputFrame, PlayerIndex, PlayerSnapshot } from '@shared/types';
+import type {
+  CharacterId,
+  Equipment,
+  InputFrame,
+  PlayerIndex,
+  PlayerSnapshot,
+  PlayerStats,
+} from '@shared/types';
 import {
   DEFAULT_STAMINA_CONFIG,
   sanitizeStamina,
@@ -44,6 +51,10 @@ export interface PlayerState {
   sprintLocked: boolean;
   /** Active plush character id when assigned by MatchState, or `null` for neutral baseline tests. */
   character: CharacterId | null;
+  /** Effective stats in [1, 10] when assigned by MatchState, or `null` for neutral baseline tests. */
+  stats: PlayerStats | null;
+  /** Active equipment loadout when assigned by MatchState, or `null` for neutral baseline tests. */
+  equipment: Equipment | null;
 }
 
 /** Tunable horizontal and vertical movement parameters for `stepPlayer`. */
@@ -121,6 +132,8 @@ export function createPlayerState(playerIndex: PlayerIndex, initialX?: number): 
     stamina: STAMINA_MAX,
     sprintLocked: false,
     character: null,
+    stats: null,
+    equipment: null,
   };
 }
 
@@ -142,6 +155,8 @@ export function copyPlayerState(dst: PlayerState, src: Readonly<PlayerState>): v
   dst.stamina = src.stamina;
   dst.sprintLocked = src.sprintLocked;
   dst.character = src.character;
+  dst.stats = src.stats;
+  dst.equipment = src.equipment;
 }
 
 /**
@@ -160,6 +175,8 @@ export function toPlayerSnapshot(state: Readonly<PlayerState>): PlayerSnapshot {
     swingState: state.swingState,
     stamina: state.stamina,
     ...(state.character !== null ? { character: state.character } : {}),
+    ...(state.stats !== null ? { stats: state.stats } : {}),
+    ...(state.equipment !== null ? { equipment: state.equipment } : {}),
   };
 }
 

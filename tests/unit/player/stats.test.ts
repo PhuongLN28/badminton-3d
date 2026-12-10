@@ -6,6 +6,7 @@ import {
   HITBOX_MID,
   HITBOX_OVERHEAD,
   HITBOX_UNDERHAND,
+  JUMP_SMASH_SPEED_MULT,
   JUMP_V0,
   PLAYER_ACCEL,
   PLAYER_DECEL,
@@ -18,6 +19,7 @@ import {
   TIMING_PARAMS,
 } from '@shared/config';
 import { NO_EQUIPMENT } from '@shared/items/equipment';
+import { createRng } from '@shared/math/rng';
 import { createPlayerState, stepPlayer } from '@shared/player/playerSim';
 import {
   NEUTRAL_PLAYER_PARAMS,
@@ -27,6 +29,7 @@ import {
   resolvePlayerParams,
   syncPlayerPhysicsConfig,
 } from '@shared/player/stats';
+import { resolveShot } from '@shared/shots/resolveShot';
 import { IDLE_INPUT_FRAME } from '@shared/types';
 
 describe('Chỉ số nhân vật và quy đổi (GAME_SPEC §15.15)', () => {
@@ -116,5 +119,67 @@ describe('Chỉ số nhân vật và quy đổi (GAME_SPEC §15.15)', () => {
       stepPlayer(pLan, { ...IDLE_INPUT_FRAME, moveX: -1 }, DT, mutableCfg);
     }
     expect(Math.abs(pLan.vx)).toBeCloseTo(5.5, 6);
+
+    // Live resolveShot check: Minh SMASH is ×1.08 faster than Lan SMASH, and Lan OK noise spread is narrower than Minh
+    const minhSmash = resolveShot({
+      shot: 'SMASH',
+      swingKind: 'overhead',
+      contact: { x: -3.5, y: 2.7, z: 0 },
+      facing: 1,
+      airborne: true,
+      aim: 0,
+      grade: 'PERFECT',
+      powerSpeedMult: minh.powerSpeedMult,
+      controlSigmaMult: minh.controlSigmaMult,
+      rng: createRng(10),
+      dtS: DT,
+    });
+    const lanSmash = resolveShot({
+      shot: 'SMASH',
+      swingKind: 'overhead',
+      contact: { x: -3.5, y: 2.7, z: 0 },
+      facing: 1,
+      airborne: true,
+      aim: 0,
+      grade: 'PERFECT',
+      powerSpeedMult: lan.powerSpeedMult,
+      controlSigmaMult: lan.controlSigmaMult,
+      rng: createRng(10),
+      dtS: DT,
+    });
+    expect(minhSmash.speed).toBeCloseTo(64.8 * JUMP_SMASH_SPEED_MULT * TIMING_PARAMS.PERFECT.speedFactor, 6);
+    expect(lanSmash.speed).toBeCloseTo(60.0 * JUMP_SMASH_SPEED_MULT * TIMING_PARAMS.PERFECT.speedFactor, 6);
+
+    // Control sigma scaling in resolveShot: identical RNG seed scales OK depth offset by controlSigmaMult
+    const minhOk = resolveShot({
+      shot: 'CLEAR',
+      swingKind: 'overhead',
+      contact: { x: -4.5, y: 2.3, z: 0 },
+      facing: 1,
+      airborne: false,
+      aim: 0,
+      grade: 'OK',
+      powerSpeedMult: minh.powerSpeedMult,
+      controlSigmaMult: minh.controlSigmaMult,
+      rng: createRng(77),
+      dtS: DT,
+    });
+    const lanOk = resolveShot({
+      shot: 'CLEAR',
+      swingKind: 'overhead',
+      contact: { x: -4.5, y: 2.3, z: 0 },
+      facing: 1,
+      airborne: false,
+      aim: 0,
+      grade: 'OK',
+      powerSpeedMult: lan.powerSpeedMult,
+      controlSigmaMult: lan.controlSigmaMult,
+      rng: createRng(77),
+      dtS: DT,
+    });
+    const minhErr = Math.abs(minhOk.noisyTargetDepth - minhOk.targetDepth);
+    const lanErr = Math.abs(lanOk.noisyTargetDepth - lanOk.targetDepth);
+    expect(minhErr).toBeGreaterThan(0);
+    expect(lanErr / minhErr).toBeCloseTo(0.84 / 1.08, 9);
   });
 });

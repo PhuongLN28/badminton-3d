@@ -61,19 +61,22 @@ export function classifySwingKind(heightAboveFeetM: number): HitKind {
   return 'underhand';
 }
 
+let activePredictLeadS = SWING_PREDICT_LEAD_S;
+
 function reachesSwingLead(p: ReadonlyVec3, _v: ReadonlyVec3, tS: number): boolean {
-  return tS >= SWING_PREDICT_LEAD_S - TIME_EPSILON_S || p.y <= 0;
+  return tS >= activePredictLeadS - TIME_EPSILON_S || p.y <= 0;
 }
 
 /**
  * Predict the swing kind at the moment a swing button is pressed: simulate the shuttle forward by
- * `SWING_PREDICT_LEAD_S` (0.15 s, or until it lands) and classify its height above the player feet.
+ * `predictLeadS` (default `SWING_PREDICT_LEAD_S` = 0.15 s, or until it lands) and classify its height above the player feet.
  * Runs once per button press, so it may allocate inside `predictUntil`.
  *
  * @param shuttle Current shuttle state (not modified).
  * @param player Swinging player; `player.y` is the feet height (m), including jump height.
  * @param dtS Simulation step duration (s).
  * @param cfg Shuttle physics parameters.
+ * @param predictLeadS Optional lead time to ACTIVE center (s), defaults to `SWING_PREDICT_LEAD_S`.
  * @returns The predicted kind, or `SWING_FALLBACK_KIND` when the shuttle is not flying.
  */
 export function predictSwingKind(
@@ -81,14 +84,17 @@ export function predictSwingKind(
   player: HitboxPlayer,
   dtS: number,
   cfg: Readonly<PhysicsConfig>,
+  predictLeadS: number = SWING_PREDICT_LEAD_S,
 ): HitKind {
   if (shuttle.state !== 'flying') {
     return SWING_FALLBACK_KIND;
   }
+  activePredictLeadS =
+    Number.isFinite(predictLeadS) && predictLeadS > 0 ? predictLeadS : SWING_PREDICT_LEAD_S;
   const result = predictUntil(
     shuttle,
     reachesSwingLead,
-    SWING_PREDICT_LEAD_S + SWING_PREDICT_SLACK_TICKS * dtS,
+    activePredictLeadS + SWING_PREDICT_SLACK_TICKS * dtS,
     dtS,
     cfg,
   );
@@ -116,9 +122,9 @@ export function hitboxCenterOut(player: HitboxPlayer, kind: HitKind, out: Vec3):
   return out;
 }
 
-/** Hitbox sphere radius of a swing kind (m). */
-export function hitboxRadius(kind: HitKind): number {
-  return hitboxSpecFor(kind).radius;
+/** Hitbox sphere radius of a swing kind (m), optionally scaled by equipment/item reach multiplier. */
+export function hitboxRadius(kind: HitKind, reachScale = 1): number {
+  return reachScale === 1 ? hitboxSpecFor(kind).radius : hitboxSpecFor(kind).radius * reachScale;
 }
 
 /**

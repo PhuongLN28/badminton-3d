@@ -1,11 +1,23 @@
+import { resolveCharacterPlayerParams } from '../player/stats';
 import { DT } from '../config';
-import type { DifficultyPreset, MatchConfig, PlayerIndex, ReadonlyVec3 } from '../types';
+import { cloneEquipment, mergeEquipment } from '../items/equipment';
+import { sanitizeShuttleTypeForMode } from '../physics/shuttle';
+import type {
+  DifficultyPreset,
+  Equipment,
+  MatchConfig,
+  PlayerIndex,
+  ReadonlyVec3,
+  ShuttleType,
+} from '../types';
 import { changePhase, resumeMatch } from './matchFlow';
 import { applyMatchConfig, type MatchState } from './matchState';
 import {
+  setRallyPlayerParams,
   setRallyPlayerPos,
   setRallyPlayerX,
   setRallySeed,
+  setRallyShuttleType,
   spawnRallyShuttle,
   tossPracticeShuttle,
 } from './rallySim';
@@ -171,5 +183,38 @@ export function setDifficulty(m: MatchState, difficulty: DifficultyPreset): bool
     return false;
   }
   m.cfg.difficulty = difficulty;
+  return true;
+}
+
+/** Sandbox: set equipment loadout for `player` (MENU only, GAME_SPEC §15.21). */
+export function sandboxSetEquipment(
+  m: MatchState,
+  player: PlayerIndex,
+  eq: Readonly<Partial<Equipment>>,
+): boolean {
+  if (!sandboxOnly(m, 'setEquipment')) return false;
+  if (player !== 0 && player !== 1) {
+    console.warn(`matchControl: invalid player index ${String(player)} ignored`);
+    return false;
+  }
+  const merged = mergeEquipment(m.cfg.equipment[player], eq);
+  m.cfg.equipment[player] = merged;
+  const charId = m.cfg.characters[player];
+  m.rally.players[player].character = charId;
+  setRallyPlayerParams(
+    m.rally,
+    player,
+    resolveCharacterPlayerParams(charId, merged),
+    cloneEquipment(merged),
+  );
+  return true;
+}
+
+/** Sandbox: select shuttlecock type (`'feather' | 'plastic'`) in Practice/MENU (MENU only, D-063). */
+export function sandboxSetShuttleType(m: MatchState, type: ShuttleType): boolean {
+  if (!sandboxOnly(m, 'setShuttleType')) return false;
+  const clean = sanitizeShuttleTypeForMode(type, 'practice');
+  m.cfg.shuttleType = clean;
+  setRallyShuttleType(m.rally, clean);
   return true;
 }

@@ -48,15 +48,21 @@ function toTicks(durationS: number, dtS: number): number {
 }
 
 /**
- * Convert the swing durations into whole ticks without allocating (at 120 Hz: 6 / 24 / 30).
+ * Convert the swing durations into whole ticks without allocating (at 120 Hz default: 6 / 24 / 30).
  * Each phase lasts at least one tick. A non-finite or non-positive `dtS` falls back to `DT`.
  *
  * @param dtS Simulation step duration (s).
  * @param out Receives the tick counts and is returned.
+ * @param windupS Optional per-player wind-up duration (s), defaults to `SWING_WINDUP`.
  */
-export function swingTicksForOut(dtS: number, out: SwingTicks): SwingTicks {
+export function swingTicksForOut(
+  dtS: number,
+  out: SwingTicks,
+  windupS: number = SWING_WINDUP,
+): SwingTicks {
   const stepS = Number.isFinite(dtS) && dtS > 0 ? dtS : DT;
-  out.windup = toTicks(SWING_WINDUP, stepS);
+  const effectiveWindup = Number.isFinite(windupS) && windupS > 0 ? windupS : SWING_WINDUP;
+  out.windup = toTicks(effectiveWindup, stepS);
   out.active = toTicks(SWING_ACTIVE, stepS);
   out.recovery = toTicks(SWING_RECOVERY, stepS);
   return out;

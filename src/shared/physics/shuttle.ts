@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SHUTTLE_TYPE,
   DT,
   GRAVITY,
   NET_HALF_SPAN,
@@ -7,10 +8,12 @@ import {
   SHUTTLE_MAX_SPEED,
   SHUTTLE_MIN_SPEED_FOR_ORIENT,
   SHUTTLE_TERMINAL_VELOCITY,
+  SHUTTLE_VT_FEATHER,
+  SHUTTLE_VT_PLASTIC,
 } from '../config';
 import { copyQuatOut, quatFromUnitVectorsOut, quatIdentity } from '../math/quat';
 import { normalizeOut, vec3 } from '../math/vec3';
-import type { Quat, ReadonlyVec3, ShuttleSnapshot, SimEvent, Vec3 } from '../types';
+import type { Quat, ReadonlyVec3, ShuttleSnapshot, ShuttleType, SimEvent, Vec3 } from '../types';
 import { resolveNetAndFloorCollisions } from './collision';
 
 const LOCAL_NOSE_DIR: ReadonlyVec3 = { x: 0, y: 1, z: 0 };
@@ -26,6 +29,37 @@ export interface ShuttleState {
   quat: Quat;
   /** Current lifecycle state of the shuttle. */
   state: 'idle' | 'flying' | 'grounded';
+  /** Active aerodynamic shuttlecock type (Phase 10, GAME_SPEC §15.18). */
+  type: ShuttleType;
+}
+
+/** Type guard for valid `ShuttleType` values. */
+export function isShuttleType(value: unknown): value is ShuttleType {
+  return value === 'feather' || value === 'plastic';
+}
+
+/** Terminal velocity (m/s) for a shuttle type: `'feather'` = 6.8 m/s, `'plastic'` = 6.12 m/s. */
+export function shuttleVtForType(type?: ShuttleType | null): number {
+  return type === 'plastic' ? SHUTTLE_VT_PLASTIC : SHUTTLE_VT_FEATHER;
+}
+
+/**
+ * Sanitize a requested shuttle type for the active match context (D-063, P10-U06).
+ * Competitive matches always force `'feather'` (with a warning if `'plastic'` was requested).
+ */
+export function sanitizeShuttleTypeForMode(
+  requested: unknown,
+  context: 'competitive' | 'practice' | 'fun',
+): ShuttleType {
+  if (!isShuttleType(requested)) {
+    console.warn(`shuttle: unknown shuttleType ${String(requested)} ignored`);
+    return DEFAULT_SHUTTLE_TYPE;
+  }
+  if (requested === 'plastic' && context === 'competitive') {
+    console.warn('shuttle: plastic shuttle is not allowed in competitive mode; normalized to feather');
+    return 'feather';
+  }
+  return requested;
 }
 
 /** Tunable aerodynamic and collision parameters for shuttle stepping (SI units). */
@@ -113,6 +147,7 @@ export function createShuttleState(): ShuttleState {
     vel: vec3(0, 0, 0),
     quat: quatIdentity(),
     state: 'idle',
+    type: DEFAULT_SHUTTLE_TYPE,
   };
 }
 
@@ -126,6 +161,7 @@ export function copyShuttleState(dst: ShuttleState, src: Readonly<ShuttleState>)
   dst.vel.z = src.vel.z;
   copyQuatOut(src.quat, dst.quat);
   dst.state = src.state;
+  dst.type = src.type;
 }
 
 /** Convert a `ShuttleState` into a read-only `ShuttleSnapshot`. */
@@ -138,6 +174,7 @@ export function toShuttleSnapshot(state: Readonly<ShuttleState>): ShuttleSnapsho
     vy: state.vel.y,
     vz: state.vel.z,
     state: state.state,
+    type: state.type,
   };
 }
 

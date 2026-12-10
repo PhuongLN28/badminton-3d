@@ -16,6 +16,7 @@ import {
   mergeEquipment,
   sanitizeEquipment,
 } from '@shared/items/equipment';
+import { createMatchSim } from '@shared/match/matchSim';
 import {
   NEUTRAL_PLAYER_STATS,
   applyEquipmentToStats,
@@ -23,6 +24,7 @@ import {
   resolvePlayerParams,
 } from '@shared/player/stats';
 import { swingPhaseAt, swingTicksForOut } from '@shared/player/swing';
+import { IDLE_INPUT_FRAME } from '@shared/types';
 import {
   DEFAULT_EQUIPMENT_SELECTION,
   loadEquipmentSelection,
@@ -137,13 +139,50 @@ describe('Trang bị và quy đổi cộng dồn (GAME_SPEC §15.16)', () => {
       sanitizeEquipment({ racket: 'thunder', shoe: 'bad', headband: 'endurance_band' }),
     ).toEqual({ racket: 'thunder', shoe: null, headband: 'endurance_band' });
 
-    // Confirm swingTicksForOut / swingPhaseAt baseline (WP2 will add windupS parameter)
+    // Confirm swingTicksForOut / swingPhaseAt with Vợt Sấm Sét (0.06 s = 7 ticks windup, 24 ticks active)
     const baseTicks = swingTicksForOut(DT, { windup: 0, active: 0, recovery: 0 });
     expect(baseTicks).toEqual({ windup: 6, active: 24, recovery: 30 });
-    expect(swingPhaseAt(0, baseTicks)).toBe('WINDUP');
-    expect(swingPhaseAt(6, baseTicks)).toBe('ACTIVE');
-    expect(swingPhaseAt(30, baseTicks)).toBe('RECOVERY');
-    expect(swingPhaseAt(60, baseTicks)).toBe('READY');
+    const thunderTicks = swingTicksForOut(
+      DT,
+      { windup: 0, active: 0, recovery: 0 },
+      thunderMinh.swingWindupS,
+    );
+    expect(thunderTicks).toEqual({ windup: 7, active: 24, recovery: 30 });
+    expect(swingPhaseAt(0, thunderTicks)).toBe('WINDUP');
+    expect(swingPhaseAt(6, thunderTicks)).toBe('WINDUP');
+    expect(swingPhaseAt(7, thunderTicks)).toBe('ACTIVE');
+    expect(swingPhaseAt(30, thunderTicks)).toBe('ACTIVE');
+    expect(swingPhaseAt(31, thunderTicks)).toBe('RECOVERY');
+    expect(swingPhaseAt(61, thunderTicks)).toBe('READY');
+
+    // Live MatchSim check: Băng Đầu Bền Bỉ regenerates stamina at 0.18/s & Vợt Lông Vũ widens hitbox +15%
+    const simBand = createMatchSim();
+    simBand.setEquipment(0, { racket: 'feather_light', headband: 'endurance_band' });
+    simBand.state.rally.players[0].stamina = 0.5;
+    for (let t = 0; t < 120; t += 1) {
+      simBand.step([IDLE_INPUT_FRAME, IDLE_INPUT_FRAME]);
+    }
+    expect(simBand.state.rally.players[0].stamina).toBeCloseTo(0.5 + STAMINA_REGEN_PER_S * 1.2, 6);
+
+    // Hitbox +15%: shuttle at lateral offset 0.99 m from player Z (default max reach = 0.45 + 0.50 = 0.95 m;
+    // with +15% = 0.5175 + 0.575 = 1.0925 m). Default misses; feather_light hits!
+    const testReach = (racket: 'light_breeze' | 'feather_light'): number => {
+      const sim = createMatchSim();
+      sim.setEquipment(0, { racket });
+      sim.setPlayerPos(0, -2.6, 0);
+      sim.spawnShuttle({ x: -2.4, y: 2.3, z: 0.99 }, { x: -5, y: 0, z: 0 });
+      let hits = 0;
+      for (let t = 0; t < 20; t += 1) {
+        const evs = sim.step([
+          t === 0 ? { ...IDLE_INPUT_FRAME, swing: 'high' } : IDLE_INPUT_FRAME,
+          IDLE_INPUT_FRAME,
+        ]);
+        hits += evs.filter((e) => e.type === 'hit').length;
+      }
+      return hits;
+    };
+    expect(testReach('light_breeze')).toBe(0);
+    expect(testReach('feather_light')).toBe(1);
   });
 
   it('Lưu trữ trang bị bền vững trong localStorage và hồi phục khi dữ liệu hỏng', () => {

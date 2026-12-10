@@ -12,6 +12,7 @@ import {
   DEFAULT_PHYSICS_CONFIG,
   createShuttleScratch,
   createShuttleState,
+  shuttleVtForType,
   spawnShuttleState,
   type PhysicsConfig,
   type ShuttleScratch,
@@ -19,8 +20,23 @@ import {
 } from '../physics/shuttle';
 import { createPlayerState, type PlayerState } from '../player/playerSim';
 import { resetStamina } from '../player/stamina';
+import {
+  NEUTRAL_PLAYER_PARAMS,
+  createMutablePlayerPhysicsConfig,
+  syncPlayerPhysicsConfig,
+  type MutablePlayerPhysicsConfig,
+} from '../player/stats';
 import { createSwingState, type SwingState, type SwingTicks } from '../player/swing';
-import type { InputFrame, PlayerIndex, ReadonlyVec3, SimEvent, Vec3 } from '../types';
+import type {
+  Equipment,
+  InputFrame,
+  PlayerIndex,
+  PlayerParams,
+  ReadonlyVec3,
+  ShuttleType,
+  SimEvent,
+  Vec3,
+} from '../types';
 
 /** `PhysicsConfig` with writable fields, so debug tools can flip drag, gravity and net collision. */
 export type MutablePhysicsConfig = {
@@ -38,8 +54,12 @@ export interface RallyState {
   players: [PlayerState, PlayerState];
   /** Swing state machine of each player. */
   swings: [SwingState, SwingState];
-  /** Swing phase lengths for the current step duration (ticks), refreshed every `stepRally`. */
-  ticks: SwingTicks;
+  /** Swing phase lengths for each player (ticks), refreshed every `stepRally`. */
+  playerTicks: [SwingTicks, SwingTicks];
+  /** Pre-resolved physical/timing parameters of each player (Phase 10, GAME_SPEC §15.15). */
+  playerParams: [PlayerParams, PlayerParams];
+  /** Pre-allocated player physics configs derived from `playerParams` (allocation-free in `stepRally`). */
+  playerPhysicsCfg: [MutablePlayerPhysicsConfig, MutablePlayerPhysicsConfig];
   /** The shuttle. */
   shuttle: ShuttleState;
   /** Scratch buffers of `stepShuttle`; `prevPos` holds the shuttle position before the last step. */
@@ -82,7 +102,15 @@ export function createRallyState(seed: number = DEFAULT_RNG_SEED): RallyState {
     tick: 0,
     players: [createPlayerState(0), createPlayerState(1)],
     swings: [createSwingState(), createSwingState()],
-    ticks: { windup: 0, active: 0, recovery: 0 },
+    playerTicks: [
+      { windup: 0, active: 0, recovery: 0 },
+      { windup: 0, active: 0, recovery: 0 },
+    ],
+    playerParams: [NEUTRAL_PLAYER_PARAMS, NEUTRAL_PLAYER_PARAMS],
+    playerPhysicsCfg: [
+      createMutablePlayerPhysicsConfig(NEUTRAL_PLAYER_PARAMS),
+      createMutablePlayerPhysicsConfig(NEUTRAL_PLAYER_PARAMS),
+    ],
     shuttle: createShuttleState(),
     shuttleScratch: createShuttleScratch(),
     physicsCfg: { ...DEFAULT_PHYSICS_CONFIG },
@@ -100,6 +128,25 @@ export function createRallyState(seed: number = DEFAULT_RNG_SEED): RallyState {
     bestContact: { x: 0, y: 0, z: 0 },
     candidateContact: { x: 0, y: 0, z: 0 },
   };
+}
+
+/** Assign resolved `PlayerParams` and optional `Equipment` to one rally player without per-tick allocation. */
+export function setRallyPlayerParams(
+  s: RallyState,
+  player: PlayerIndex,
+  params: PlayerParams,
+  equipment: Equipment | null = null,
+): void {
+  s.playerParams[player] = params;
+  syncPlayerPhysicsConfig(s.playerPhysicsCfg[player], params);
+  s.players[player].stats = params.stats;
+  s.players[player].equipment = equipment;
+}
+
+/** Update the active shuttlecock type (`'feather' | 'plastic'`) and terminal velocity `physicsCfg.vt`. */
+export function setRallyShuttleType(s: RallyState, type: ShuttleType): void {
+  s.shuttle.type = type;
+  s.physicsCfg.vt = shuttleVtForType(type);
 }
 
 /** Reseed the timing-noise RNG; the next shot draws from the new stream. */
@@ -156,8 +203,8 @@ export function resetRallyForServe(s: RallyState): void {
   s.players[1].swingState = 'READY';
   s.players[0].squeakCooldownS = 0;
   s.players[1].squeakCooldownS = 0;
-  resetStamina(s.players[0]);
-  resetStamina(s.players[1]);
+  resetStamina(s.players[0], s.playerPhysicsCfg[0].stamina);
+  resetStamina(s.players[1], s.playerPhysicsCfg[1].stamina);
   const shuttle = s.shuttle;
   shuttle.state = 'idle';
   shuttle.vel.x = 0;
