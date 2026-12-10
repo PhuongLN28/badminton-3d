@@ -530,3 +530,12 @@
 - **Quyết định**: (1) `measureRigGeometryStats` trả thêm `shadowPassCalls`; `P9-U06` yêu cầu `drawCalls + shadowPassCalls < 80` (cảnh có cả nhóm debug). (2) Tắt `castShadow` ở tai, xương chậu/váy, cẳng tay, giày của hai nhân vật và dây đáy lưới; giữ thân, đầu, cẳng chân, khung vợt, băng lưới, cột. Số call đổ bóng từ 28 xuống 14. (3) `ears_down` chỉ trong `POINT_END` theo ROADMAP; test `P9-U04` đổi cho khớp (GAME_END, MATCH_END → `ears_idle`).
 - **Hệ quả**: `geomUtil.ts`, `bear.ts`, `rabbit.ts`, `net.ts`, `stateMachine.ts`, `characterBudget.test.ts`, `plushStateMachine.test.ts`. Bóng của tai, tay, giày không còn trên sân (chỉ ảnh hưởng hình ảnh).
 - **Người duyệt**: người dùng (chat 2026-12-10).
+
+### D-073 — Luồng chọn trang bị tuần tự sau Chọn nhân vật (`character-select-next` -> `equipment-start`) và tối ưu preview 3D — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: Phase 10 bổ sung màn **Chọn trang bị** (`GAME_SPEC §15.16`, `ROADMAP` Phase 10 việc số 7) nằm sau màn **Chọn nhân vật** trước khi vào trận PvE hoặc Local 2P. 6 test E2E cũ (`P4-E01`, `P5-E01`, `P5-E02`, `P6-E02`, `P7-E02`, `P9-E01`) trước đó bấm `character-select-start` để vào trận ngay. Ngoài ra, tạo 2 `WebGLRenderer` preview riêng cho 2 màn và tiếp tục render sân nền phía sau modal che phủ làm SwiftShader headless chậm khi mở liên tiếp hai màn.
+- **Phương án đã cân nhắc**: A: đổi nút xác nhận ở Chọn nhân vật thành `Tiếp: Chọn trang bị` (`character-select-next`) mở `equipment-screen` rồi bấm `Bắt đầu trận` (`equipment-start`); cập nhật 6 test E2E cũ thêm 1 thao tác click `equipment-start` và giữ nguyên toàn bộ ID, assertion, dung sai; dùng chung một `CharacterPreview` WebGL context giữa hai màn và tạm bỏ qua `arena.renderer.render` khi có modal `MENU` toàn màn che phủ (giữ 1 frame nền đầu) / B: gộp Trang bị vào chung màn Chọn nhân vật.
+- **Quyết định**: Chọn A (đúng thiết kế màn Trang bị tách sau Chọn nhân vật của `ROADMAP` Phase 10 và bản vẽ v0.1).
+- **Hệ quả**: `src/client/ui/characterSelectView.ts`, `equipmentView.ts`, `equipmentScreen.ts`, `matchUi.ts`, `main.ts`, và 6 file E2E (`phase4.spec.ts`, `phase5.spec.ts`, `phase6.spec.ts`, `phase7.spec.ts`, `phase9.spec.ts`). Không đổi hành vi vật lý hay luật chơi.
+- **Người duyệt**: người dùng (duyệt Implementation Plan Phase 10 trong chat 2026-12-10).
+

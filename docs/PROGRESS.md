@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (đã xong Phase 9, chờ duyệt sang Phase 10 — Chỉ số, trang bị, thể lực và hai loại cầu) |
-| Phase đã xong | 9 |
-| Tag gần nhất | `phase-9-done` |
+| Phase đang làm | — (đã xong Phase 10, chờ duyệt sang Phase 11 — Chế độ Vui và vật phẩm trong trận) |
+| Phase đã xong | 10 |
+| Tag gần nhất | `phase-10-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -26,11 +26,65 @@
 | 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
 | 8 Camera sau lưng, điều khiển | ✅ (đã nghiệm thu) | 11/11 (+1 đối chứng P8-U11) | 3/3 | 2026-12-09 |
 | 9 Nhân vật Minh, Lan | ✅ | 8/8 | 2/2 | 2026-12-10 |
-| 10 Chỉ số, trang bị, cầu | ⬜ | – | – | – |
+| 10 Chỉ số, trang bị, cầu | ✅ | 9/9 (+3 mở rộng) | 2/2 | 2026-12-10 |
 | 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 10 — Chỉ số, trang bị, thể lực và hai loại cầu — 2026-12-10
+
+**Đã làm**
+- **WP1 (`0db67fc`)**: bổ sung `RacketId`, `ShoeId`, `HeadbandId`, `Equipment`, `ShuttleType`, `PlayerStats`, `PlayerParams`, `BadmintonTestHooks.setEquipment` (`src/shared/types.ts`), toàn bộ hằng số Phase 10 trong `src/shared/config.ts`, danh mục 6 món trang bị `src/shared/items/equipment.ts` (`light_breeze`, `thunder`, `feather_light`, `speed_shoes`, `jump_shoes`, `endurance_band`), bộ quy đổi chỉ số `src/shared/player/stats.ts`, `equipmentStore.ts` lưu `localStorage`, cùng unit test `P10-U01`, `P10-U02`, `P10-U03`.
+- **WP2 (`4b63752`)**: chuyển toàn bộ mô phỏng dùng chung (`shuttle.ts`, `swing.ts`, `hitbox.ts`, `resolveShot.ts`, `playerSim.ts`, `rallyState/Sim`, `matchState/Control/Sim`) sang `PlayerParams` của từng người chơi và `ShuttleType` (`feather` `6.8 m/s`, `plastic` `6.12 m/s`); giữ sandbox `MENU` dùng thông số trung tính trừ khi gọi `setEquipment`, chuẩn hóa `plastic` → `feather` ở chế độ thi đấu kèm `console.warn`, thêm `P10-U05`, `P10-U06`, `P10-U09`.
+- **WP3 (`61139ce`)**: cập nhật AI (`types.ts`, `predictor.ts`, `bot.ts` giữ nguyên cách ly `P5-U08`), `simHost.ts` (`setEquipment`, `setShuttleType`, `selfParams`), và viết `P10-U07`, `P10-U08` (đo cân bằng Minh vs Lan 30 ván).
+- **WP4 (`dcad47c`)**: co giãn thời gian animation vung vợt theo `swingWindupS` (`plushPoseHelpers.ts`, `animController.ts`), dời lịch âm thanh `swing` theo từng người chơi (`soundMap.ts`, `audioManager.ts`), hình 3D cho 6 món trang bị (màu/viền/tỷ lệ vợt, đế giày bám sàn, băng đầu Lan `castShadow = false`) và đổi màu `Cầu Nhựa Vàng` không tăng draw call (`shuttleMesh.ts`), chia tỷ lệ debug hitbox (`hitboxDebug.ts`), viết `P10-U04` và kiểm tra ngân sách hình học khi mang đủ trang bị (`61 + 13 = 74 < 80`).
+- **WP5 (`86a29e0`)**: xây dựng màn **Chọn trang bị** (`equipmentView.ts`, `equipmentScreen.ts` dùng chung `CharacterPreview` WebGL với màn Chọn nhân vật), chế độ **Tập luyện** trên menu (`menu-practice`, `practiceToolbar.ts`, camera sau lưng/`C`/phím `T` trong `chaseCamera.ts`, `appWiring.ts`, `main.ts`), cập nhật Hướng dẫn (`guideScreen.ts`, `i18n/vi.ts`), hook `setEquipment`, cập nhật 6 test E2E cũ theo luồng D-073 (`character-select-next` → `equipment-start`), và `tests/e2e/phase10.spec.ts` (`P10-E01`, `P10-E02`).
+
+**Bảng cân bằng nhân vật Minh vs Lan (`P10-U08`, 30 ván 5 điểm, bot Thường, trang bị mặc định, 15 ván đổi mỗi bên)**
+
+| Nhân vật | Thắng tổng | Tỷ lệ thắng | Thắng khi là P1 | Thắng khi là P2 | Tổng cú đánh | Phân bố cú đánh |
+|---|---|---|---|---|---|---|
+| **Minh** (`8/6/7/5`) | `10 / 30` | **33.3%** | `6 / 15` | `4 / 15` | `478` | `CLEAR 14.9%`, `LIFT 14.9%`, `SMASH 9.8%`, `DRIVE 8.4%`, `DROP 13.4%`, `BLOCK 4.8%`, `NET_SHOT 11.3%`, `HIGH_SERVE 11.7%`, `LOW_SERVE 10.9%` |
+| **Lan** (`6/8/6/8`) | `20 / 30` | **66.7%** | `11 / 15` | `9 / 15` | `495` | `CLEAR 11.1%`, `LIFT 14.1%`, `SMASH 15.6%`, `DRIVE 4.6%`, `DROP 12.5%`, `BLOCK 5.7%`, `NET_SHOT 10.3%`, `HIGH_SERVE 12.3%`, `LOW_SERVE 13.7%` |
+
+Ghi chú cân bằng: `Rallies = 237`, `TotalHits = 973`, `AvgHitsPerRally = 4.11`. Tỷ lệ thắng cả hai nhân vật nằm trong khoảng chuẩn `[30%, 70%]` nên giữ nguyên hệ số gốc của GAME_SPEC §15.15 (Lan nhỉnh hơn trên bot Thường nhờ tốc độ chạy `5.5 m/s` giúp đón được nhiều pha overhead/smash sớm hơn).
+
+**Kết quả test Phase 10 (`npm run check`: 74/74 file, 220/220 test; `npm run test:e2e`: 29/29 test)**
+
+| ID | Kiểm tra | Kết quả | Số liệu đo được |
+|---|---|---|---|
+| P10-U01 | Chỉ số trung tính 6/6/6/6 (`tests/unit/player/stats.test.ts`) | ✅ | `maxSpeed = 5.0`, `accel = 30`, `decel = 40`, `jumpV0 = 4.2`, `smashSpeed = 60`, `controlSigmaMult = 1`, `swingWindupS = 0.05`, `hitboxScale = 1`, `staminaRegenPerS = 0.15` khớp từng bit |
+| P10-U02 | Quy đổi chỉ số Minh & Lan (`tests/unit/player/stats.test.ts`) | ✅ | Minh (`8/6/7/5`): smash `64.8 m/s`, `maxSpeed 5.0`, `jumpV0 4.368`, `σ × 1.08`; Lan (`6/8/6/8`): smash `60.0`, `maxSpeed 5.5`, `jumpV0 4.2`, `σ × 0.84` |
+| P10-U03 | 6 món trang bị, cộng dồn & kẹp `[1, 10]` (`tests/unit/items/equipment.test.ts`) | ✅ | `thunder` → `power 10` & `windup 0.06 s` (ACTIVE giữ `0.20 s`), `feather_light` → `hitboxScale 1.15`, `endurance_band` → `regen 0.18 / s`; `minh + thunder` kẹp trần `10`, không tràn |
+| P10-U04 | Khung chạm khi đổi tốc độ vung (`tests/unit/anim/equipmentSwingTiming.test.ts`) | ✅ | Cả 5 clip (`swing_overhead`, `swing_mid`, `swing_underhand`, `serve`, `lunge`) của Minh & Lan với `Vợt Sấm Sét` (`0.06 s`) chạm đúng tâm ACTIVE `0.16 s ± 1 tick` và FK nằm trong hitbox |
+| P10-U05 | Cầu Nhựa Vàng `VT = 6.12 m/s` (`tests/unit/physics/shuttleTypes.test.ts`) | ✅ | Rơi tự do 3 s khớp `VT·tanh(gt/VT)` trong `±0.5%`; `solveShot` CLEAR từ `(-5.0, 2.6)` đích `6.0` mô phỏng lại rơi trong `5 cm` |
+| P10-U06 | Chuẩn hóa loại cầu theo chế độ (`tests/unit/match/shuttleTypeMode.test.ts`) | ✅ | PvE/Local cấu hình `plastic` bị ép về `feather` kèm `console.warn`; Practice/MENU dùng được cả `'feather'` và `'plastic'` |
+| P10-U07 | AI dùng chỉ số & dự đoán cầu nhựa 3D (`tests/unit/ai/aiStatsAndShuttle.test.ts`) | ✅ | Lan `5.5 m/s` vs Minh `5.0 m/s` trên `selectCandidate`/`selfParams`; 50 cú ngẫu nhiên `z != 0` với cầu nhựa (`6.12 m/s`) khớp `stepShuttle` `≤ 0.02 m` |
+| P10-U08 | Cân bằng Minh vs Lan 30 ván (`tests/integration/characterBalance.test.ts`) | ✅ | Minh `10/30` (`33.3%`), Lan `20/30` (`66.7%`), avg `4.11` cú/pha — đều nằm trong `[30%, 70%]` |
+| P10-U09 | Tất định nhân vật + trang bị + loại cầu (`tests/unit/match/matchEquipmentDeterminism.test.ts`) | ✅ | Chạy 2 lần cùng seed + `equipment` + `shuttleType` cho chuỗi sự kiện và snapshot cuối giống hệt |
+| P10-E01 | Màn Trang bị & lưu bền (`tests/e2e/phase10.spec.ts`) | ✅ | Chọn `Vợt Sấm Sét` cho Minh → `players[0].stats.power === 10`; `page.reload()` giữ nguyên lựa chọn & chỉ số (`15.0 s`, `0 console.error`) |
+| P10-E02 | Tập luyện với Cầu Nhựa Vàng (`tests/e2e/phase10.spec.ts`) | ✅ | Bấm `menu-practice` → `practice-shuttle-plastic` → `practice-toss` → `shuttle.type === 'plastic'` đang bay (`8.6 s`, `0 console.error`) |
+
+**Chỉ số cổng Phase Gate**
+- `npm run check`: ✅ **74/74** file, **220/220** test xanh (`tsc --noEmit` & `eslint src tests` 0 lỗi).
+- `npm run test:e2e`: ✅ **29/29** test Chromium xanh (`5.2 m`, `0 console.error`, `0 pageerror`).
+- `npm run build`: ✅ `dist/assets/index-B-6smmv1.js` `828.96 kB` raw / `223.08 kB` gzip; `dist/assets/index-CzUSRWEt.css` `13.02 kB` raw / `3.26 kB` gzip.
+- Ngân sách hình học trang bị (`tests/unit/render/characterBudget.test.ts`): 2× Lan mang `endurance_band` + cầu nhựa = `61` meshes, `10 472` tris, `61` draw calls + `13` shadow pass (`74 < 80`).
+- `git diff phase-9-done -- tests/fixtures`: rỗng (fixture vật lý không đổi).
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?debug=1&test=1`, Playwright Chromium)
+- [x] **Màn Chọn trang bị (`p10_equipment_screen.png`)**: Minh hiển thị `Vợt Sấm Sét` (đỏ + cổ vàng), `Giày Bật Cao` (cam đế trắng dày), `Băng Đầu Bền Bỉ` (tím), thanh chỉ số cập nhật ngay (`Lực đập 10`, `Bật nhảy 8`, `Vung vợt: 60 ms · Hồi thể lực: +20%`).
+- [x] **Trong trận có trang bị (`p10_match_equipped.png`)**: Minh (#07) vs Lan (#12, `Vợt Lông Vũ` mặt lớn hơn, `Giày Tốc Độ` xanh, `Băng Đầu Bền Bỉ` tím trên trán), HUD và thanh thể lực rõ nét, không cắt xuyên sàn.
+- [x] **Tập luyện với Cầu Nhựa Vàng (`p10_practice_plastic.png`)**: thanh `TẬP LUYỆN` có `Cầu Lông Vũ` / `Cầu Nhựa Vàng` / `Tung cầu (T)` / `Về menu`, cầu nhựa màu vàng bay đúng quỹ đạo trong `?debug=1`, `0 console.error` và `0 pageerror`.
+
+**Hướng dẫn test tay cho người dùng**
+1. Chạy `npm run dev`, mở `http://localhost:5173/`: vào PvE → Chọn Minh + `Vợt Sấm Sét` → cảm nhận tốc độ smash mạnh hơn rõ rệt và hơi trễ nhịp vung nhẹ so với `Vợt Gió Nhẹ`; thử lại với Lan + `Giày Tốc Độ` + `Vợt Lông Vũ` để cảm nhận chạy nhanh và tầm cứu cầu rộng hơn.
+2. Vào **Tập luyện** từ menu chính: bấm `T` (hoặc nút `Tung cầu (T)`), chuyển qua lại giữa `Cầu Lông Vũ` và `Cầu Nhựa Vàng` (đổi màu vàng, rơi chậm hơn khi lốp cầu cao) và thử `C` để đổi góc camera sau lưng / ngang sân.
+
+---
 
 ---
 
