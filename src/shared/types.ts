@@ -370,8 +370,8 @@ export interface PlayerSnapshot {
   swingState: SwingPhase;
   /** Normalized remaining sprint stamina in `[0, 1]` (Phase 8, GAME_SPEC §15.13). */
   stamina: number;
-  /** Active character id when assigned by MatchState (Phase 9). */
-  character?: CharacterId | undefined;
+  /** Active character id when assigned by MatchState (Phase 9); `null` or absent for the neutral character. */
+  character?: CharacterId | null | undefined;
 }
 
 /** Read-only shuttle snapshot exposed via test hooks. */

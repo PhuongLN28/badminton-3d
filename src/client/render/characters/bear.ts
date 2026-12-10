@@ -84,7 +84,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   geometries.push(pelvisGeom);
   const pelvisMesh = new THREE.Mesh(pelvisGeom, vertexToonMat);
   pelvisMesh.name = 'MinhPelvis';
-  pelvisMesh.castShadow = true;
+  pelvisMesh.castShadow = false;
   pelvisPivot.add(pelvisMesh);
 
   // 2. Torso
@@ -156,7 +156,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   earL.position.set(0, 0.565, -0.205);
   const earLMesh = new THREE.Mesh(earGeom, vertexToonMat);
   earLMesh.name = 'MinhEarLeft';
-  earLMesh.castShadow = true;
+  earLMesh.castShadow = false;
   earL.add(earLMesh);
   headPivot.add(earL);
 
@@ -165,7 +165,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   earR.position.set(0, 0.565, 0.205);
   const earRMesh = new THREE.Mesh(earGeom, vertexToonMat);
   earRMesh.name = 'MinhEarRight';
-  earRMesh.castShadow = true;
+  earRMesh.castShadow = false;
   earR.add(earRMesh);
   headPivot.add(earR);
 
@@ -198,7 +198,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
     shoulderPivot.add(elbowPivot);
 
     const forearmMesh = new THREE.Mesh(forearmMergedGeom, vertexToonMat);
-    forearmMesh.castShadow = true;
+    forearmMesh.castShadow = false;
     elbowPivot.add(forearmMesh);
 
     const handPivot = new THREE.Group();
@@ -265,7 +265,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
     kneePivot.add(footPivot);
 
     const shoeMesh = new THREE.Mesh(shoeMergedGeom, vertexToonMat);
-    shoeMesh.castShadow = true;
+    shoeMesh.castShadow = false;
     footPivot.add(shoeMesh);
 
     return { hipPivot, kneePivot };

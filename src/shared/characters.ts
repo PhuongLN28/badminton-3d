@@ -96,7 +96,7 @@ export function isCharacterId(value: unknown): value is CharacterId {
   return value === 'minh' || value === 'lan';
 }
 
-/** Return the specification for `id` (defaults to Minh if invalid). */
+/** Return the specification for `id` (`id` must be a valid `CharacterId`; use `isCharacterId` to validate raw input first). */
 export function getCharacterSpec(id: CharacterId): CharacterSpec {
   return CHARACTER_SPECS[id];
 }

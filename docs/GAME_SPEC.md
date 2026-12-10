@@ -423,7 +423,7 @@ Sau khi đánh:      chạy về vị trí cơ sở x = ±3.4
 
 Kích hoạt phản xạ không cần sự kiện `hit` để bot vẫn phản ứng với cầu bắn bằng hook `spawnShuttle` (D-049).
 
-**Dự đoán** (`predictor.ts`): dùng `predictUntil` tìm lần đầu cầu đang rơi đi qua độ cao tâm hitbox `overhead` (2.3 m, hoặc 2.85 m nếu nhảy), `mid` (1.4 m), `underhand` (0.6 m) ở phía sân bot, cùng điểm rơi cuối cùng. Mỗi ứng viên có `{ kind, t, x }`.
+**Dự đoán** (`predictor.ts`): dùng `predictUntil` tìm lần đầu cầu đang rơi đi qua độ cao tâm hitbox `overhead` (2.3 m, hoặc 2.85 m nếu nhảy; từ Phase 9 là `chiều cao tâm overhead của nhân vật + đỉnh nhảy`, Lan 2.72 m, D-071), `mid` (1.4 m), `underhand` (0.6 m) ở phía sân bot, cùng điểm rơi cuối cùng. Mỗi ứng viên có `{ kind, t, x }`.
 
 **Chọn ứng viên**: điểm đứng = `x − facing · offsetX(kind)` (để cầu đi qua tâm hitbox). Ứng viên khả thi nếu
 `thời gian chạy (có tính 0.17 s tăng tốc) + thời gian phản xạ còn lại ≤ t − 0.15 s`.

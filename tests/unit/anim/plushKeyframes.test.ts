@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { overheadOffsetYForCharacter } from '@shared/characters';
 import {
+  ANIM_SERVE_REACH_M,
   DT,
   HITBOX_LATERAL_HALF_LEN,
   HITBOX_MID,
@@ -88,7 +89,7 @@ describe('Plush character keyframes & FK reach (P9-U03)', () => {
             state: 'serve',
             targetX: SERVE_CONTACT_OFFSET_X,
             targetY: SERVE_CONTACT_Y,
-            maxDistM: 0.35,
+            maxDistM: ANIM_SERVE_REACH_M,
             checkCapsuleLateral: false,
           },
         ];

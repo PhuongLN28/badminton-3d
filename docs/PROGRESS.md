@@ -34,6 +34,26 @@
 
 ---
 
+### Nâng cấp sau nghiệm thu Phase 9 — 2026-12-10
+
+Kế hoạch: `docs/update_phase/PHASE9_UPGRADE_PLAN.md`; lỗi: `docs/update_phase/PHASE9_ACCEPTANCE_FAILED.md`. Tag `phase-9-done` giữ nguyên, sửa nằm ở commit sau tag. Không thêm tính năng.
+
+| # | Mục | Kết quả |
+|---|---|---|
+| F1 | Draw call vượt ngân sách | ✅ `P9-U06` nay đếm cả pass đổ bóng (trước 91, đỏ; sau 77 < 80). Tắt `castShadow` ở tai, xương chậu/váy, cẳng tay, giày, dây đáy lưới (28 → 14 call đổ bóng). Đo GL thật trên Chrome, tắt debug: MENU 68, trong trận 74, đỉnh trong pha cầu 79. Bật `?debug=1`: 74 (MENU), 82–85 (trong trận, có thêm wireframe debug) |
+| F2 | `ears_down` kéo dài quá POINT_END | ✅ sửa code theo ROADMAP; `P9-U04` cập nhật (GAME_END, MATCH_END → `ears_idle`) |
+| F3 | Ngưỡng 0.35 m của clip `serve` | ✅ `ANIM_SERVE_REACH_M` trong `config.ts` (D-070) |
+| F4 | `delete dst.character` | ✅ gán trực tiếp, `PlayerSnapshot.character` nhận `null` |
+| F5 | Số ngoài `config.ts` | ⚠️ một phần: `ANIM_RUN_SPEED_RATIO_MIN` đã chuyển. Bảng kích thước hình học của `bear.ts`, `rabbit.ts`, `toonMaterial.ts` chưa gom (hoãn) |
+| F6 | AI nhảy smash theo nhân vật | ✅ D-071, cập nhật GAME_SPEC §8.2 |
+| F7 | File vượt 300 dòng | ⏸ hoãn: tách `plushKeyframes.ts` (861 dòng) và các file cũ để đợt sau |
+| F8 | Nguồn màu `earInner`, JSDoc | ✅ D-070 |
+
+Cổng: `npm run check` 66/66 file, 208/208 test; `npm run test:e2e` 27/27 (4.3 phút); `npm run build` xanh; `tests/fixtures` không đổi; 0 `console.error`.
+Lưu ý: đỉnh 79 call trong pha cầu chỉ còn dư 1 so với ngân sách 80, Phase 10 (giày, băng đầu, vợt, vật phẩm) phải đo lại trước khi thêm mesh.
+
+---
+
 ### Phase 9 — Nhân vật thú bông Minh và Lan — 2026-12-10
 
 **Đã làm**

@@ -78,9 +78,12 @@ describe('Ngân sách hình học nhân vật và cảnh trận đấu (GAME_SPE
 
       const sceneStats = measureRigGeometryStats(scene);
       console.log(
-        `P9-U06 Full Scene: meshes=${sceneStats.meshCount} tris=${sceneStats.triangleCount} drawCalls=${sceneStats.drawCalls}`,
+        `P9-U06 Full Scene: meshes=${sceneStats.meshCount} tris=${sceneStats.triangleCount} drawCalls=${sceneStats.drawCalls} shadowPass=${sceneStats.shadowPassCalls}`,
       );
 
+      // Real WebGLRenderer.info.render.calls includes the shadow-map pass when shadows are on,
+      // so the budget (GAME_SPEC §14) is checked against main pass + shadow pass, debug group included.
+      expect(sceneStats.drawCalls + sceneStats.shadowPassCalls).toBeLessThan(SCENE_MAX_DRAW_CALLS);
       expect(sceneStats.drawCalls).toBeLessThan(SCENE_MAX_DRAW_CALLS);
       expect(sceneStats.triangleCount).toBeLessThan(SCENE_MAX_TRIANGLES);
     } finally {

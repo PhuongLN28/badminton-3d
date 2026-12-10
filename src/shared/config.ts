@@ -1045,6 +1045,15 @@ export const ANIM_LUNGE_MIN_DIST_M = 0.75;
 /** Maximum stride playback speed ratio applied to running animations during sprint (dimensionless). */
 export const ANIM_RUN_SPEED_RATIO_MAX = 1.25;
 
+/** Lower bound of the run-clip playback speed ratio (dimensionless): slow jogging never plays slower than this. */
+export const ANIM_RUN_SPEED_RATIO_MIN = 0.35;
+
+/**
+ * Max distance (m) between the racket head (FK) and the serve contact point for the `serve` clip.
+ * GAME_SPEC §5.2 gives no hitbox radius for `serve` (auto-contact), so this is a test/animation tolerance (D-070).
+ */
+export const ANIM_SERVE_REACH_M = 0.35;
+
 // ---------------------------------------------------------------------------
 // Phase 9: Plush characters Minh and Lan, toon materials, ear & celebrate animations
 // ---------------------------------------------------------------------------

@@ -128,7 +128,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   const skirtMesh = new THREE.Mesh(skirtGeom, skirtMat);
   skirtMesh.name = 'LanSkirt';
   skirtMesh.position.set(0, -0.055, 0);
-  skirtMesh.castShadow = true;
+  skirtMesh.castShadow = false;
   pelvisPivot.add(skirtMesh);
 
   const tailGeom = new THREE.SphereGeometry(0.072, 12, 8);
@@ -178,7 +178,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   earL.position.set(0, 0.42, -0.115);
   const earLMesh = new THREE.Mesh(earLeftGeom, vertexToonMat);
   earLMesh.name = 'LanEarLeft';
-  earLMesh.castShadow = true;
+  earLMesh.castShadow = false;
   earL.add(earLMesh);
   headPivot.add(earL);
 
@@ -187,7 +187,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   earR.position.set(0, 0.42, 0.115);
   const earRMesh = new THREE.Mesh(earRightGeom, vertexToonMat);
   earRMesh.name = 'LanEarRight';
-  earRMesh.castShadow = true;
+  earRMesh.castShadow = false;
   earR.add(earRMesh);
   headPivot.add(earR);
 
@@ -223,7 +223,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
     shoulderPivot.add(elbowPivot);
 
     const forearmMesh = new THREE.Mesh(forearmMergedGeom, vertexToonMat);
-    forearmMesh.castShadow = true;
+    forearmMesh.castShadow = false;
     elbowPivot.add(forearmMesh);
 
     const handPivot = new THREE.Group();
@@ -290,7 +290,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
     kneePivot.add(footPivot);
 
     const shoeMesh = new THREE.Mesh(shoeMergedGeom, vertexToonMat);
-    shoeMesh.castShadow = true;
+    shoeMesh.castShadow = false;
     footPivot.add(shoeMesh);
 
     return { hipPivot, kneePivot };

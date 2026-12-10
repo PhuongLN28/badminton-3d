@@ -75,14 +75,14 @@ export function resolvePlayerAnimState(input: Readonly<AnimStateInput>): PlayerA
 /**
  * Pure mapping for the independent plush ear animation channel, per GAME_SPEC §15.14 (`P9-U04`):
  * - `RALLY` or active swing -> `ears_up` (alert/perked)
- * - Post-rally loss (`POINT_END` / `GAME_END` / `MATCH_END`) -> `ears_down` (drooped)
+ * - Rally lost, only while `POINT_END` lasts (ROADMAP `P9-U04`) -> `ears_down` (drooped)
  * - Everything else -> `ears_idle` (gentle wiggle)
  */
 export function resolveEarAnimState(input: Readonly<EarStateInput>): EarAnimState {
   if (input.swingPhase !== 'READY' || input.matchPhase === 'RALLY') {
     return 'ears_up';
   }
-  if (isPostRallyPhase(input.matchPhase) && input.outcome === 'lose') {
+  if (input.matchPhase === 'POINT_END' && input.outcome === 'lose') {
     return 'ears_down';
   }
   return 'ears_idle';

@@ -2,6 +2,7 @@ import {
   ANIM_CROSSFADE_S,
   ANIM_EAR_TRANSITION_RATE,
   ANIM_RUN_SPEED_RATIO_MAX,
+  ANIM_RUN_SPEED_RATIO_MIN,
   PLAYER_MAX_SPEED,
 } from '@shared/config';
 import type { CharacterId } from '@shared/types';
@@ -96,7 +97,7 @@ export function createAnimController(character?: CharacterId | null): AnimContro
         currentState === 'run_side_left' ||
         currentState === 'run_side_right';
       const speedRatio = isRun
-        ? Math.max(0.35, Math.min(ANIM_RUN_SPEED_RATIO_MAX, (vx < 0 ? -vx : vx) / PLAYER_MAX_SPEED))
+        ? Math.max(ANIM_RUN_SPEED_RATIO_MIN, Math.min(ANIM_RUN_SPEED_RATIO_MAX, (vx < 0 ? -vx : vx) / PLAYER_MAX_SPEED))
         : 1;
       stateElapsedS += dt * speedRatio;
     }

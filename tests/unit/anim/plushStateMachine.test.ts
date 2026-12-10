@@ -52,27 +52,20 @@ describe('Plush state machine: ear channel & character celebrations (P9-U04, P9-
       );
     }
 
-    // 3. Post-rally lose -> ears_down
-    for (const postPhase of ['POINT_END', 'GAME_END', 'MATCH_END'] as const) {
-      expect(
-        resolveEarAnimState({ matchPhase: postPhase, swingPhase: 'READY', outcome: 'lose' }),
-      ).toBe('ears_down');
-      expect(
-        resolveEarAnimState({ matchPhase: postPhase, swingPhase: 'READY', outcome: 'win' }),
-      ).toBe('ears_idle');
-      expect(
-        resolveEarAnimState({ matchPhase: postPhase, swingPhase: 'READY', outcome: null }),
-      ).toBe('ears_idle');
-    }
+    // 3. Lost rally -> ears_down only until POINT_END ends (ROADMAP: "đến hết POINT_END")
+    expect(
+      resolveEarAnimState({ matchPhase: 'POINT_END', swingPhase: 'READY', outcome: 'lose' }),
+    ).toBe('ears_down');
+    expect(
+      resolveEarAnimState({ matchPhase: 'POINT_END', swingPhase: 'READY', outcome: 'win' }),
+    ).toBe('ears_idle');
+    expect(
+      resolveEarAnimState({ matchPhase: 'POINT_END', swingPhase: 'READY', outcome: null }),
+    ).toBe('ears_idle');
 
-    // 4. All other non-rally phases with READY swing -> ears_idle
+    // 4. All other non-rally phases with READY swing (incl. GAME_END, MATCH_END) -> ears_idle
     for (const phase of allPhases) {
-      if (
-        phase === 'RALLY' ||
-        phase === 'POINT_END' ||
-        phase === 'GAME_END' ||
-        phase === 'MATCH_END'
-      ) {
+      if (phase === 'RALLY' || phase === 'POINT_END') {
         continue;
       }
       expect(resolveEarAnimState({ matchPhase: phase, swingPhase: 'READY', outcome: 'lose' })).toBe(

@@ -509,3 +509,24 @@
 - **Quyết định**: Chọn A theo mẫu màu PDF đã trình trong Implementation Plan.
 - **Hệ quả**: `src/shared/characters.ts` (`MINH_SPEC.jerseys`, `LAN_SPEC.jerseys`, `hudAccentHex`), `tests/unit/characters.test.ts` (`P9-U01`).
 - **Người duyệt**: người dùng (duyệt Implementation Plan Phase 9 trong chat ngày 2026-12-10).
+
+### D-070 — Dung sai chạm cầu của clip `serve` và nguồn màu `earInner` của Minh (nghiệm thu Phase 9, F3, F8) — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: GAME_SPEC §5.2 không cho bán kính hitbox cho kiểu `serve` (tự động chạm cầu), nên test `P9-U03` dùng ngưỡng 0.35 m đặt tay trong file test. Màu lót tai `earInner` của Minh (`#D5A77B`) không có trong spec, PDF hay D-069.
+- **Quyết định**: đưa ngưỡng vào `config.ts` là `ANIM_SERVE_REACH_M = 0.35` (giá trị không đổi, test đọc từ config); `#D5A77B` là màu lót tai của Minh do bản dựng chọn (tông giữa lông `#B07A4F` và mõm `#EBCDA6`), chưa có trong bản vẽ. `ANIM_RUN_SPEED_RATIO_MIN = 0.35` cũng chuyển từ `animController.ts` vào `config.ts`. Sửa JSDoc `getCharacterSpec` (không có hành vi mặc định).
+- **Hệ quả**: `src/shared/config.ts`, `animController.ts`, `tests/unit/anim/plushKeyframes.test.ts`, `src/shared/characters.ts`. Không đổi hành vi.
+- **Người duyệt**: người dùng (duyệt đợt nâng cấp sau nghiệm thu Phase 9, chat 2026-12-10).
+
+### D-071 — AI nhảy smash theo chiều cao nhân vật — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: từ Phase 9 `predictor.ts` tính độ cao điểm chạm khi nhảy là `overheadOffsetY(nhân vật) + AI_JUMP_APEX_HEIGHT_M` (Lan 2.72 m, Minh và nhân vật trung tính 2.85 m). GAME_SPEC §8.2 ghi cứng 2.85 m, D-059 chỉ nói về hitbox.
+- **Quyết định**: giữ hành vi (khớp hitbox thật của từng nhân vật), cập nhật GAME_SPEC §8.2.
+- **Hệ quả**: `docs/GAME_SPEC.md` §8.2. Không đổi code.
+- **Người duyệt**: người dùng (chat 2026-12-10).
+
+### D-072 — Bỏ đổ bóng ở chi tiết nhỏ và đo draw call có tính pass đổ bóng (nghiệm thu Phase 9, F1, F2) — 2026-12-10 — Trạng thái: Đã duyệt
+
+- **Bối cảnh**: `P9-U06` chỉ đếm 63 draw call, bỏ qua pass đổ bóng. Đo thật trên Chrome: 89 call (MENU) và 92–100 (trong trận) khi bật bóng, vượt ngân sách 80 của GAME_SPEC §14. Ngoài ra `resolveEarAnimState` giữ `ears_down` qua `GAME_END`, `MATCH_END` trong khi ROADMAP ghi "đến hết POINT_END".
+- **Quyết định**: (1) `measureRigGeometryStats` trả thêm `shadowPassCalls`; `P9-U06` yêu cầu `drawCalls + shadowPassCalls < 80` (cảnh có cả nhóm debug). (2) Tắt `castShadow` ở tai, xương chậu/váy, cẳng tay, giày của hai nhân vật và dây đáy lưới; giữ thân, đầu, cẳng chân, khung vợt, băng lưới, cột. Số call đổ bóng từ 28 xuống 14. (3) `ears_down` chỉ trong `POINT_END` theo ROADMAP; test `P9-U04` đổi cho khớp (GAME_END, MATCH_END → `ears_idle`).
+- **Hệ quả**: `geomUtil.ts`, `bear.ts`, `rabbit.ts`, `net.ts`, `stateMachine.ts`, `characterBudget.test.ts`, `plushStateMachine.test.ts`. Bóng của tai, tay, giày không còn trên sân (chỉ ảnh hưởng hình ảnh).
+- **Người duyệt**: người dùng (chat 2026-12-10).

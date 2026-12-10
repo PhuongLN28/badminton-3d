@@ -188,7 +188,7 @@ export function createNetGroup(maxAnisotropy: number): NetGroupHandle {
   const bottomCord = new THREE.Mesh(cordGeometry, cordMaterial);
   bottomCord.name = 'NetBottomCord';
   bottomCord.position.set(0, spec.bottomY + NET_CORD_HEIGHT / 2, 0);
-  bottomCord.castShadow = true;
+  bottomCord.castShadow = false;
   group.add(bottomCord);
 
   const postGeometry = new THREE.CylinderGeometry(

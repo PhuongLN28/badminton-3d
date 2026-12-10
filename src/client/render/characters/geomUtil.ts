@@ -12,6 +12,8 @@ export interface RigGeometryStats {
   readonly meshCount: number;
   readonly triangleCount: number;
   readonly drawCalls: number;
+  /** Extra draw calls issued by the shadow-map pass: visible meshes with `castShadow` (and lines are never shadow casters). */
+  readonly shadowPassCalls: number;
 }
 
 const colorScratch = new THREE.Color();
@@ -93,6 +95,7 @@ export function measureRigGeometryStats(root: THREE.Object3D): RigGeometryStats 
   let meshCount = 0;
   let triangleCount = 0;
   let drawCalls = 0;
+  let shadowPassCalls = 0;
 
   root.traverse((obj) => {
     if (!isObjectVisibleInHierarchy(obj)) {
@@ -105,12 +108,18 @@ export function measureRigGeometryStats(root: THREE.Object3D): RigGeometryStats 
       meshCount += 1;
       triangleCount += geometryTriangleCount(obj.geometry) * obj.count;
       drawCalls += materialDrawCalls(obj);
+      if (obj.castShadow) {
+        shadowPassCalls += materialDrawCalls(obj);
+      }
       return;
     }
     if (obj instanceof THREE.Mesh) {
       meshCount += 1;
       triangleCount += geometryTriangleCount(obj.geometry);
       drawCalls += materialDrawCalls(obj);
+      if (obj.castShadow) {
+        shadowPassCalls += materialDrawCalls(obj);
+      }
       return;
     }
     if (obj instanceof THREE.Line) {
@@ -118,5 +127,5 @@ export function measureRigGeometryStats(root: THREE.Object3D): RigGeometryStats 
     }
   });
 
-  return { meshCount, triangleCount, drawCalls };
+  return { meshCount, triangleCount, drawCalls, shadowPassCalls };
 }
