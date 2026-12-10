@@ -1,8 +1,15 @@
-import type { AudioContextStatus, CameraMode, PlayerIndex, ReadonlyVec3 } from '@shared/types';
+import type {
+  AudioContextStatus,
+  CameraMode,
+  PlayerIndex,
+  ReadonlyVec3,
+  ShuttleType,
+} from '@shared/types';
 import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
 import type { CharacterSelection } from './ui/characterStore';
+import type { EquipmentSelection } from './ui/equipmentStore';
 import { createMatchUi, type MatchUi, type MatchUiView } from './ui/matchUi';
 import type { GameSettings } from './ui/settingsStore';
 
@@ -21,9 +28,14 @@ export interface MatchBridge {
 export interface MatchBridgeOptions {
   initialSettings?: Readonly<GameSettings>;
   initialCharacters?: Readonly<CharacterSelection>;
+  initialEquipment?: Readonly<EquipmentSelection>;
   onSettingsChange?(next: GameSettings): void;
   onCharacterSelectionChange?(next: CharacterSelection): void;
+  onEquipmentSelectionChange?(next: EquipmentSelection): void;
   onCharactersApplied?(): void;
+  onPracticeModeChange?(active: boolean): void;
+  onPracticeShuttleChange?(shuttleType: ShuttleType): void;
+  onPracticeToss?(): void;
   onUiClick?(): void;
   getCameraMode?(): CameraMode;
 }
@@ -93,11 +105,26 @@ export function createMatchBridge(
     ...(options.initialCharacters !== undefined
       ? { initialCharacters: options.initialCharacters }
       : {}),
+    ...(options.initialEquipment !== undefined
+      ? { initialEquipment: options.initialEquipment }
+      : {}),
     ...(options.onSettingsChange !== undefined
       ? { onSettingsChange: options.onSettingsChange }
       : {}),
     ...(options.onCharacterSelectionChange !== undefined
       ? { onCharacterSelectionChange: options.onCharacterSelectionChange }
+      : {}),
+    ...(options.onEquipmentSelectionChange !== undefined
+      ? { onEquipmentSelectionChange: options.onEquipmentSelectionChange }
+      : {}),
+    ...(options.onPracticeModeChange !== undefined
+      ? { onPracticeModeChange: options.onPracticeModeChange }
+      : {}),
+    ...(options.onPracticeShuttleChange !== undefined
+      ? { onPracticeShuttleChange: options.onPracticeShuttleChange }
+      : {}),
+    ...(options.onPracticeToss !== undefined
+      ? { onPracticeToss: options.onPracticeToss }
       : {}),
     ...(options.onUiClick !== undefined ? { onUiClick: options.onUiClick } : {}),
     onStartPve: (choice) => {
@@ -108,6 +135,7 @@ export function createMatchBridge(
         gamesToWin: choice.gamesToWin,
         ...(choice.characters !== undefined ? { characters: choice.characters } : {}),
         ...(choice.jerseys !== undefined ? { jerseys: choice.jerseys } : {}),
+        ...(choice.equipment !== undefined ? { equipment: choice.equipment } : {}),
       });
       refresh();
     },
@@ -122,6 +150,7 @@ export function createMatchBridge(
         gamesToWin: choice.gamesToWin,
         ...(choice.characters !== undefined ? { characters: choice.characters } : {}),
         ...(choice.jerseys !== undefined ? { jerseys: choice.jerseys } : {}),
+        ...(choice.equipment !== undefined ? { equipment: choice.equipment } : {}),
       });
       refresh();
     },
@@ -158,6 +187,8 @@ export interface GlobalInputDeps {
   onTabHidden(): void;
   /** `C` pressed (not a key repeat, outside text inputs): toggle camera mode when allowed. */
   onToggleCamera?(): void;
+  /** `T` pressed (not a key repeat, outside text inputs): toss a practice shuttle in Practice mode. */
+  onPracticeToss?(): void;
 }
 
 /**
@@ -181,6 +212,8 @@ export function attachGlobalInput(deps: GlobalInputDeps): () => void {
       deps.onTogglePause();
     } else if (event.code === 'KeyC' && !event.repeat && !isTextEntryTarget(event.target)) {
       deps.onToggleCamera?.();
+    } else if (event.code === 'KeyT' && !event.repeat && !isTextEntryTarget(event.target)) {
+      deps.onPracticeToss?.();
     }
   };
   const onVisibilityChange = (): void => {
@@ -248,6 +281,10 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
       deps.afterControl();
     },
     setInput: (player, input, ticks) => host.setInput(player, input, ticks),
+    setEquipment: (player, eq) => {
+      host.setEquipment(player, eq);
+      deps.afterControl();
+    },
     ...(deps.getAudioState !== undefined ? { getAudioState: deps.getAudioState } : {}),
     ...(deps.getCameraMode !== undefined ? { getCameraMode: deps.getCameraMode } : {}),
   });

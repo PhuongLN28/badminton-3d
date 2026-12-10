@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sanitizeJerseyIndex } from '@shared/characters';
-import type { CharacterId } from '@shared/types';
+import { cloneEquipment, equipmentEquals } from '@shared/items/equipment';
+import type { CharacterId, Equipment } from '@shared/types';
 import { createAnimController, type AnimController } from '../anim/animController';
 import { copyPose, createZeroPose } from '../anim/keyframes';
 import { createBearRig } from '../render/characters/bear';
@@ -15,6 +16,7 @@ export interface CharacterPreview {
   readonly element: HTMLElement;
   setVisible(visible: boolean): void;
   setCharacter(character: CharacterId, jerseyIndex: number): void;
+  setEquipment(equipment?: Readonly<Equipment> | null): void;
   setAngle(angle: PreviewAngle, snap?: boolean): void;
   dispose(): void;
 }
@@ -55,6 +57,7 @@ export function createCharacterPreview(): CharacterPreview {
 
   let activeChar: CharacterId = 'minh';
   let activeJersey = 0;
+  let activeEquipment: Equipment | null = null;
   let rig: CharacterRigHandle | null = null;
   let anim: AnimController | null = null;
 
@@ -77,8 +80,8 @@ export function createCharacterPreview(): CharacterPreview {
     }
     rig =
       activeChar === 'lan'
-        ? createRabbitRig(1, activeJersey)
-        : createBearRig(1, activeJersey);
+        ? createRabbitRig(1, activeJersey, activeEquipment ?? undefined)
+        : createBearRig(1, activeJersey, activeEquipment ?? undefined);
     anim = createAnimController(activeChar);
     turntable.add(rig.group);
     rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
@@ -219,6 +222,9 @@ export function createCharacterPreview(): CharacterPreview {
   return {
     element,
     setVisible(nextVisible) {
+      if (nextVisible === visible && (!visible || (renderer !== null && renderer.domElement.parentNode === element))) {
+        return;
+      }
       visible = nextVisible;
       if (visible) {
         if (ensureInit()) {
@@ -240,6 +246,20 @@ export function createCharacterPreview(): CharacterPreview {
       }
       activeChar = character;
       activeJersey = cleanJersey;
+      if (initialized && !webglFailed) {
+        rebuildRig();
+        renderFrame(0);
+      }
+    },
+    setEquipment(equipment) {
+      const resolved = equipment ? cloneEquipment(equipment) : null;
+      const same =
+        (activeEquipment === null && resolved === null) ||
+        (activeEquipment !== null && resolved !== null && equipmentEquals(activeEquipment, resolved));
+      if (same && rig !== null) {
+        return;
+      }
+      activeEquipment = resolved;
       if (initialized && !webglFailed) {
         rebuildRig();
         renderFrame(0);

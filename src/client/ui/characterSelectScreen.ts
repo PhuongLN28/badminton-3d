@@ -1,14 +1,19 @@
 import { getCharacterSpec, otherCharacter } from '@shared/characters';
-import type { CharacterId, GameMode } from '@shared/types';
-import type { PreviewAngle } from './characterPreview';
+import type { CharacterId, Equipment, GameMode } from '@shared/types';
+import type { PreviewAngle, CharacterPreview } from './characterPreview';
 import { applyStatRow, createCharacterSelectView } from './characterSelectView';
 import type { CharacterSelection } from './characterStore';
 import { setText, setVisible } from './domUtil';
+import type { EquipmentSelection } from './equipmentStore';
 import { VI } from './i18n/vi';
 
 /** Character selection overlay (`data-testid="character-select-screen"`). */
 export interface CharacterSelectScreen {
-  open(mode: Extract<GameMode, 'pve' | 'local'>, selection: Readonly<CharacterSelection>): void;
+  open(
+    mode: Extract<GameMode, 'pve' | 'local'>,
+    selection: Readonly<CharacterSelection>,
+    equipment?: Readonly<EquipmentSelection>,
+  ): void;
   setVisible(visible: boolean): void;
   focusPrimary(): void;
   dispose(): void;
@@ -29,10 +34,13 @@ export function createCharacterSelectScreen(
   parent: HTMLElement,
   initial: Readonly<CharacterSelection>,
   callbacks: CharacterSelectCallbacks,
+  sharedPreview?: CharacterPreview,
 ): CharacterSelectScreen {
   let currentMode: Extract<GameMode, 'pve' | 'local'> = 'pve';
   let editingSlot: 0 | 1 = 0;
   let activeAngle: PreviewAngle = 'front';
+  let previewVisible = false;
+  let previewEquipment: Readonly<EquipmentSelection> | null = null;
   let current: CharacterSelection = {
     p1Character: initial.p1Character,
     p2Character: initial.p2Character,
@@ -88,7 +96,7 @@ export function createCharacterSelectScreen(
       callbacks.onUiClick?.();
       callbacks.onStart(cloneCurrent(), currentMode);
     },
-  });
+  }, sharedPreview);
 
   const refreshAngles = (): void => {
     for (const entry of view.angleButtons) {
@@ -145,16 +153,23 @@ export function createCharacterSelectScreen(
     }
 
     view.preview.setCharacter(activeChar, activeJersey);
+    const activeEq: Readonly<Equipment> | null = previewEquipment
+      ? editingSlot === 0
+        ? previewEquipment.p1[activeChar]
+        : previewEquipment.p2[activeChar]
+      : null;
+    view.preview.setEquipment(activeEq);
     refreshAngles();
   };
 
   syncUi();
 
   return {
-    open(mode, selection) {
+    open(mode, selection, equipment) {
       currentMode = mode;
       editingSlot = 0;
       activeAngle = 'front';
+      previewEquipment = equipment ?? null;
       current = {
         p1Character: selection.p1Character,
         p2Character: selection.p2Character,
@@ -165,12 +180,26 @@ export function createCharacterSelectScreen(
       syncUi();
     },
     setVisible(visible) {
+      if (visible === previewVisible) {
+        return;
+      }
+      previewVisible = visible;
       setVisible(view.root, visible);
-      view.preview.setVisible(visible);
+      if (visible) {
+        if (view.preview.element.parentNode !== view.previewMount) {
+          view.previewMount.appendChild(view.preview.element);
+        }
+        syncUi();
+        view.preview.setVisible(true);
+      } else if (view.preview.element.parentNode === view.previewMount) {
+        view.preview.setVisible(false);
+      }
     },
     focusPrimary: () => view.startBtn.focus(),
     dispose: () => {
-      view.preview.dispose();
+      if (view.ownsPreview) {
+        view.preview.dispose();
+      }
       view.root.remove();
     },
   };

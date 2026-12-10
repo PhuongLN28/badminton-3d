@@ -2,6 +2,7 @@ import type {
   AudioContextStatus,
   BadmintonTestHooks,
   CameraMode,
+  Equipment,
   InputFrame,
   MatchConfig,
   PlayerIndex,
@@ -42,6 +43,7 @@ export interface TestHooksContext {
   setInput?(player: PlayerIndex, input: Partial<InputFrame>, ticks?: number): void;
   getAudioState?(): AudioContextStatus;
   getCameraMode?(): CameraMode;
+  setEquipment?(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): void;
 }
 
 /** Warn (never throw) when a hook is called before the client runtime has wired its callback. */
@@ -116,6 +118,13 @@ export function installTestHooks(
     },
     getAudioState: () => context.getAudioState?.() ?? 'unavailable',
     getCameraMode: () => context.getCameraMode?.() ?? 'side',
+    setEquipment: (player: PlayerIndex, eq: Readonly<Partial<Equipment>>) => {
+      if (context.setEquipment === undefined) {
+        warnHookUnavailable('setEquipment');
+        return;
+      }
+      context.setEquipment(player, eq);
+    },
   };
 
   window.__BADMINTON__ = hooks;

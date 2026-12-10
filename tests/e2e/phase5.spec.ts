@@ -65,7 +65,8 @@ test.describe('Phase 5 — AI đối thủ (PvE) (e2e)', () => {
     await page.getByTestId('menu-points-5').click();
     await page.getByTestId('menu-difficulty-normal').click();
     await page.getByTestId('menu-pve').click();
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await page.getByTestId('equipment-start').click();
 
     // Skip the intro and the set-up: the 20 s (2400 ticks) below are all play, from the first AWAIT_SERVE.
     await page.evaluate((n) => window.__BADMINTON__!.step(n), TICKS_TO_AWAIT_SERVE);
@@ -106,7 +107,8 @@ test.describe('Phase 5 — AI đối thủ (PvE) (e2e)', () => {
     expect((await getState(page)).difficulty).toBe('hard');
 
     await page.getByTestId('menu-pve').click();
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await page.getByTestId('equipment-start').click();
     const firstMatch = await getState(page);
     expect(firstMatch.mode).toBe('pve');
     expect(firstMatch.difficulty).toBe('hard');
@@ -115,7 +117,8 @@ test.describe('Phase 5 — AI đối thủ (PvE) (e2e)', () => {
     await page.getByTestId('pause-to-menu').click();
     await page.getByTestId('menu-difficulty-normal').click();
     await page.getByTestId('menu-pve').click();
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await page.getByTestId('equipment-start').click();
     const secondMatch = await getState(page);
     expect(secondMatch.mode).toBe('pve');
     expect(secondMatch.difficulty).toBe('normal');

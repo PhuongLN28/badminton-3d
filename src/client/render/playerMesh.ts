@@ -84,14 +84,20 @@ export function createPlayerMesh(
   facing: 1 | -1,
   initialCharacter: CharacterId = playerIndex === 0 ? 'minh' : 'lan',
   initialJersey = 0,
+  initialEquipment?: Readonly<Equipment> | null,
 ): PlayerMeshHandle {
   const outerGroup = new THREE.Group();
   outerGroup.name = playerIndex === 0 ? 'Player1Root' : 'Player2Root';
 
   let activeChar: CharacterId = initialCharacter;
   let activeJersey = sanitizeJerseyIndex(activeChar, initialJersey);
-  let activeEquipment: Equipment | null = null;
-  let rig: CharacterRigHandle = buildRig(activeChar, facing, activeJersey);
+  let activeEquipment: Equipment | null = initialEquipment ? cloneEquipment(initialEquipment) : null;
+  let rig: CharacterRigHandle = buildRig(
+    activeChar,
+    facing,
+    activeJersey,
+    activeEquipment ?? undefined,
+  );
   let anim: AnimController = createAnimController(activeChar);
   outerGroup.add(rig.group);
   rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));

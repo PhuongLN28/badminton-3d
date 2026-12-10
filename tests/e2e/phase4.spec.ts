@@ -79,7 +79,8 @@ test.describe('Phase 4 — Luật, tính điểm, luồng trận, HUD (e2e)', ()
     await page.getByTestId('menu-points-5').click();
     await expect(page.getByTestId('menu-points-5')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('menu-local').click();
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await page.getByTestId('equipment-start').click();
 
     const intro = await getState(page);
     expect(intro.phase).toBe('MATCH_INTRO');

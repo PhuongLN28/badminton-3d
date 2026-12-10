@@ -6,7 +6,10 @@ import {
   DEFAULT_GAME_SPEED,
   DT,
   MAX_FRAME_DELTA,
+  PLAYER_MAX_SPEED,
+  SWING_WINDUP,
 } from '@shared/config';
+import { cloneEquipment, equipmentEquals } from '@shared/items/equipment';
 import { copyQuatOut, quatIdentity, slerpQuatOut } from '@shared/math/quat';
 import { copyOut, length, lerpOut, vec3 } from '@shared/math/vec3';
 import type { PhysicsConfig } from '@shared/physics/shuttle';
@@ -14,6 +17,7 @@ import { isInBounds } from '@shared/rules/rallyJudge';
 import type {
   CameraMode,
   CharacterId,
+  Equipment,
   MatchPhase,
   PlayerIndex,
   Quat,
@@ -49,6 +53,12 @@ import {
   type CharacterSelection,
 } from './ui/characterStore';
 import {
+  equipmentSelectionToMatchConfig,
+  loadEquipmentSelection,
+  saveEquipmentSelection,
+  type EquipmentSelection,
+} from './ui/equipmentStore';
+import {
   createDebugOverlay,
   type DebugOverlayData,
   type DebugOverlayShuttleData,
@@ -73,6 +83,8 @@ interface MutableVisualInput {
   shuttleHorizDistM: number;
   shuttleRelRightM: number;
   character: CharacterId | null;
+  swingWindupS: number;
+  maxSpeedMps: number;
 }
 
 function createVisualInput(facing: 1 | -1): MutableVisualInput {
@@ -90,6 +102,8 @@ function createVisualInput(facing: 1 | -1): MutableVisualInput {
     shuttleHorizDistM: 0,
     shuttleRelRightM: 0,
     character: null,
+    swingWindupS: SWING_WINDUP,
+    maxSpeedMps: PLAYER_MAX_SPEED,
   };
 }
 
@@ -119,6 +133,8 @@ function bootstrap(): void {
   const initialDebugVisible = urlDebug || savedSettings.debugEnabled;
   let currentSettings: GameSettings = { ...savedSettings };
   let currentCharacters: CharacterSelection = loadCharacterSelection();
+  let currentEquipment: EquipmentSelection = loadEquipmentSelection();
+  let practiceActive = false;
 
   const host = createSimHost();
   host.setGameSpeed(currentSettings.gameSpeed);
@@ -128,6 +144,11 @@ function bootstrap(): void {
   let flightElapsedS = 0;
 
   const initialAppearance = selectionToMatchConfig(currentCharacters, match.cfg.mode);
+  const initialEquipTuple = equipmentSelectionToMatchConfig(
+    currentEquipment,
+    initialAppearance.characters,
+    match.cfg.mode,
+  );
   const appliedChars: [CharacterId, CharacterId] = [
     initialAppearance.characters[0],
     initialAppearance.characters[1],
@@ -136,25 +157,51 @@ function bootstrap(): void {
     initialAppearance.jerseys[0],
     initialAppearance.jerseys[1],
   ];
+  const appliedEquipments: [Equipment, Equipment] = [
+    cloneEquipment(initialEquipTuple[0]),
+    cloneEquipment(initialEquipTuple[1]),
+  ];
 
   const arena = createArenaScene(container);
   arena.setShadowsEnabled(currentSettings.shadowsEnabled);
-  const p1Mesh = createPlayerMesh(0, 1, appliedChars[0], appliedJerseys[0]);
-  const p2Mesh = createPlayerMesh(1, -1, appliedChars[1], appliedJerseys[1]);
+  const p1Mesh = createPlayerMesh(0, 1, appliedChars[0], appliedJerseys[0], appliedEquipments[0]);
+  const p2Mesh = createPlayerMesh(1, -1, appliedChars[1], appliedJerseys[1], appliedEquipments[1]);
+
   const syncPlayerAppearances = (): void => {
     const desired =
       match.phase === 'MENU'
-        ? selectionToMatchConfig(currentCharacters, 'local')
+        ? selectionToMatchConfig(currentCharacters, practiceActive ? 'pve' : 'local')
         : { characters: match.cfg.characters, jerseys: match.cfg.jerseys };
-    if (appliedChars[0] !== desired.characters[0] || appliedJerseys[0] !== desired.jerseys[0]) {
-      p1Mesh.setAppearance(desired.characters[0], desired.jerseys[0]);
+    const storeEq =
+      match.phase === 'MENU'
+        ? equipmentSelectionToMatchConfig(
+            currentEquipment,
+            desired.characters,
+            practiceActive ? 'pve' : 'local',
+          )
+        : match.cfg.equipment;
+    const eq0 = match.phase === 'MENU' && rally.players[0].equipment !== null ? rally.players[0].equipment : storeEq[0];
+    const eq1 = match.phase === 'MENU' && rally.players[1].equipment !== null ? rally.players[1].equipment : storeEq[1];
+
+    if (
+      appliedChars[0] !== desired.characters[0] ||
+      appliedJerseys[0] !== desired.jerseys[0] ||
+      !equipmentEquals(appliedEquipments[0], eq0)
+    ) {
+      p1Mesh.setAppearance(desired.characters[0], desired.jerseys[0], eq0);
       appliedChars[0] = desired.characters[0];
       appliedJerseys[0] = desired.jerseys[0];
+      appliedEquipments[0] = cloneEquipment(eq0);
     }
-    if (appliedChars[1] !== desired.characters[1] || appliedJerseys[1] !== desired.jerseys[1]) {
-      p2Mesh.setAppearance(desired.characters[1], desired.jerseys[1]);
+    if (
+      appliedChars[1] !== desired.characters[1] ||
+      appliedJerseys[1] !== desired.jerseys[1] ||
+      !equipmentEquals(appliedEquipments[1], eq1)
+    ) {
+      p2Mesh.setAppearance(desired.characters[1], desired.jerseys[1], eq1);
       appliedChars[1] = desired.characters[1];
       appliedJerseys[1] = desired.jerseys[1];
+      appliedEquipments[1] = cloneEquipment(eq1);
     }
   };
   p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, rally.players[0].z);
@@ -209,7 +256,12 @@ function bootstrap(): void {
   let chaseSnapPending = true;
 
   const getActiveCameraMode = (): CameraMode =>
-    resolveEffectiveCameraMode(currentSettings.cameraMode, match.phase, match.cfg.mode);
+    resolveEffectiveCameraMode(
+      currentSettings.cameraMode,
+      match.phase,
+      match.cfg.mode,
+      practiceActive,
+    );
 
   const updateCameraImmediately = (snap: boolean): void => {
     const mode = getActiveCameraMode();
@@ -338,6 +390,7 @@ function bootstrap(): void {
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
     initialSettings: currentSettings,
     initialCharacters: currentCharacters,
+    initialEquipment: currentEquipment,
     getCameraMode: getActiveCameraMode,
     onUiClick: () => {
       audio.unlock();
@@ -348,8 +401,36 @@ function bootstrap(): void {
       saveCharacterSelection(currentCharacters);
       syncPlayerAppearances();
     },
+    onEquipmentSelectionChange: (next) => {
+      currentEquipment = next;
+      saveEquipmentSelection(currentEquipment);
+      syncPlayerAppearances();
+    },
     onCharactersApplied: () => {
       syncPlayerAppearances();
+    },
+    onPracticeModeChange: (active) => {
+      practiceActive = active;
+      if (active) {
+        const ch0 = currentCharacters.p1Character;
+        match.cfg.characters[0] = ch0;
+        host.setEquipment(0, currentEquipment.p1[ch0]);
+      } else {
+        host.setShuttleType('feather');
+        shuttleMesh.setShuttleType('feather');
+      }
+      syncPlayerAppearances();
+      syncCameraAndControls();
+      updateCameraImmediately(true);
+    },
+    onPracticeShuttleChange: (shuttleType) => {
+      host.setShuttleType(shuttleType);
+      shuttleMesh.setShuttleType(shuttleType);
+      refreshMatch();
+    },
+    onPracticeToss: () => {
+      launchToss(0);
+      refreshMatch();
     },
     onSettingsChange: (next) => {
       currentSettings = { ...next };
@@ -367,7 +448,8 @@ function bootstrap(): void {
   });
   let lastSyncedCamMode: CameraMode = getActiveCameraMode();
   const syncCameraAndControls = (): void => {
-    const profile = match.phase !== 'MENU' && match.cfg.mode === 'pve' ? 'pve' : 'local';
+    const profile =
+      practiceActive || (match.phase !== 'MENU' && match.cfg.mode === 'pve') ? 'pve' : 'local';
     keyboard.setProfile(profile);
     const activeCam = getActiveCameraMode();
     keyboard.setCameraMode(activeCam);
@@ -381,6 +463,7 @@ function bootstrap(): void {
   };
   const refreshMatch = (): void => {
     syncCameraAndControls();
+    syncPlayerAppearances();
     bridge.refresh();
   };
   syncCameraAndControls();
@@ -414,13 +497,14 @@ function bootstrap(): void {
       refreshMatch();
     },
     onToggleCamera: () => {
-      if (!canToggleCameraMode(match.phase, match.cfg.mode)) {
+      if (!canToggleCameraMode(match.phase, match.cfg.mode, practiceActive)) {
         return;
       }
       const nextPreferred = togglePreferredCameraMode(
         currentSettings.cameraMode,
         match.phase,
         match.cfg.mode,
+        practiceActive,
       );
       if (nextPreferred !== currentSettings.cameraMode) {
         currentSettings = { ...currentSettings, cameraMode: nextPreferred };
@@ -430,11 +514,26 @@ function bootstrap(): void {
         refreshMatch();
       }
     },
+    onPracticeToss: () => {
+      if (practiceActive && match.phase === 'MENU') {
+        launchToss(0);
+        refreshMatch();
+      }
+    },
   });
 
   const interpShuttlePos: Vec3 = vec3(0, 0, 0);
   const interpShuttleQuat: Quat = quatIdentity();
   const playerXPair: [number, number] = [rally.players[0].x, rally.players[1].x];
+  const windupPairScratch: [number, number] = [SWING_WINDUP, SWING_WINDUP];
+  const hitboxPlayersScratch: [
+    { x: number; y: number; z: number; facing: 1 | -1; hitboxScale: number },
+    { x: number; y: number; z: number; facing: 1 | -1; hitboxScale: number },
+  ] = [
+    { x: 0, y: 0, z: 0, facing: 1, hitboxScale: 1 },
+    { x: 0, y: 0, z: 0, facing: -1, hitboxScale: 1 },
+  ];
+  const hitboxInputScratch = { players: hitboxPlayersScratch, swings: rally.swings };
   const p1Vis = createVisualInput(1);
   const p2Vis = createVisualInput(-1);
   const hudShuttleData: DebugOverlayShuttleData = {
@@ -463,6 +562,7 @@ function bootstrap(): void {
     renderInfo: renderInfoScratch,
   };
   let lastRenderNowMs = 0;
+  let hasRenderedArenaOnce = false;
 
   const loop = new GameLoop({
     // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
@@ -480,7 +580,10 @@ function bootstrap(): void {
 
       playerXPair[0] = rally.players[0].x;
       playerXPair[1] = rally.players[1].x;
-      audio.handleEvents(events, playerXPair);
+      windupPairScratch[0] = rally.playerParams[0].swingWindupS;
+      windupPairScratch[1] = rally.playerParams[1].swingWindupS;
+      audio.handleEvents(events, playerXPair, windupPairScratch);
+      shuttleMesh.setShuttleType(shuttle.type);
 
       let rallyEndIsIn: boolean | null = null;
       for (const ev of events) {
@@ -556,6 +659,7 @@ function bootstrap(): void {
         copyQuatOut(shuttle.quat, interpShuttleQuat);
       }
       const shuttleVisible = shuttle.state !== 'idle' || held;
+      shuttleMesh.setShuttleType(shuttle.type);
       shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
 
       const nowMs = performance.now();
@@ -579,6 +683,8 @@ function bootstrap(): void {
       );
       p1Vis.shuttleRelRightM = (interpShuttlePos.z - p1InterpPos.z) * p1Curr.facing;
       p1Vis.character = appliedChars[0];
+      p1Vis.swingWindupS = rally.playerParams[0].swingWindupS;
+      p1Vis.maxSpeedMps = rally.playerParams[0].maxSpeed;
       p1Mesh.updateAnimation(
         p1Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -602,6 +708,8 @@ function bootstrap(): void {
       );
       p2Vis.shuttleRelRightM = (interpShuttlePos.z - p2InterpZ) * p2Curr.facing;
       p2Vis.character = appliedChars[1];
+      p2Vis.swingWindupS = rally.playerParams[1].swingWindupS;
+      p2Vis.maxSpeedMps = rally.playerParams[1].maxSpeed;
       p2Mesh.updateAnimation(
         p2Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -645,13 +753,26 @@ function bootstrap(): void {
         match.server,
         match.serveServerSide,
       );
-      hitboxDebug.update(rally);
+      hitboxPlayersScratch[0].x = p1Curr.x;
+      hitboxPlayersScratch[0].y = p1Curr.y;
+      hitboxPlayersScratch[0].z = p1Curr.z;
+      hitboxPlayersScratch[0].facing = p1Curr.facing;
+      hitboxPlayersScratch[0].hitboxScale = rally.playerParams[0].hitboxScale;
+      hitboxPlayersScratch[1].x = p2Curr.x;
+      hitboxPlayersScratch[1].y = p2Curr.y;
+      hitboxPlayersScratch[1].z = p2Curr.z;
+      hitboxPlayersScratch[1].facing = p2Curr.facing;
+      hitboxPlayersScratch[1].hitboxScale = rally.playerParams[1].hitboxScale;
+      hitboxDebug.update(hitboxInputScratch);
       if (!matchPaused) {
         shotPopup.update(clampedRenderDtS);
       }
       shuttleLabGui.setAutoReturn(rally.autoReturnEnabled);
 
-      arena.renderer.render(arena.scene, sideCamera.camera);
+      if (!hasRenderedArenaOnce || !bridge.ui.hasModalOverlay()) {
+        arena.renderer.render(arena.scene, sideCamera.camera);
+        hasRenderedArenaOnce = true;
+      }
 
       renderInfoScratch.calls = arena.renderer.info.render.calls;
       renderInfoScratch.triangles = arena.renderer.info.render.triangles;

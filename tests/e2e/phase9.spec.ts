@@ -93,7 +93,9 @@ test.describe('Phase 9 — Nhân vật thú bông Minh & Lan (e2e)', () => {
 
     await page.getByTestId('char-pick-lan').click();
     await expect(page.getByTestId('char-pick-lan')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await expect(page.getByTestId('equipment-screen')).toBeVisible();
+    await page.getByTestId('equipment-start').click();
 
     await page.evaluate((n) => window.__BADMINTON__!.step(n), TICKS_TO_AWAIT_SERVE);
     const state = await getState(page);

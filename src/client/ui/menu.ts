@@ -1,5 +1,11 @@
 import { DEFAULT_MATCH_CONFIG } from '@shared/config';
-import type { CharacterId, DifficultyPreset, GamesToWin, PointsToWin } from '@shared/types';
+import type {
+  CharacterId,
+  DifficultyPreset,
+  Equipment,
+  GamesToWin,
+  PointsToWin,
+} from '@shared/types';
 import { createEl, setVisible } from './domUtil';
 import { VI } from './i18n/vi';
 
@@ -13,6 +19,8 @@ export interface LocalMatchChoice {
   characters?: [CharacterId, CharacterId] | undefined;
   /** Optional selected jersey indices `[P1, P2]`. */
   jerseys?: [number, number] | undefined;
+  /** Optional selected equipment loadouts `[P1, P2]` (Phase 10). */
+  equipment?: [Equipment, Equipment] | undefined;
 }
 
 /** Options picked in the main menu for a PvE match against the AI bot. */
@@ -27,6 +35,8 @@ export interface PveMatchChoice {
   characters?: [CharacterId, CharacterId] | undefined;
   /** Optional selected jersey indices `[P1, P2]`. */
   jerseys?: [number, number] | undefined;
+  /** Optional selected equipment loadouts `[P1, P2]` (Phase 10). */
+  equipment?: [Equipment, Equipment] | undefined;
 }
 
 /** Actions emitted by the main menu. */
@@ -41,6 +51,8 @@ export interface MenuCallbacks {
   onChangeMatchRules?(choice: LocalMatchChoice): void;
   /** Called when "Chơi online" is clicked. */
   onOpenOnline?(): void;
+  /** Called when "Tập luyện" is clicked (Phase 10 Practice mode). */
+  onOpenPractice?(): void;
   /** Called when "Cài đặt" is clicked. */
   onOpenSettings?(): void;
   /** Called when "Hướng dẫn" is clicked. */
@@ -52,7 +64,7 @@ export interface MenuCallbacks {
   initialGamesToWin?: GamesToWin;
 }
 
-export type MenuFocusTarget = 'online' | 'settings' | 'guide' | 'pve' | 'local';
+export type MenuFocusTarget = 'online' | 'practice' | 'settings' | 'guide' | 'pve' | 'local';
 
 /** Main menu (`data-testid="menu"`): PvE, local, online, settings, guide, and pickers. */
 export interface Menu {
@@ -230,6 +242,17 @@ export function createMenu(
     resolved.onOpenOnline?.();
   });
 
+  const openPractice = createEl('button', 'match-btn', 'menu-practice');
+  openPractice.type = 'button';
+  openPractice.textContent = VI.menu.practice;
+  openPractice.addEventListener('click', () => {
+    resolved.onUiClick?.();
+    resolved.onOpenPractice?.();
+  });
+
+  const secondaryPracticeRow = createEl('div', 'menu-row');
+  secondaryPracticeRow.append(openPractice, openOnline);
+
   const secondaryRow = createEl('div', 'menu-row');
   const openSettings = createEl('button', 'match-btn match-btn--choice', 'menu-settings');
   openSettings.type = 'button';
@@ -248,7 +271,7 @@ export function createMenu(
   });
   secondaryRow.append(openSettings, openGuide);
 
-  actions.append(startPve, startLocal, openOnline, secondaryRow);
+  actions.append(startPve, startLocal, secondaryPracticeRow, secondaryRow);
 
   const hint = createEl('p', 'match-hint');
   hint.append(VI.menu.controlsP1, document.createElement('br'), VI.menu.controlsP2);
@@ -275,6 +298,9 @@ export function createMenu(
     switch (target) {
       case 'online':
         openOnline.focus();
+        break;
+      case 'practice':
+        openPractice.focus();
         break;
       case 'settings':
         openSettings.focus();

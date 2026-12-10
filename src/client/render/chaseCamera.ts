@@ -153,17 +153,22 @@ export function stepChaseCameraPose(
 }
 
 /** Whether pressing `C` may switch between `'chase'` and `'side'` in the current match state. */
-export function canToggleCameraMode(phase: MatchPhase, mode: GameMode): boolean {
-  return phase !== 'MENU' && mode !== 'local';
+export function canToggleCameraMode(
+  phase: MatchPhase,
+  mode: GameMode,
+  practiceActive = false,
+): boolean {
+  return (phase !== 'MENU' || practiceActive) && mode !== 'local';
 }
 
-/** Resolve active gameplay camera mode (`MENU` and `local` 2P are locked to `'side'`, D-056/D-057). */
+/** Resolve active gameplay camera mode (`MENU` outside Practice and `local` 2P are locked to `'side'`, D-056/D-057). */
 export function resolveEffectiveCameraMode(
   preferred: CameraMode,
   phase: MatchPhase,
   mode: GameMode,
+  practiceActive = false,
 ): CameraMode {
-  return canToggleCameraMode(phase, mode) ? preferred : 'side';
+  return canToggleCameraMode(phase, mode, practiceActive) ? preferred : 'side';
 }
 
 /** Toggle user camera preference when allowed; otherwise return `preferred` unchanged. */
@@ -171,8 +176,9 @@ export function togglePreferredCameraMode(
   preferred: CameraMode,
   phase: MatchPhase,
   mode: GameMode,
+  practiceActive = false,
 ): CameraMode {
-  if (!canToggleCameraMode(phase, mode)) {
+  if (!canToggleCameraMode(phase, mode, practiceActive)) {
     return preferred;
   }
   return preferred === 'chase' ? 'side' : 'chase';

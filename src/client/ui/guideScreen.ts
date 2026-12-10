@@ -98,7 +98,28 @@ export function createGuideScreen(
   p1.textContent = VI.guide.timingTip;
   const p2 = document.createElement('p');
   p2.textContent = VI.guide.aimTip;
-  tips.append(p1, p2);
+  const p3 = document.createElement('p');
+  p3.textContent = VI.guide.staminaTip;
+  const p4 = document.createElement('p');
+  p4.textContent = VI.guide.shuttleTip;
+  tips.append(p1, p2, p3, p4);
+
+  const equipHeading = createEl('div', 'menu-caption');
+  equipHeading.textContent = VI.guide.equipmentTitle;
+  const equipList = createEl('ul', 'guide-shots');
+  const equipKeys: readonly (keyof typeof VI.guide.equipmentTips)[] = [
+    'light_breeze',
+    'thunder',
+    'feather_light',
+    'speed_shoes',
+    'jump_shoes',
+    'endurance_band',
+  ];
+  for (const key of equipKeys) {
+    const li = document.createElement('li');
+    li.textContent = VI.guide.equipmentTips[key];
+    equipList.appendChild(li);
+  }
 
   const backBtn = createEl('button', 'match-btn match-btn--primary', 'guide-back');
   backBtn.type = 'button';
@@ -108,7 +129,17 @@ export function createGuideScreen(
     callbacks.onBack();
   });
 
-  panel.append(title, controlsHeading, table, shotsHeading, shotList, tips, backBtn);
+  panel.append(
+    title,
+    controlsHeading,
+    table,
+    shotsHeading,
+    shotList,
+    equipHeading,
+    equipList,
+    tips,
+    backBtn,
+  );
   root.appendChild(panel);
   parent.appendChild(root);
 

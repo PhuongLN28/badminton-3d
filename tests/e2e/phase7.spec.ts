@@ -107,7 +107,8 @@ test.describe('Phase 7 — Mô phỏng 3D: di chuyển 2 chiều, cầu bay 3D, 
 
     await page.getByTestId('menu-points-5').click();
     await page.getByTestId('menu-local').click();
-    await page.getByTestId('character-select-start').click();
+    await page.getByTestId('character-select-next').click();
+    await page.getByTestId('equipment-start').click();
     await page.evaluate((n) => window.__BADMINTON__!.step(n), TICKS_TO_AWAIT_SERVE);
     const awaitServe = await getState(page);
     expect(awaitServe.phase).toBe('AWAIT_SERVE');

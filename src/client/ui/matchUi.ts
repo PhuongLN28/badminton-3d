@@ -8,8 +8,10 @@ import type {
   MatchPhase,
   MatchStats,
   PlayerIndex,
+  ShuttleType,
   SimEvent,
 } from '@shared/types';
+import { createCharacterPreview } from './characterPreview';
 import { createCharacterSelectScreen } from './characterSelectScreen';
 import {
   loadCharacterSelection,
@@ -18,6 +20,14 @@ import {
   type CharacterSelection,
 } from './characterStore';
 import { createEl, fillTemplate, formatScorePair, playerLabel } from './domUtil';
+import { createEquipmentScreen } from './equipmentScreen';
+import {
+  equipmentSelectionToMatchConfig,
+  loadEquipmentSelection,
+  saveEquipmentSelection,
+  sanitizeEquipmentSelection,
+  type EquipmentSelection,
+} from './equipmentStore';
 import { createGuideScreen } from './guideScreen';
 import { createHud } from './hud';
 import { VI } from './i18n/vi';
@@ -29,6 +39,7 @@ import {
 } from './menu';
 import { createOnlineScreen } from './onlineScreen';
 import { createPauseMenu } from './pauseMenu';
+import { createPracticeToolbar } from './practiceToolbar';
 import { createResultScreen } from './resultScreen';
 import { createSettingsScreen } from './settingsScreen';
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from './settingsStore';
@@ -74,10 +85,15 @@ export interface MatchUiView {
 export interface MatchUiCallbacks {
   initialSettings?: Readonly<GameSettings>;
   initialCharacters?: Readonly<CharacterSelection>;
+  initialEquipment?: Readonly<EquipmentSelection>;
   onStartPve?(choice: PveMatchChoice): void;
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
   onStartLocal(choice: LocalMatchChoice): void;
   onCharacterSelectionChange?(next: CharacterSelection): void;
+  onEquipmentSelectionChange?(next: EquipmentSelection): void;
+  onPracticeModeChange?(active: boolean): void;
+  onPracticeShuttleChange?(shuttleType: ShuttleType): void;
+  onPracticeToss?(): void;
   onResume(): void;
   onRestart(): void;
   onQuitToMenu(): void;
@@ -86,7 +102,14 @@ export interface MatchUiCallbacks {
   onUiClick?(): void;
 }
 
-type MenuSubScreen = 'main' | 'settings' | 'guide' | 'online' | 'characterSelect';
+type MenuSubScreen =
+  | 'main'
+  | 'settings'
+  | 'guide'
+  | 'online'
+  | 'characterSelect'
+  | 'equipment'
+  | 'practice';
 
 /** Match UI: menu, sub-screens (settings/guide/online), HUD, pause menu and result screen. */
 export interface MatchUi {
@@ -94,6 +117,8 @@ export interface MatchUi {
   syncSettings(settings: Readonly<GameSettings>): void;
   /** Close any open MENU sub-screen on Escape; returns `true` if one was closed. */
   closeSubScreenOnEscape(): boolean;
+  /** Whether a full-screen MENU modal dialog currently covers the viewport. */
+  hasModalOverlay(): boolean;
   onEvents(events: readonly SimEvent[]): void;
   update(dtS: number): void;
   dispose(): void;
@@ -128,8 +153,13 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
         p2Jerseys: { ...callbacks.initialCharacters.p2Jerseys },
       }
     : loadCharacterSelection();
+  let currentEquipSelection: EquipmentSelection = callbacks.initialEquipment
+    ? sanitizeEquipmentSelection(callbacks.initialEquipment)
+    : loadEquipmentSelection();
+  let pendingMode: Extract<GameMode, 'pve' | 'local'> = 'pve';
   let pendingPveChoice: PveMatchChoice | null = null;
   let pendingLocalChoice: LocalMatchChoice | null = null;
+  let practiceShuttle: ShuttleType = 'feather';
   let subScreen: MenuSubScreen = 'main';
   let lastOpener: MenuFocusTarget = 'pve';
   let latestPhase: MatchPhase = 'MENU';
@@ -149,7 +179,19 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       lastOpener = opener;
     }
     const wasSub = subScreen !== 'main';
+    const wasPractice = subScreen === 'practice';
     subScreen = next;
+    if (next === 'practice' && !wasPractice) {
+      practiceShuttle = 'feather';
+      practiceToolbar.setShuttleType('feather');
+      callbacks.onPracticeShuttleChange?.('feather');
+      callbacks.onPracticeModeChange?.(true);
+    } else if (next !== 'practice' && wasPractice) {
+      practiceShuttle = 'feather';
+      practiceToolbar.setShuttleType('feather');
+      callbacks.onPracticeShuttleChange?.('feather');
+      callbacks.onPracticeModeChange?.(false);
+    }
     syncSubScreens();
     if (next === 'settings') {
       settingsScreen.focusPrimary();
@@ -159,6 +201,10 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       onlineScreen.focusPrimary();
     } else if (next === 'characterSelect') {
       characterSelectScreen.focusPrimary();
+    } else if (next === 'equipment') {
+      equipmentScreen.focusPrimary();
+    } else if (next === 'practice') {
+      practiceToolbar.focusPrimary();
     } else if (wasSub && latestPhase === 'MENU') {
       menu.focusTarget(lastOpener);
     }
@@ -168,15 +214,17 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     initialPointsToWin: currentSettings.pointsToWin,
     initialGamesToWin: currentSettings.gamesToWin,
     onStartLocal: (choice) => {
+      pendingMode = 'local';
       pendingLocalChoice = choice;
       pendingPveChoice = null;
-      characterSelectScreen.open('local', currentCharSelection);
+      characterSelectScreen.open('local', currentCharSelection, currentEquipSelection);
       setSubScreen('characterSelect', 'local');
     },
     onStartPve: (choice) => {
+      pendingMode = 'pve';
       pendingPveChoice = choice;
       pendingLocalChoice = null;
-      characterSelectScreen.open('pve', currentCharSelection);
+      characterSelectScreen.open('pve', currentCharSelection, currentEquipSelection);
       setSubScreen('characterSelect', 'pve');
     },
     onSelectDifficulty: (difficulty) => callbacks.onSelectDifficulty?.(difficulty),
@@ -189,6 +237,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       settingsScreen.sync(currentSettings);
       callbacks.onSettingsChange?.(currentSettings);
     },
+    onOpenPractice: () => setSubScreen('practice', 'practice'),
     onOpenOnline: () => setSubScreen('online', 'online'),
     onOpenSettings: () => setSubScreen('settings', 'settings'),
     onOpenGuide: () => setSubScreen('guide', 'guide'),
@@ -215,6 +264,8 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     onUiClick: clickSfx,
   });
 
+  const sharedPreview = createCharacterPreview();
+
   const characterSelectScreen = createCharacterSelectScreen(ui, currentCharSelection, {
     onSelectionChange: (next) => {
       currentCharSelection = next;
@@ -222,17 +273,54 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       callbacks.onCharacterSelectionChange?.(currentCharSelection);
     },
     onStart: (next, mode) => {
+      pendingMode = mode;
       currentCharSelection = next;
       saveCharacterSelection(currentCharSelection);
       callbacks.onCharacterSelectionChange?.(currentCharSelection);
-      const matchCharCfg = selectionToMatchConfig(currentCharSelection, mode);
-      if (mode === 'pve' && pendingPveChoice !== null) {
-        callbacks.onStartPve?.({ ...pendingPveChoice, ...matchCharCfg });
-      } else if (pendingLocalChoice !== null) {
-        callbacks.onStartLocal({ ...pendingLocalChoice, ...matchCharCfg });
-      }
+      equipmentScreen.open(mode, currentCharSelection, currentEquipSelection);
+      setSubScreen('equipment');
     },
     onBack: () => setSubScreen('main'),
+    onUiClick: clickSfx,
+  }, sharedPreview);
+
+  const equipmentScreen = createEquipmentScreen(ui, currentEquipSelection, {
+    onSelectionChange: (next) => {
+      currentEquipSelection = next;
+      saveEquipmentSelection(currentEquipSelection);
+      callbacks.onEquipmentSelectionChange?.(currentEquipSelection);
+    },
+    onStart: (next, mode) => {
+      currentEquipSelection = next;
+      saveEquipmentSelection(currentEquipSelection);
+      callbacks.onEquipmentSelectionChange?.(currentEquipSelection);
+      const matchCharCfg = selectionToMatchConfig(currentCharSelection, mode);
+      const matchEquipCfg = equipmentSelectionToMatchConfig(
+        currentEquipSelection,
+        matchCharCfg.characters,
+        mode,
+      );
+      if (mode === 'pve' && pendingPveChoice !== null) {
+        callbacks.onStartPve?.({ ...pendingPveChoice, ...matchCharCfg, equipment: matchEquipCfg });
+      } else if (pendingLocalChoice !== null) {
+        callbacks.onStartLocal({ ...pendingLocalChoice, ...matchCharCfg, equipment: matchEquipCfg });
+      }
+    },
+    onBack: () => {
+      characterSelectScreen.open(pendingMode, currentCharSelection, currentEquipSelection);
+      setSubScreen('characterSelect');
+    },
+    onUiClick: clickSfx,
+  }, sharedPreview);
+
+  const practiceToolbar = createPracticeToolbar(ui, {
+    onSelectShuttle: (type) => {
+      practiceShuttle = type;
+      practiceToolbar.setShuttleType(type);
+      callbacks.onPracticeShuttleChange?.(type);
+    },
+    onToss: () => callbacks.onPracticeToss?.(),
+    onBackToMenu: () => setSubScreen('main'),
     onUiClick: clickSfx,
   });
 
@@ -269,6 +357,9 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     guideScreen.setVisible(inMenu && subScreen === 'guide');
     onlineScreen.setVisible(inMenu && subScreen === 'online');
     characterSelectScreen.setVisible(inMenu && subScreen === 'characterSelect');
+    equipmentScreen.setVisible(inMenu && subScreen === 'equipment');
+    practiceToolbar.setVisible(inMenu && subScreen === 'practice');
+    practiceToolbar.setShuttleType(practiceShuttle);
   }
 
   let prevPhase: MatchPhase | null = null;
@@ -385,6 +476,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     sync,
     syncSettings,
     closeSubScreenOnEscape,
+    hasModalOverlay: () => latestPhase === 'MENU' && subScreen !== 'main' && subScreen !== 'practice',
     onEvents,
     update: (dtS) => hud.tick(dtS),
     dispose: () => {
@@ -393,6 +485,9 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       guideScreen.dispose();
       onlineScreen.dispose();
       characterSelectScreen.dispose();
+      equipmentScreen.dispose();
+      sharedPreview.dispose();
+      practiceToolbar.dispose();
       hud.dispose();
       pauseMenu.dispose();
       result.dispose();

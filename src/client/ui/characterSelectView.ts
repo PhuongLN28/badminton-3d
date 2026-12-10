@@ -19,7 +19,9 @@ export interface CharacterSelectView {
   readonly slotP1Btn: HTMLButtonElement;
   readonly slotP2Btn: HTMLButtonElement;
   readonly botNote: HTMLElement;
+  readonly previewMount: HTMLElement;
   readonly preview: CharacterPreview;
+  readonly ownsPreview: boolean;
   readonly angleButtons: readonly { readonly angle: PreviewAngle; readonly btn: HTMLButtonElement }[];
   readonly charButtons: readonly { readonly id: CharacterId; readonly btn: HTMLButtonElement }[];
   readonly bio: HTMLElement;
@@ -63,6 +65,7 @@ export function applyStatRow(row: StatRowWidgets, score: number, accentHex: stri
 export function createCharacterSelectView(
   parent: HTMLElement,
   handlers: CharacterSelectViewHandlers,
+  sharedPreview?: CharacterPreview,
 ): CharacterSelectView {
   const root = createEl('div', 'match-overlay', 'character-select-screen');
   root.hidden = true;
@@ -92,7 +95,10 @@ export function createCharacterSelectView(
 
   // Left: 3D Turnaround preview + front/side/back buttons
   const leftCol = createEl('div', 'char-preview-col');
-  const preview = createCharacterPreview();
+  const previewMount = createEl('div', 'char-preview-mount');
+  const ownsPreview = sharedPreview === undefined;
+  const preview = sharedPreview ?? createCharacterPreview();
+  previewMount.appendChild(preview.element);
   const angleRow = createEl('div', 'menu-row char-angle-row');
   const angleSpecs: readonly { angle: PreviewAngle; testId: string; label: string }[] = [
     { angle: 'front', testId: 'preview-angle-front', label: VI.characterSelect.angleFront },
@@ -110,7 +116,7 @@ export function createCharacterSelectView(
   }
   const dragHint = createEl('div', 'char-drag-hint');
   dragHint.textContent = VI.characterSelect.dragHint;
-  leftCol.append(preview.element, angleRow, dragHint);
+  leftCol.append(previewMount, angleRow, dragHint);
 
   // Right: Character cards, bio, stats, jersey swatches
   const rightCol = createEl('div', 'char-details-col');
@@ -162,10 +168,10 @@ export function createCharacterSelectView(
   const startBtn = createEl(
     'button',
     'match-btn match-btn--primary match-btn--choice',
-    'character-select-start',
+    'character-select-next',
   );
   startBtn.type = 'button';
-  startBtn.textContent = VI.characterSelect.start;
+  startBtn.textContent = VI.characterSelect.next;
   startBtn.addEventListener('click', () => handlers.onStart());
   actions.append(backBtn, startBtn);
 
@@ -180,7 +186,9 @@ export function createCharacterSelectView(
     slotP1Btn,
     slotP2Btn,
     botNote,
+    previewMount,
     preview,
+    ownsPreview,
     angleButtons,
     charButtons,
     bio,
