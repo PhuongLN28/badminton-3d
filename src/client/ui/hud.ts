@@ -1,5 +1,5 @@
 import { RALLY_POPUP_DURATION_S, STAMINA_MAX, STAMINA_SPRINT_RESUME } from '@shared/config';
-import type { CameraMode, GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
+import type { CameraMode, CharacterId, GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
 import {
   createEl,
   fillTemplate,
@@ -27,6 +27,8 @@ export interface HudView {
   stamina?: readonly [number, number] | undefined;
   /** Active camera mode displayed in the HUD badge. */
   cameraMode?: CameraMode | undefined;
+  /** Active character ids `[P1, P2]`. */
+  characters?: readonly [CharacterId, CharacterId] | undefined;
 }
 
 /** In-match HUD: scoreboard, server marker, rally end popup and phase banner (GAME_SPEC §7.2, §11). */
@@ -130,6 +132,8 @@ export function createHud(parent: HTMLElement): Hud {
 
   // Last written values, compared before each write so a per-step sync stays cheap.
   let lastMode: GameMode = 'local';
+  let lastLabel0 = '';
+  let lastLabel1 = '';
   let lastScore0 = 0;
   let lastScore1 = 0;
   let lastGames0 = 0;
@@ -154,11 +158,31 @@ export function createHud(parent: HTMLElement): Hud {
     return Math.round(clamped * 1000);
   };
 
+  const formatSideLabel = (
+    idx: PlayerIndex,
+    mode: GameMode,
+    charId: CharacterId | undefined,
+  ): string => {
+    const base = playerLabel(idx, mode);
+    if (!charId) return base;
+    const charName = charId === 'minh' ? VI.characterSelect.minhName : VI.characterSelect.lanName;
+    return `${base} · ${charName}`;
+  };
+
   const update = (view: HudView): void => {
     const mode = view.mode ?? 'local';
     if (mode !== lastMode) {
       lastMode = mode;
-      setText(sides[1].name, playerLabel(1, mode));
+    }
+    const label0 = formatSideLabel(0, mode, view.characters?.[0]);
+    if (label0 !== lastLabel0) {
+      lastLabel0 = label0;
+      setText(sides[0].name, label0);
+    }
+    const label1 = formatSideLabel(1, mode, view.characters?.[1]);
+    if (label1 !== lastLabel1) {
+      lastLabel1 = label1;
+      setText(sides[1].name, label1);
     }
     if (view.score[0] !== lastScore0) {
       lastScore0 = view.score[0];

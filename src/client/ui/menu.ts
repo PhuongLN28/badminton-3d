@@ -1,5 +1,5 @@
 import { DEFAULT_MATCH_CONFIG } from '@shared/config';
-import type { DifficultyPreset, GamesToWin, PointsToWin } from '@shared/types';
+import type { CharacterId, DifficultyPreset, GamesToWin, PointsToWin } from '@shared/types';
 import { createEl, setVisible } from './domUtil';
 import { VI } from './i18n/vi';
 
@@ -9,6 +9,10 @@ export interface LocalMatchChoice {
   pointsToWin: PointsToWin;
   /** Games needed to win the match (games). */
   gamesToWin: GamesToWin;
+  /** Optional selected characters `[P1, P2]`. */
+  characters?: [CharacterId, CharacterId] | undefined;
+  /** Optional selected jersey indices `[P1, P2]`. */
+  jerseys?: [number, number] | undefined;
 }
 
 /** Options picked in the main menu for a PvE match against the AI bot. */
@@ -19,6 +23,10 @@ export interface PveMatchChoice {
   pointsToWin: PointsToWin;
   /** Games needed to win the match (games). */
   gamesToWin: GamesToWin;
+  /** Optional selected characters `[P1, P2]`. */
+  characters?: [CharacterId, CharacterId] | undefined;
+  /** Optional selected jersey indices `[P1, P2]`. */
+  jerseys?: [number, number] | undefined;
 }
 
 /** Actions emitted by the main menu. */
@@ -44,7 +52,7 @@ export interface MenuCallbacks {
   initialGamesToWin?: GamesToWin;
 }
 
-export type MenuFocusTarget = 'online' | 'settings' | 'guide' | 'pve';
+export type MenuFocusTarget = 'online' | 'settings' | 'guide' | 'pve' | 'local';
 
 /** Main menu (`data-testid="menu"`): PvE, local, online, settings, guide, and pickers. */
 export interface Menu {
@@ -273,6 +281,9 @@ export function createMenu(
         break;
       case 'guide':
         openGuide.focus();
+        break;
+      case 'local':
+        startLocal.focus();
         break;
       case 'pve':
       default:

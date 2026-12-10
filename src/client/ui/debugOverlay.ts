@@ -19,6 +19,12 @@ export interface DebugOverlaySwingData {
   kind: SwingKind | null;
 }
 
+/** Renderer draw-call and triangle telemetry displayed in `?debug=1`. */
+export interface DebugRenderInfo {
+  readonly calls: number;
+  readonly triangles: number;
+}
+
 /** Telemetry fields rendered by the debug overlay. */
 export interface DebugOverlayData {
   tick: number;
@@ -33,6 +39,8 @@ export interface DebugOverlayData {
   aiPlan?: Readonly<BotDebugPlan> | null | undefined;
   /** Active camera mode shown in the debug overlay. */
   cameraMode?: CameraMode | undefined;
+  /** Latest WebGL render draw calls and triangle count. */
+  renderInfo?: Readonly<DebugRenderInfo> | undefined;
 }
 
 /** "<phase> · <kind>" text of a swing; the kind is omitted while READY. Runs only when the swing changes. */
@@ -128,6 +136,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   const swingP2Val = createRow(VI.debug.swingP2Label, 'debug-swing-p2', VI.debug.swingNone);
   const aiPlanVal = createRow(VI.debug.aiPlanLabel, 'debug-ai-plan', VI.debug.aiNone);
   const cameraVal = createRow(VI.debug.cameraLabel, 'debug-camera', VI.debug.cameraSide);
+  const renderInfoVal = createRow(VI.debug.renderInfoLabel, 'debug-render-info', '—');
 
   container.appendChild(root);
 
@@ -149,6 +158,7 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
   let lastSwingP2Kind: SwingKind | null = null;
   let lastAiPlan: string = VI.debug.aiNone;
   let lastCameraMode = '';
+  let lastRenderInfo = '';
 
   const setVisible = (nextVisible: boolean): void => {
     visible = nextVisible;
@@ -287,6 +297,14 @@ export function createDebugOverlay(container: HTMLElement, initialVisible: boole
     if (nextCam !== lastCameraMode) {
       lastCameraMode = nextCam;
       cameraVal.textContent = nextCam;
+    }
+
+    const nextRender = data.renderInfo
+      ? `${data.renderInfo.calls} calls · ${(data.renderInfo.triangles / 1000).toFixed(1)}k tris`
+      : '—';
+    if (nextRender !== lastRenderInfo) {
+      lastRenderInfo = nextRender;
+      renderInfoVal.textContent = nextRender;
     }
   };
 

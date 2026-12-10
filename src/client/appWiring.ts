@@ -2,6 +2,7 @@ import type { AudioContextStatus, CameraMode, PlayerIndex, ReadonlyVec3 } from '
 import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
+import type { CharacterSelection } from './ui/characterStore';
 import { createMatchUi, type MatchUi, type MatchUiView } from './ui/matchUi';
 import type { GameSettings } from './ui/settingsStore';
 
@@ -19,7 +20,10 @@ export interface MatchBridge {
 /** Optional settings and SFX callbacks passed to `createMatchBridge`. */
 export interface MatchBridgeOptions {
   initialSettings?: Readonly<GameSettings>;
+  initialCharacters?: Readonly<CharacterSelection>;
   onSettingsChange?(next: GameSettings): void;
+  onCharacterSelectionChange?(next: CharacterSelection): void;
+  onCharactersApplied?(): void;
   onUiClick?(): void;
   getCameraMode?(): CameraMode;
 }
@@ -55,6 +59,8 @@ export function createMatchBridge(
     stats: state.stats,
     stamina: staminaPair,
     cameraMode: options.getCameraMode?.() ?? 'side',
+    characters: state.cfg.characters,
+    jerseys: state.cfg.jerseys,
   };
   let lastPhase = state.phase;
 
@@ -76,17 +82,33 @@ export function createMatchBridge(
     staminaPair[0] = state.rally.players[0].stamina;
     staminaPair[1] = state.rally.players[1].stamina;
     view.cameraMode = options.getCameraMode?.() ?? 'side';
+    view.characters = state.cfg.characters;
+    view.jerseys = state.cfg.jerseys;
+    options.onCharactersApplied?.();
     ui.sync(view);
   };
 
   const ui = createMatchUi(container, {
     ...(options.initialSettings !== undefined ? { initialSettings: options.initialSettings } : {}),
+    ...(options.initialCharacters !== undefined
+      ? { initialCharacters: options.initialCharacters }
+      : {}),
     ...(options.onSettingsChange !== undefined
       ? { onSettingsChange: options.onSettingsChange }
       : {}),
+    ...(options.onCharacterSelectionChange !== undefined
+      ? { onCharacterSelectionChange: options.onCharacterSelectionChange }
+      : {}),
     ...(options.onUiClick !== undefined ? { onUiClick: options.onUiClick } : {}),
     onStartPve: (choice) => {
-      host.startMatch({ ...choice, mode: 'pve' });
+      host.startMatch({
+        mode: 'pve',
+        difficulty: choice.difficulty,
+        pointsToWin: choice.pointsToWin,
+        gamesToWin: choice.gamesToWin,
+        ...(choice.characters !== undefined ? { characters: choice.characters } : {}),
+        ...(choice.jerseys !== undefined ? { jerseys: choice.jerseys } : {}),
+      });
       refresh();
     },
     onSelectDifficulty: (diff) => {
@@ -94,7 +116,13 @@ export function createMatchBridge(
       refresh();
     },
     onStartLocal: (choice) => {
-      host.startMatch({ ...choice, mode: 'local' });
+      host.startMatch({
+        mode: 'local',
+        pointsToWin: choice.pointsToWin,
+        gamesToWin: choice.gamesToWin,
+        ...(choice.characters !== undefined ? { characters: choice.characters } : {}),
+        ...(choice.jerseys !== undefined ? { jerseys: choice.jerseys } : {}),
+      });
       refresh();
     },
     onResume: () => {

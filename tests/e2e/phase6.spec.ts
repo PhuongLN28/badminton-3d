@@ -183,6 +183,7 @@ test.describe('Phase 6 — Nhân vật, animation, âm thanh, giao diện (e2e)'
     await page.evaluate((s) => window.__BADMINTON__!.setSeed(s), seed);
     await page.getByTestId('menu-points-5').click();
     await page.getByTestId('menu-local').click();
+    await page.getByTestId('character-select-start').click();
     await expect(page.getByTestId('hud')).toBeVisible();
 
     await page.keyboard.press('Escape');

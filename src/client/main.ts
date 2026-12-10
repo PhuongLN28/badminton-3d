@@ -13,6 +13,7 @@ import type { PhysicsConfig } from '@shared/physics/shuttle';
 import { isInBounds } from '@shared/rules/rallyJudge';
 import type {
   CameraMode,
+  CharacterId,
   MatchPhase,
   PlayerIndex,
   Quat,
@@ -42,6 +43,12 @@ import { createShuttleTrail } from './render/trail';
 import { createVfxSystem } from './render/vfx';
 import { createSimHost } from './simHost';
 import {
+  loadCharacterSelection,
+  saveCharacterSelection,
+  selectionToMatchConfig,
+  type CharacterSelection,
+} from './ui/characterStore';
+import {
   createDebugOverlay,
   type DebugOverlayData,
   type DebugOverlayShuttleData,
@@ -64,6 +71,8 @@ interface MutableVisualInput {
   outcome: 'win' | 'lose' | null;
   shuttleY: number;
   shuttleHorizDistM: number;
+  shuttleRelRightM: number;
+  character: CharacterId | null;
 }
 
 function createVisualInput(facing: 1 | -1): MutableVisualInput {
@@ -79,6 +88,8 @@ function createVisualInput(facing: 1 | -1): MutableVisualInput {
     outcome: null,
     shuttleY: 0,
     shuttleHorizDistM: 0,
+    shuttleRelRightM: 0,
+    character: null,
   };
 }
 
@@ -107,6 +118,7 @@ function bootstrap(): void {
   const savedSettings = loadSettings();
   const initialDebugVisible = urlDebug || savedSettings.debugEnabled;
   let currentSettings: GameSettings = { ...savedSettings };
+  let currentCharacters: CharacterSelection = loadCharacterSelection();
 
   const host = createSimHost();
   host.setGameSpeed(currentSettings.gameSpeed);
@@ -115,10 +127,36 @@ function bootstrap(): void {
   const shuttle = rally.shuttle;
   let flightElapsedS = 0;
 
+  const initialAppearance = selectionToMatchConfig(currentCharacters, match.cfg.mode);
+  const appliedChars: [CharacterId, CharacterId] = [
+    initialAppearance.characters[0],
+    initialAppearance.characters[1],
+  ];
+  const appliedJerseys: [number, number] = [
+    initialAppearance.jerseys[0],
+    initialAppearance.jerseys[1],
+  ];
+
   const arena = createArenaScene(container);
   arena.setShadowsEnabled(currentSettings.shadowsEnabled);
-  const p1Mesh = createPlayerMesh(0, 1);
-  const p2Mesh = createPlayerMesh(1, -1);
+  const p1Mesh = createPlayerMesh(0, 1, appliedChars[0], appliedJerseys[0]);
+  const p2Mesh = createPlayerMesh(1, -1, appliedChars[1], appliedJerseys[1]);
+  const syncPlayerAppearances = (): void => {
+    const desired =
+      match.phase === 'MENU'
+        ? selectionToMatchConfig(currentCharacters, 'local')
+        : { characters: match.cfg.characters, jerseys: match.cfg.jerseys };
+    if (appliedChars[0] !== desired.characters[0] || appliedJerseys[0] !== desired.jerseys[0]) {
+      p1Mesh.setAppearance(desired.characters[0], desired.jerseys[0]);
+      appliedChars[0] = desired.characters[0];
+      appliedJerseys[0] = desired.jerseys[0];
+    }
+    if (appliedChars[1] !== desired.characters[1] || appliedJerseys[1] !== desired.jerseys[1]) {
+      p2Mesh.setAppearance(desired.characters[1], desired.jerseys[1]);
+      appliedChars[1] = desired.characters[1];
+      appliedJerseys[1] = desired.jerseys[1];
+    }
+  };
   p1Mesh.setPosition(rally.players[0].x, rally.players[0].y, rally.players[0].z);
   p2Mesh.setPosition(rally.players[1].x, rally.players[1].y, rally.players[1].z);
 
@@ -299,10 +337,19 @@ function bootstrap(): void {
   let prevDebugSetting = currentSettings.debugEnabled;
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
     initialSettings: currentSettings,
+    initialCharacters: currentCharacters,
     getCameraMode: getActiveCameraMode,
     onUiClick: () => {
       audio.unlock();
       audio.play('ui_click');
+    },
+    onCharacterSelectionChange: (next) => {
+      currentCharacters = { ...next };
+      saveCharacterSelection(currentCharacters);
+      syncPlayerAppearances();
+    },
+    onCharactersApplied: () => {
+      syncPlayerAppearances();
     },
     onSettingsChange: (next) => {
       currentSettings = { ...next };
@@ -397,6 +444,7 @@ function bootstrap(): void {
     speedMs: 0,
     state: 'idle',
   };
+  const renderInfoScratch = { calls: 0, triangles: 0 };
   const overlayData: DebugOverlayData = {
     tick: 0,
     phase: match.phase,
@@ -412,6 +460,7 @@ function bootstrap(): void {
     swings: rally.swings,
     aiPlan: null,
     cameraMode: getActiveCameraMode(),
+    renderInfo: renderInfoScratch,
   };
   let lastRenderNowMs = 0;
 
@@ -528,6 +577,8 @@ function bootstrap(): void {
         interpShuttlePos.x - p1InterpPos.x,
         interpShuttlePos.z - p1InterpPos.z,
       );
+      p1Vis.shuttleRelRightM = (interpShuttlePos.z - p1InterpPos.z) * p1Curr.facing;
+      p1Vis.character = appliedChars[0];
       p1Mesh.updateAnimation(
         p1Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -549,6 +600,8 @@ function bootstrap(): void {
         interpShuttlePos.x - p2InterpX,
         interpShuttlePos.z - p2InterpZ,
       );
+      p2Vis.shuttleRelRightM = (interpShuttlePos.z - p2InterpZ) * p2Curr.facing;
+      p2Vis.character = appliedChars[1];
       p2Mesh.updateAnimation(
         p2Vis as PlayerVisualInput,
         clampedRenderDtS,
@@ -600,6 +653,8 @@ function bootstrap(): void {
 
       arena.renderer.render(arena.scene, sideCamera.camera);
 
+      renderInfoScratch.calls = arena.renderer.info.render.calls;
+      renderInfoScratch.triangles = arena.renderer.info.render.triangles;
       overlayData.tick = rally.tick;
       overlayData.phase = match.phase;
       overlayData.stats = stats;

@@ -1,6 +1,8 @@
 import './matchUi.css';
+import { getJerseyHudAccentHex } from '@shared/characters';
 import type {
   CameraMode,
+  CharacterId,
   DifficultyPreset,
   GameMode,
   MatchPhase,
@@ -8,6 +10,13 @@ import type {
   PlayerIndex,
   SimEvent,
 } from '@shared/types';
+import { createCharacterSelectScreen } from './characterSelectScreen';
+import {
+  loadCharacterSelection,
+  saveCharacterSelection,
+  selectionToMatchConfig,
+  type CharacterSelection,
+} from './characterStore';
 import { createEl, fillTemplate, formatScorePair, playerLabel } from './domUtil';
 import { createGuideScreen } from './guideScreen';
 import { createHud } from './hud';
@@ -55,14 +64,20 @@ export interface MatchUiView {
   stamina?: readonly [number, number] | undefined;
   /** Active camera mode shown on the HUD. */
   cameraMode?: CameraMode | undefined;
+  /** Active character ids `[P1, P2]` for HUD labels and theme accents. */
+  characters?: readonly [CharacterId, CharacterId] | undefined;
+  /** Active jersey color indices `[P1, P2]` for HUD theme accents. */
+  jerseys?: readonly [number, number] | undefined;
 }
 
 /** Actions the UI asks for; the caller maps each to a match control command or setting change. */
 export interface MatchUiCallbacks {
   initialSettings?: Readonly<GameSettings>;
+  initialCharacters?: Readonly<CharacterSelection>;
   onStartPve?(choice: PveMatchChoice): void;
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
   onStartLocal(choice: LocalMatchChoice): void;
+  onCharacterSelectionChange?(next: CharacterSelection): void;
   onResume(): void;
   onRestart(): void;
   onQuitToMenu(): void;
@@ -71,7 +86,7 @@ export interface MatchUiCallbacks {
   onUiClick?(): void;
 }
 
-type MenuSubScreen = 'main' | 'settings' | 'guide' | 'online';
+type MenuSubScreen = 'main' | 'settings' | 'guide' | 'online' | 'characterSelect';
 
 /** Match UI: menu, sub-screens (settings/guide/online), HUD, pause menu and result screen. */
 export interface MatchUi {
@@ -105,11 +120,29 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   let currentSettings: GameSettings = {
     ...(callbacks.initialSettings ?? DEFAULT_GAME_SETTINGS),
   };
+  let currentCharSelection: CharacterSelection = callbacks.initialCharacters
+    ? {
+        p1Character: callbacks.initialCharacters.p1Character,
+        p2Character: callbacks.initialCharacters.p2Character,
+        p1Jerseys: { ...callbacks.initialCharacters.p1Jerseys },
+        p2Jerseys: { ...callbacks.initialCharacters.p2Jerseys },
+      }
+    : loadCharacterSelection();
+  let pendingPveChoice: PveMatchChoice | null = null;
+  let pendingLocalChoice: LocalMatchChoice | null = null;
   let subScreen: MenuSubScreen = 'main';
   let lastOpener: MenuFocusTarget = 'pve';
   let latestPhase: MatchPhase = 'MENU';
 
   const clickSfx = (): void => callbacks.onUiClick?.();
+
+  const applyThemeColors = (
+    chars: readonly [CharacterId, CharacterId],
+    jerseys: readonly [number, number],
+  ): void => {
+    ui.style.setProperty('--p1-color', getJerseyHudAccentHex(chars[0], jerseys[0]));
+    ui.style.setProperty('--p2-color', getJerseyHudAccentHex(chars[1], jerseys[1]));
+  };
 
   const setSubScreen = (next: MenuSubScreen, opener?: MenuFocusTarget): void => {
     if (opener !== undefined) {
@@ -124,6 +157,8 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       guideScreen.focusPrimary();
     } else if (next === 'online') {
       onlineScreen.focusPrimary();
+    } else if (next === 'characterSelect') {
+      characterSelectScreen.focusPrimary();
     } else if (wasSub && latestPhase === 'MENU') {
       menu.focusTarget(lastOpener);
     }
@@ -132,8 +167,18 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   const menu = createMenu(ui, {
     initialPointsToWin: currentSettings.pointsToWin,
     initialGamesToWin: currentSettings.gamesToWin,
-    onStartLocal: (choice) => callbacks.onStartLocal(choice),
-    onStartPve: (choice) => callbacks.onStartPve?.(choice),
+    onStartLocal: (choice) => {
+      pendingLocalChoice = choice;
+      pendingPveChoice = null;
+      characterSelectScreen.open('local', currentCharSelection);
+      setSubScreen('characterSelect', 'local');
+    },
+    onStartPve: (choice) => {
+      pendingPveChoice = choice;
+      pendingLocalChoice = null;
+      characterSelectScreen.open('pve', currentCharSelection);
+      setSubScreen('characterSelect', 'pve');
+    },
     onSelectDifficulty: (difficulty) => callbacks.onSelectDifficulty?.(difficulty),
     onChangeMatchRules: (choice) => {
       currentSettings = {
@@ -170,6 +215,27 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     onUiClick: clickSfx,
   });
 
+  const characterSelectScreen = createCharacterSelectScreen(ui, currentCharSelection, {
+    onSelectionChange: (next) => {
+      currentCharSelection = next;
+      saveCharacterSelection(currentCharSelection);
+      callbacks.onCharacterSelectionChange?.(currentCharSelection);
+    },
+    onStart: (next, mode) => {
+      currentCharSelection = next;
+      saveCharacterSelection(currentCharSelection);
+      callbacks.onCharacterSelectionChange?.(currentCharSelection);
+      const matchCharCfg = selectionToMatchConfig(currentCharSelection, mode);
+      if (mode === 'pve' && pendingPveChoice !== null) {
+        callbacks.onStartPve?.({ ...pendingPveChoice, ...matchCharCfg });
+      } else if (pendingLocalChoice !== null) {
+        callbacks.onStartLocal({ ...pendingLocalChoice, ...matchCharCfg });
+      }
+    },
+    onBack: () => setSubScreen('main'),
+    onUiClick: clickSfx,
+  });
+
   const hud = createHud(ui);
   const pauseMenu = createPauseMenu(ui, {
     onResume: () => {
@@ -202,6 +268,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     settingsScreen.setVisible(inMenu && subScreen === 'settings');
     guideScreen.setVisible(inMenu && subScreen === 'guide');
     onlineScreen.setVisible(inMenu && subScreen === 'online');
+    characterSelectScreen.setVisible(inMenu && subScreen === 'characterSelect');
   }
 
   let prevPhase: MatchPhase | null = null;
@@ -271,7 +338,13 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     prevPhase = phase;
 
     if (phase !== 'MENU') {
+      if (view.characters && view.jerseys) {
+        applyThemeColors(view.characters, view.jerseys);
+      }
       hud.update(view);
+    } else {
+      const previewCfg = selectionToMatchConfig(currentCharSelection, 'local');
+      applyThemeColors(previewCfg.characters, previewCfg.jerseys);
     }
     if (!keepsRallyPopup(shown)) {
       hud.hideRallyEnd();
@@ -319,6 +392,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       settingsScreen.dispose();
       guideScreen.dispose();
       onlineScreen.dispose();
+      characterSelectScreen.dispose();
       hud.dispose();
       pauseMenu.dispose();
       result.dispose();

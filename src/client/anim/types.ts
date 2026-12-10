@@ -34,7 +34,7 @@ export interface AnimStateInput {
   /** Horizontal world velocity along X (m/s). */
   readonly vx: number;
   /** Optional lateral world velocity along Z (m/s). */
-  readonly vz?: number;
+  readonly vz?: number | undefined;
   /** Facing along world X (+1 for P1, -1 for P2). */
   readonly facing: 1 | -1;
   readonly swingPhase: SwingPhase;
@@ -43,9 +43,9 @@ export interface AnimStateInput {
   /** Latest rally outcome for this player during POINT_END/GAME_END/MATCH_END, or null. */
   readonly outcome: 'win' | 'lose' | null;
   /** Shuttle height above court (m) captured at swing start, used to trigger `lunge`. */
-  readonly shuttleY?: number;
+  readonly shuttleY?: number | undefined;
   /** Horizontal 2D distance from player to shuttle (m) captured at swing start, used to trigger `lunge`. */
-  readonly shuttleHorizDistM?: number;
+  readonly shuttleHorizDistM?: number | undefined;
   /** Optional character id to select character-specific victory animations (`celebrate_belly` / `celebrate_ears`). */
   readonly character?: CharacterId | null | undefined;
 }
