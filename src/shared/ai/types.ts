@@ -3,6 +3,7 @@ import type {
   InputFrame,
   MatchPhase,
   PlayerIndex,
+  PlayerParams,
   PlayerSnapshot,
   ShotType,
   ShuttleSnapshot,
@@ -59,6 +60,8 @@ export interface BotObservation {
   readonly server: PlayerIndex;
   /** Read-only snapshot of the bot player. */
   readonly self: Readonly<PlayerSnapshot>;
+  /** Pre-resolved physical/timing parameters of the bot player (Phase 10, GAME_SPEC §15.15). */
+  readonly selfParams?: Readonly<PlayerParams>;
   /** Read-only snapshot of the opponent player. */
   readonly opponent: Readonly<PlayerSnapshot>;
   /** Read-only snapshot of the shuttlecock. */

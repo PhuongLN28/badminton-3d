@@ -7,6 +7,7 @@ import {
   DEFAULT_PHYSICS_CONFIG,
   copyShuttleState,
   createShuttleState,
+  shuttleVtForType,
   toShuttleSnapshot,
   type PhysicsConfig,
   type ShuttleState,
@@ -21,13 +22,16 @@ import {
   IDLE_INPUT_FRAME,
   normalizeInputFrame,
   type DifficultyPreset,
+  type Equipment,
   type InputFrame,
   type MatchConfig,
   type MatchPhase,
   type PlayerIndex,
+  type PlayerParams,
   type PlayerSnapshot,
   type ReadonlyVec3,
   type ShuttleSnapshot,
+  type ShuttleType,
   type SimEvent,
   type TestSnapshot,
 } from '@shared/types';
@@ -115,6 +119,10 @@ export interface SimHost {
   setSeed(seed: number): boolean;
   /** MENU sandbox: set the AI difficulty preset for the next match. */
   setDifficulty(difficulty: DifficultyPreset): boolean;
+  /** MENU sandbox: override `player` equipment loadout (Phase 10, GAME_SPEC §15.21). */
+  setEquipment(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): boolean;
+  /** MENU sandbox: set active shuttlecock type (`'feather' | 'plastic'`) for Practice/MENU. */
+  setShuttleType(shuttleType: ShuttleType): boolean;
   /** Current AI bot decision plan in PvE mode outside MENU, or `null` otherwise. */
   getAiDebugPlan(): Readonly<BotDebugPlan> | null;
   /** Stored events (the latest `MAX_STORED_EVENTS`) with `tick >= sinceTick`. */
@@ -158,6 +166,7 @@ interface MutableBotObservation {
   readonly self: PlayerSnapshot;
   readonly opponent: PlayerSnapshot;
   readonly shuttle: ShuttleSnapshot;
+  selfParams?: Readonly<PlayerParams>;
   readonly score: {
     readonly points: [number, number];
     readonly games: [number, number];
@@ -177,6 +186,8 @@ function syncPlayerSnapshot(dst: PlayerSnapshot, src: Readonly<PlayerState>): vo
   dst.swingState = src.swingState;
   dst.stamina = src.stamina;
   dst.character = src.character;
+  dst.stats = src.stats ?? undefined;
+  dst.equipment = src.equipment ?? undefined;
 }
 
 function syncShuttleSnapshot(dst: ShuttleSnapshot, src: Readonly<ShuttleState>): void {
@@ -187,6 +198,7 @@ function syncShuttleSnapshot(dst: ShuttleSnapshot, src: Readonly<ShuttleState>):
   dst.vy = src.vel.y;
   dst.vz = src.vel.z;
   dst.state = src.state;
+  dst.type = src.type;
 }
 
 /**
@@ -247,6 +259,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     syncPlayerSnapshot(botSelfSnap, rally.players[1]);
     syncPlayerSnapshot(botOppSnap, rally.players[0]);
     syncShuttleSnapshot(botShuttleSnap, rally.shuttle);
+    botObs.selfParams = rally.playerParams[1];
     botScores[0] = s.score[0];
     botScores[1] = s.score[1];
     botGames[0] = s.games[0];
@@ -262,6 +275,7 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
 
   const resetPhysics = (physics?: Readonly<Partial<PhysicsConfig>>): void => {
     Object.assign(rally.physicsCfg, DEFAULT_PHYSICS_CONFIG);
+    rally.physicsCfg.vt = shuttleVtForType(match.state.cfg.shuttleType);
     if (physics !== undefined) {
       Object.assign(rally.physicsCfg, physics);
     }
@@ -436,6 +450,17 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
         bot.reset(undefined, match.state.cfg.difficulty);
       }
       return ok;
+    },
+
+    setEquipment: (player, eq) => control(match.setEquipment(player, eq)),
+
+    setShuttleType(shuttleType) {
+      const ok = match.setShuttleType(shuttleType);
+      if (ok) {
+        rally.shuttle.type = match.state.cfg.shuttleType;
+        rally.physicsCfg.vt = shuttleVtForType(match.state.cfg.shuttleType);
+      }
+      return control(ok);
     },
 
     getAiDebugPlan() {

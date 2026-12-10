@@ -1,4 +1,4 @@
-import { overheadOffsetYForCharacter } from '../characters';
+import { CHARACTER_SPECS, isCharacterId, overheadOffsetYForCharacter } from '../characters';
 import {
   AI_EMERGENCY_MIN_Y,
   AI_JUMP_APEX_HEIGHT_M,
@@ -12,8 +12,11 @@ import {
   HITBOX_MID,
   HITBOX_OVERHEAD,
   HITBOX_UNDERHAND,
+  JUMP_V0,
   PLAYER_ACCEL,
   PLAYER_BACK_LIMIT,
+  PLAYER_DECEL,
+  PLAYER_GRAVITY,
   PLAYER_MAX_SPEED,
   PLAYER_NET_MARGIN,
   PLAYER_SIDE_LIMIT,
@@ -21,15 +24,147 @@ import {
   SPRINT_SPEED_MULT,
   STAMINA_EPSILON,
   STAMINA_SPRINT_RESUME,
+  STAT_JUMP_PER_POINT,
+  STAT_MAX,
+  STAT_MIN,
+  STAT_REF,
+  STAT_SPEED_PER_POINT,
+  STAT_SWING_WINDUP_PENALTY_S,
+  SWING_ACTIVE,
   SWING_MID_MIN_HEIGHT,
   SWING_OVERHEAD_MIN_HEIGHT,
   SWING_PREDICT_LEAD_S,
   SWING_WINDUP,
 } from '../config';
+import {
+  HEADBAND_SPECS,
+  RACKET_SPECS,
+  SHOE_SPECS,
+  isHeadbandId,
+  isRacketId,
+  isShoeId,
+} from '../items/equipment';
 import { predictUntil } from '../physics/flight';
-import { DEFAULT_PHYSICS_CONFIG, createShuttleState } from '../physics/shuttle';
-import type { AiDifficultyParams, CharacterId, HitboxSpec, ShuttleSnapshot } from '../types';
+import {
+  DEFAULT_PHYSICS_CONFIG,
+  createShuttleState,
+  shuttleVtForType,
+} from '../physics/shuttle';
+import type {
+  AiDifficultyParams,
+  CharacterId,
+  HitboxSpec,
+  PlayerParams,
+  PlayerSnapshot,
+  ShuttleSnapshot,
+} from '../types';
 import type { AiSwingKind, FlightPrediction, InterceptCandidate } from './types';
+
+/** Subset of `PlayerParams` needed by AI movement, jump, and intercept planning. */
+export interface AiMovementParams {
+  maxSpeed: number;
+  accel: number;
+  decel: number;
+  jumpV0: number;
+  swingWindupS: number;
+  hitboxScale: number;
+}
+
+const NEUTRAL_AI_PARAMS: Readonly<AiMovementParams> = {
+  maxSpeed: PLAYER_MAX_SPEED,
+  accel: PLAYER_ACCEL,
+  decel: PLAYER_DECEL,
+  jumpV0: JUMP_V0,
+  swingWindupS: SWING_WINDUP,
+  hitboxScale: 1,
+};
+
+function clampAiStat(v: number): number {
+  const r = Math.round(v);
+  return r < STAT_MIN ? STAT_MIN : r > STAT_MAX ? STAT_MAX : r;
+}
+
+/**
+ * Resolve AI movement/hitbox/timing parameters from `selfParams` (preferred) or `self.stats`/`self.character`/`self.equipment`
+ * into `out` without allocating or importing `src/shared/player` (`P5-U08`).
+ */
+export function resolveAiParamsOut(
+  self: Readonly<PlayerSnapshot>,
+  selfParams: Readonly<PlayerParams> | undefined,
+  out: AiMovementParams,
+): AiMovementParams {
+  if (selfParams !== undefined) {
+    out.maxSpeed = selfParams.maxSpeed;
+    out.accel = selfParams.accel;
+    out.decel = selfParams.decel;
+    out.jumpV0 = selfParams.jumpV0;
+    out.swingWindupS = selfParams.swingWindupS;
+    out.hitboxScale = selfParams.hitboxScale;
+    return out;
+  }
+  const hasChar = isCharacterId(self.character);
+  if (self.stats === undefined && self.equipment === undefined && !hasChar) {
+    out.maxSpeed = NEUTRAL_AI_PARAMS.maxSpeed;
+    out.accel = NEUTRAL_AI_PARAMS.accel;
+    out.decel = NEUTRAL_AI_PARAMS.decel;
+    out.jumpV0 = NEUTRAL_AI_PARAMS.jumpV0;
+    out.swingWindupS = NEUTRAL_AI_PARAMS.swingWindupS;
+    out.hitboxScale = NEUTRAL_AI_PARAMS.hitboxScale;
+    return out;
+  }
+  let speedStat =
+    self.stats !== undefined
+      ? self.stats.speed
+      : hasChar
+        ? CHARACTER_SPECS[self.character as CharacterId].baseStats.speed
+        : STAT_REF;
+  let jumpStat =
+    self.stats !== undefined
+      ? self.stats.jump
+      : hasChar
+        ? CHARACTER_SPECS[self.character as CharacterId].baseStats.jump
+        : STAT_REF;
+  let swingDelta = 0;
+  let reachBonus = 0;
+  const eq = self.equipment;
+  if (eq !== undefined) {
+    if (isRacketId(eq.racket)) {
+      const m = RACKET_SPECS[eq.racket].modifiers;
+      swingDelta += m.swingSpeed;
+      reachBonus += m.hitboxReachBonus;
+      if (self.stats === undefined) {
+        speedStat += m.speed;
+        jumpStat += m.jump;
+      }
+    }
+    if (isShoeId(eq.shoe)) {
+      const m = SHOE_SPECS[eq.shoe].modifiers;
+      if (self.stats === undefined) {
+        speedStat += m.speed;
+        jumpStat += m.jump;
+      }
+    }
+    if (isHeadbandId(eq.headband)) {
+      const m = HEADBAND_SPECS[eq.headband].modifiers;
+      if (self.stats === undefined) {
+        speedStat += m.speed;
+        jumpStat += m.jump;
+      }
+    }
+  }
+  speedStat = clampAiStat(speedStat);
+  jumpStat = clampAiStat(jumpStat);
+  const speedMult = speedStat === STAT_REF ? 1 : 1 + STAT_SPEED_PER_POINT * (speedStat - STAT_REF);
+  const jumpMult = jumpStat === STAT_REF ? 1 : 1 + STAT_JUMP_PER_POINT * (jumpStat - STAT_REF);
+  out.maxSpeed = speedMult === 1 ? PLAYER_MAX_SPEED : PLAYER_MAX_SPEED * speedMult;
+  out.accel = speedMult === 1 ? PLAYER_ACCEL : PLAYER_ACCEL * speedMult;
+  out.decel = speedMult === 1 ? PLAYER_DECEL : PLAYER_DECEL * speedMult;
+  out.jumpV0 = jumpMult === 1 ? JUMP_V0 : JUMP_V0 * jumpMult;
+  out.swingWindupS =
+    swingDelta < 0 ? SWING_WINDUP + -swingDelta * STAT_SWING_WINDUP_PENALTY_S : SWING_WINDUP;
+  out.hitboxScale = reachBonus === 0 ? 1 : 1 + reachBonus;
+  return out;
+}
 
 interface TrajectorySample {
   t: number;
@@ -87,16 +222,18 @@ export function estimateTravelTimeS(
   speedFactor: number,
   fromZ = 0,
   toZ = 0,
+  maxSpeedMps: number = PLAYER_MAX_SPEED,
+  accelMps2: number = PLAYER_ACCEL,
 ): number {
   const dist = fromZ === 0 && toZ === 0 ? Math.abs(toX - fromX) : Math.hypot(toX - fromX, toZ - fromZ);
   if (dist <= AI_MOVE_DEADZONE_M) return 0;
-  const maxV = PLAYER_MAX_SPEED * speedFactor;
-  return maxV > 0 ? dist / maxV + maxV / PLAYER_ACCEL : Infinity;
+  const maxV = maxSpeedMps * speedFactor;
+  return maxV > 0 ? dist / maxV + maxV / accelMps2 : Infinity;
 }
 
 /**
  * Estimate 2D travel time (s) when sprinting is permitted (`canSprint`) and `stamina` is available.
- * Uses only `config.ts` constants without importing `player/`.
+ * Uses only `config.ts` constants and resolved `AiMovementParams` without importing `player/`.
  *
  * @param fromX Current player world X coordinate (m).
  * @param toX Target stand world X coordinate (m).
@@ -105,6 +242,8 @@ export function estimateTravelTimeS(
  * @param toZ Target stand world Z coordinate (m).
  * @param stamina Normalized player stamina in `[0, 1]` (dimensionless).
  * @param canSprint Whether sprinting is enabled for this difficulty preset.
+ * @param maxSpeedMps Base max horizontal run speed (m/s), defaults to `PLAYER_MAX_SPEED`.
+ * @param accelMps2 Base horizontal acceleration (m/s^2), defaults to `PLAYER_ACCEL`.
  * @returns Estimated 2D travel time to target (s).
  */
 export function estimateTravelTimeWithSprintS(
@@ -115,25 +254,27 @@ export function estimateTravelTimeWithSprintS(
   toZ: number,
   stamina: number,
   canSprint: boolean,
+  maxSpeedMps: number = PLAYER_MAX_SPEED,
+  accelMps2: number = PLAYER_ACCEL,
 ): number {
   const dist = fromZ === 0 && toZ === 0 ? Math.abs(toX - fromX) : Math.hypot(toX - fromX, toZ - fromZ);
   if (dist <= AI_MOVE_DEADZONE_M) return 0;
-  const vNormal = PLAYER_MAX_SPEED * speedFactor;
+  const vNormal = maxSpeedMps * speedFactor;
   if (vNormal <= 0) return Infinity;
-  const normalTime = dist / vNormal + vNormal / PLAYER_ACCEL;
+  const normalTime = dist / vNormal + vNormal / accelMps2;
   if (!canSprint || !Number.isFinite(stamina) || stamina <= STAMINA_EPSILON) {
     return normalTime;
   }
   const vSprint = vNormal * SPRINT_SPEED_MULT;
-  const accelTime = vSprint / PLAYER_ACCEL;
+  const accelTime = vSprint / accelMps2;
   const sprintCapS = SPRINT_DRAIN_PER_S > 0 ? stamina / SPRINT_DRAIN_PER_S : Infinity;
   const fullSprintTime = dist / vSprint + accelTime;
   if (fullSprintTime <= sprintCapS) {
     return fullSprintTime;
   }
-  const accelDist = 0.5 * PLAYER_ACCEL * accelTime * accelTime;
+  const accelDist = 0.5 * accelMps2 * accelTime * accelTime;
   if (sprintCapS <= accelTime) {
-    const sprintDist = 0.5 * PLAYER_ACCEL * sprintCapS * sprintCapS;
+    const sprintDist = 0.5 * accelMps2 * sprintCapS * sprintCapS;
     const remDist = dist - sprintDist;
     return remDist > 0 ? sprintCapS + remDist / vNormal : normalTime;
   }
@@ -158,14 +299,15 @@ function earliestCapsuleSliceEntry(
   hy: number,
   hz: number,
   rSq: number,
+  halfLen: number,
   fMin: number,
   fMax: number,
 ): number | null {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const dz = b.z - a.z;
-  const zMin = hz - HITBOX_LATERAL_HALF_LEN;
-  const zMax = hz + HITBOX_LATERAL_HALF_LEN;
+  const zMin = hz - halfLen;
+  const zMax = hz + halfLen;
   let bestF = Infinity;
 
   // 1. Finite Z-axis cylinder for z in [zMin, zMax].
@@ -222,17 +364,21 @@ function findEarliestHitboxEntry(
   c: Readonly<InterceptCandidate>,
   botFacing: 1 | -1,
   overheadOffsetY: number,
+  jumpApexHeightM: number,
+  hitboxScale: number,
 ): number {
   const spec = HITBOX_BY_KIND[c.kind];
   const hx = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
   const hy =
     c.kind === 'overhead'
       ? c.jump
-        ? overheadOffsetY + AI_JUMP_APEX_HEIGHT_M
+        ? overheadOffsetY + jumpApexHeightM
         : overheadOffsetY
       : spec.offsetY;
   const hz = clampBotStandZ(c.z);
-  const rSq = spec.radius * spec.radius;
+  const scaledRadius = spec.radius * hitboxScale;
+  const rSq = scaledRadius * scaledRadius;
+  const halfLen = HITBOX_LATERAL_HALF_LEN * hitboxScale;
   const maxH = MAX_HEIGHT_BY_KIND[c.kind];
 
   for (let i = 1; i < samples.length; i += 1) {
@@ -256,23 +402,24 @@ function findEarliestHitboxEntry(
       [fMin, fMax] = ht;
     }
 
-    const entryF = earliestCapsuleSliceEntry(a, b, hx, hy, hz, rSq, fMin, fMax);
+    const entryF = earliestCapsuleSliceEntry(a, b, hx, hy, hz, rSq, halfLen, fMin, fMax);
     if (entryF !== null) return a.t + spanT * entryF;
   }
   return c.t;
 }
 
+const PREDICT_PHYSICS_CFG = { ...DEFAULT_PHYSICS_CONFIG };
+
 /**
  * Predict downward intercept candidates and floor landing in one RK4 pass (`collideNet: true`).
- * @param shuttle Current shuttle snapshot (m, m/s).
- * @param botFacing Bot facing direction (`+1` for P1, `-1` for P2).
- * @param dtS Fixed physics step duration (s), defaults to `DT`.
+ * Uses active shuttle `vt` (`6.8` for feather, `6.12` for plastic) and bot `jumpV0` / `hitboxScale`.
  */
 export function predictIntercepts(
   shuttle: Readonly<ShuttleSnapshot>,
   botFacing: 1 | -1,
   dtS: number = DT,
   character?: CharacterId | null,
+  aiParams?: Readonly<AiMovementParams>,
 ): FlightPrediction {
   const { x, y, z, vx, vy, vz } = shuttle;
   if (shuttle.state !== 'flying' || ![x, y, z, vx, vy, vz].every(Number.isFinite)) {
@@ -290,11 +437,18 @@ export function predictIntercepts(
   state.pos = { x, y, z };
   state.vel = { x: vx, y: vy, z: vz };
   state.state = 'flying';
+  state.type = shuttle.type ?? 'feather';
+  PREDICT_PHYSICS_CFG.vt = shuttleVtForType(state.type);
 
   const overheadOffsetY = overheadOffsetYForCharacter(character);
+  const jumpV0 = aiParams?.jumpV0 ?? JUMP_V0;
+  const jumpApexHeightM =
+    jumpV0 === JUMP_V0 ? AI_JUMP_APEX_HEIGHT_M : (jumpV0 * jumpV0) / (2 * PLAYER_GRAVITY);
+  const hitboxScale = aiParams?.hitboxScale ?? 1;
+
   const samples: TrajectorySample[] = [{ t: 0, x, y, z }];
   const targets: { kind: AiSwingKind; jump: boolean; h: number; found: boolean }[] = [
-    { kind: 'overhead', jump: true, h: overheadOffsetY + AI_JUMP_APEX_HEIGHT_M, found: false },
+    { kind: 'overhead', jump: true, h: overheadOffsetY + jumpApexHeightM, found: false },
     { kind: 'overhead', jump: false, h: overheadOffsetY, found: false },
     { kind: 'mid', jump: false, h: HITBOX_MID.offsetY, found: false },
     { kind: 'underhand', jump: false, h: HITBOX_UNDERHAND.offsetY, found: false },
@@ -354,7 +508,7 @@ export function predictIntercepts(
     },
     AI_PREDICT_MAX_TIME_S,
     dtS,
-    DEFAULT_PHYSICS_CONFIG,
+    PREDICT_PHYSICS_CFG,
   );
 
   const emergencyOk =
@@ -369,18 +523,25 @@ export function predictIntercepts(
   if (!crossesToBot) hitsNet = true;
 
   for (const c of candidates) {
-    c.tContact = findEarliestHitboxEntry(samples, c, botFacing, overheadOffsetY);
+    c.tContact = findEarliestHitboxEntry(
+      samples,
+      c,
+      botFacing,
+      overheadOffsetY,
+      jumpApexHeightM,
+      hitboxScale,
+    );
   }
   return { candidates, landX, landZ, tLand, hitsNet, crossesToBot };
 }
 
-function isReachable(c: Readonly<InterceptCandidate>, botFacing: 1 | -1): boolean {
+function isReachable(c: Readonly<InterceptCandidate>, botFacing: 1 | -1, hitboxScale: number): boolean {
   const spec = HITBOX_BY_KIND[c.kind];
   const hitboxX = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
   const standZ = clampBotStandZ(c.z);
   return (
-    Math.abs(hitboxX - c.x) <= spec.radius * AI_REACH_RADIUS_FACTOR &&
-    Math.abs(standZ - c.z) <= (HITBOX_LATERAL_HALF_LEN + spec.radius) * AI_REACH_RADIUS_FACTOR
+    Math.abs(hitboxX - c.x) <= spec.radius * hitboxScale * AI_REACH_RADIUS_FACTOR &&
+    Math.abs(standZ - c.z) <= (HITBOX_LATERAL_HALF_LEN + spec.radius) * hitboxScale * AI_REACH_RADIUS_FACTOR
   );
 }
 
@@ -389,7 +550,7 @@ const priorityRank = (c: Readonly<InterceptCandidate>): number =>
 
 /**
  * Select the best intercept candidate from `candidates` given bot `(x, z)` (m),
- * remaining reaction delay (s), difficulty `params`, and `allowJumpSmash`.
+ * remaining reaction delay (s), difficulty `params`, `allowJumpSmash`, and optional `aiParams`.
  */
 export function selectCandidate(
   candidates: readonly InterceptCandidate[],
@@ -400,16 +561,33 @@ export function selectCandidate(
   allowJumpSmash: boolean,
   botZ = 0,
   selfStamina = 0,
+  aiParams?: Readonly<AiMovementParams>,
 ): InterceptCandidate | null {
+  const maxSpeedMps = aiParams?.maxSpeed ?? PLAYER_MAX_SPEED;
+  const accelMps2 = aiParams?.accel ?? PLAYER_ACCEL;
+  const hitboxScale = aiParams?.hitboxScale ?? 1;
+  const jumpV0 = aiParams?.jumpV0 ?? JUMP_V0;
+  const windupS = aiParams?.swingWindupS ?? SWING_WINDUP;
+  const jumpApexTimeS = jumpV0 === JUMP_V0 ? AI_JUMP_APEX_TIME_S : jumpV0 / PLAYER_GRAVITY;
+  const swingLeadS = windupS === SWING_WINDUP ? SWING_PREDICT_LEAD_S : windupS + SWING_ACTIVE / 2;
+
   const reachable: InterceptCandidate[] = [];
   const feasible: InterceptCandidate[] = [];
 
   for (const c of candidates) {
-    if ((c.jump && !allowJumpSmash) || !isReachable(c, botFacing)) continue;
+    if ((c.jump && !allowJumpSmash) || !isReachable(c, botFacing, hitboxScale)) continue;
     reachable.push(c);
     const standX = standXForCandidate(c.x, c.kind, botFacing);
     const standZ = clampBotStandZ(c.z);
-    const travelNormal = estimateTravelTimeS(botX, standX, params.speedFactor, botZ, standZ);
+    const travelNormal = estimateTravelTimeS(
+      botX,
+      standX,
+      params.speedFactor,
+      botZ,
+      standZ,
+      maxSpeedMps,
+      accelMps2,
+    );
     const canTrySprint = params.canSprint && selfStamina >= STAMINA_SPRINT_RESUME;
     const travel = canTrySprint
       ? estimateTravelTimeWithSprintS(
@@ -420,9 +598,11 @@ export function selectCandidate(
           standZ,
           selfStamina,
           true,
+          maxSpeedMps,
+          accelMps2,
         )
       : travelNormal;
-    const leadS = c.jump ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
+    const leadS = c.jump ? jumpApexTimeS : swingLeadS;
     if (travel + reactionRemainingS <= c.tContact - leadS) feasible.push(c);
   }
 
@@ -445,7 +625,7 @@ export function selectCandidate(
   }
 
   return reachable.reduce<InterceptCandidate | null>((best, c) => {
-    if (c.tContact < SWING_WINDUP) return best;
+    if (c.tContact < windupS) return best;
     const better =
       best === null ||
       c.tContact > best.tContact ||

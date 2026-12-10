@@ -62,6 +62,9 @@ function buildObservation(
       grounded: selfP.grounded,
       swingState: selfP.swingState,
       stamina: selfP.stamina,
+      character: selfP.character,
+      stats: selfP.stats ?? undefined,
+      equipment: selfP.equipment ?? undefined,
     },
     opponent: {
       x: oppP.x,
@@ -74,6 +77,9 @@ function buildObservation(
       grounded: oppP.grounded,
       swingState: oppP.swingState,
       stamina: oppP.stamina,
+      character: oppP.character,
+      stats: oppP.stats ?? undefined,
+      equipment: oppP.equipment ?? undefined,
     },
     shuttle: {
       x: sh.pos.x,
@@ -83,7 +89,9 @@ function buildObservation(
       vy: sh.vel.y,
       vz: sh.vel.z,
       state: sh.state,
+      type: sh.type,
     },
+    selfParams: s.rally.playerParams[player],
     score: { points: s.score, games: s.games },
     events,
   };

@@ -4,8 +4,8 @@ import {
   AI_MOVE_DEADZONE_M, AI_MOVE_RAMP_M, AI_MOVE_STOP_SPEED_MS, AI_REPLAN_NOISE_MULT,
   AI_RNG_SEED_XOR_P1, AI_RNG_SEED_XOR_P2, AI_SERVE_DELAY_MAX_S, AI_SERVE_DELAY_MIN_S,
   AI_SERVE_LOW_PROB, AI_SPRINT_STOP_MARGIN_S, COURT_HALF_LENGTH, COURT_HALF_WIDTH_SINGLES, DT,
-  PLAYER_ACCEL, PLAYER_DECEL, PLAYER_MAX_SPEED, STAMINA_EPSILON, STAMINA_SPRINT_RESUME,
-  SWING_PREDICT_LEAD_S, SWING_WINDUP, TIME_EPSILON_S,
+  JUMP_V0, PLAYER_ACCEL, PLAYER_DECEL, PLAYER_GRAVITY, PLAYER_MAX_SPEED, STAMINA_EPSILON,
+  STAMINA_SPRINT_RESUME, SWING_ACTIVE, SWING_PREDICT_LEAD_S, SWING_WINDUP, TIME_EPSILON_S,
 } from '../config';
 import { createRng, type SeededRng } from '../math/rng';
 import { serviceCourtSide } from '../rules/serve';
@@ -14,7 +14,14 @@ import type {
   AimDirection, DifficultyPreset, InputFrame, PlayerIndex, PressedSwingButton, ShotType,
 } from '../types';
 import { chooseAim2D, chooseShotType, shotToSwingButton } from './difficulty';
-import { clampBotStandZ, predictIntercepts, selectCandidate, standXForCandidate } from './predictor';
+import {
+  clampBotStandZ,
+  predictIntercepts,
+  resolveAiParamsOut,
+  selectCandidate,
+  standXForCandidate,
+  type AiMovementParams,
+} from './predictor';
 import type { BotController, BotDebugPlan, BotObservation, InterceptCandidate } from './types';
 
 const MAX_CANDIDATE_POOL = 4;
@@ -32,6 +39,7 @@ function steerMove2D(
   targetZ: number,
   speedFactor: number,
   out: InputFrame,
+  decelMps2: number = PLAYER_DECEL,
 ): void {
   if (
     !Number.isFinite(currX) ||
@@ -62,7 +70,7 @@ function steerMove2D(
   const ux = dx / dist;
   const uz = dz / dist;
   const vAlong = currVx * ux + currVz * uz;
-  if (vAlong > 0 && (vAlong * vAlong) / (2 * PLAYER_DECEL) >= dist - AI_BRAKE_SLACK_M) {
+  if (vAlong > 0 && (vAlong * vAlong) / (2 * decelMps2) >= dist - AI_BRAKE_SLACK_M) {
     out.moveX = 0;
     out.moveZ = 0;
     return;
@@ -106,6 +114,14 @@ export function createBotController(
   };
   const interceptScratch = { x: 0, y: 0, z: 0 };
   const aimScratch: { aim: AimDirection; aimSide: AimDirection } = { aim: 0, aimSide: 0 };
+  const aiParamsScratch: AiMovementParams = {
+    maxSpeed: PLAYER_MAX_SPEED,
+    accel: PLAYER_ACCEL,
+    decel: PLAYER_DECEL,
+    jumpV0: JUMP_V0,
+    swingWindupS: SWING_WINDUP,
+    hitboxScale: 1,
+  };
   const debugPlan: BotDebugPlan = {
     state: 'IDLE', difficulty: activeDifficulty, standX: null, standZ: null, intercept: null,
     predictedLandX: null, predictedLandZ: null, candidateKind: null, intendedShot: null,
@@ -170,8 +186,13 @@ export function createBotController(
     plan.reactionTicks = Math.max(0, Math.ceil(params.reactionMs / 1000 / dtS - TIME_EPSILON_S));
   };
 
-  const runPlan = (obs: Readonly<BotObservation>, dtS: number, shuttleOnBotSide: boolean): void => {
-    const prediction = predictIntercepts(obs.shuttle, botFacing, dtS, obs.self.character);
+  const runPlan = (
+    obs: Readonly<BotObservation>,
+    dtS: number,
+    shuttleOnBotSide: boolean,
+    aiParams: Readonly<AiMovementParams>,
+  ): void => {
+    const prediction = predictIntercepts(obs.shuttle, botFacing, dtS, obs.self.character, aiParams);
     const noiseScale = shuttleOnBotSide ? AI_REPLAN_NOISE_MULT : 1.0;
     plan.stage = shuttleOnBotSide ? 2 : 1;
     debugPlan.planStage = plan.stage;
@@ -217,6 +238,7 @@ export function createBotController(
       plan.allowJump,
       obs.self.z,
       obs.self.stamina,
+      aiParams,
     );
     if (chosen === null) {
       clearNonInterceptPlan('RETURN_BASE', baseX, AI_BASE_Z);
@@ -245,12 +267,18 @@ export function createBotController(
     plan.aimSide = aimScratch.aimSide;
     plan.jumpSmash = chosen.jump;
 
+    const swingLeadS =
+      aiParams.swingWindupS === SWING_WINDUP
+        ? SWING_PREDICT_LEAD_S
+        : aiParams.swingWindupS + SWING_ACTIVE / 2;
+    const jumpApexTimeS =
+      aiParams.jumpV0 === JUMP_V0 ? AI_JUMP_APEX_TIME_S : aiParams.jumpV0 / PLAYER_GRAVITY;
     const contactTick = obs.tick + Math.round(chosen.tContact / dtS);
-    const rawPressTick = obs.tick + Math.round((chosen.tContact - SWING_PREDICT_LEAD_S + plan.timingNoiseS) / dtS);
-    const windupTicks = Math.round(SWING_WINDUP / dtS);
+    const rawPressTick = obs.tick + Math.round((chosen.tContact - swingLeadS + plan.timingNoiseS) / dtS);
+    const windupTicks = Math.round(aiParams.swingWindupS / dtS);
     plan.contactTick = contactTick;
     plan.pressTick = rawPressTick < obs.tick && obs.tick + windupTicks <= contactTick ? obs.tick : rawPressTick;
-    plan.jumpTick = obs.tick + Math.round((chosen.tContact - AI_JUMP_APEX_TIME_S) / dtS);
+    plan.jumpTick = obs.tick + Math.round((chosen.tContact - jumpApexTimeS) / dtS);
 
     debugPlan.state = 'INTERCEPT';
     debugPlan.standX = standXForCandidate(chosen.x, chosen.kind, botFacing);
@@ -315,6 +343,7 @@ export function createBotController(
     serve.active = false;
     serve.sent = false;
     resetNeutralOutput();
+    const aiParams = resolveAiParamsOut(obs.self, obs.selfParams, aiParamsScratch);
 
     let oppHit = false;
     let ownHit = false;
@@ -346,7 +375,7 @@ export function createBotController(
       plan.reactionTicks -= 1;
       debugPlan.state = 'REACTING';
       if (plan.keepReturn) {
-        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
+        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output, aiParams.decel);
       }
       return output;
     }
@@ -354,13 +383,13 @@ export function createBotController(
       debugPlan.state = 'RETURN_BASE';
       debugPlan.standX = baseX;
       debugPlan.standZ = AI_BASE_Z;
-      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
+      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output, aiParams.decel);
       return output;
     }
 
     const shuttleOnBotSide = obs.shuttle.x * botFacing <= 0;
     if (obs.shuttle.state === 'flying' && plan.active && !plan.swung && !plan.jumped && (plan.stage === 0 || (plan.stage === 1 && shuttleOnBotSide))) {
-      runPlan(obs, dtS, shuttleOnBotSide);
+      runPlan(obs, dtS, shuttleOnBotSide, aiParams);
     }
 
     if (debugPlan.state === 'INTERCEPT' && debugPlan.standX !== null && debugPlan.standZ !== null) {
@@ -373,17 +402,24 @@ export function createBotController(
         debugPlan.standZ,
         params.speedFactor,
         output,
+        aiParams.decel,
       );
       if (params.canSprint && obs.self.grounded && (output.moveX !== 0 || output.moveZ !== 0)) {
         const dx = debugPlan.standX - obs.self.x;
         const dz = debugPlan.standZ - obs.self.z;
         const dist = Math.hypot(dx, dz);
-        const vNormal = PLAYER_MAX_SPEED * params.speedFactor;
+        const vNormal = aiParams.maxSpeed * params.speedFactor;
         const vAlong = dist > AI_DISTANCE_EPSILON_M ? (obs.self.vx * dx + obs.self.vz * dz) / dist : 0;
         const vAlongPos = vAlong > 0 ? vAlong : 0;
-        const accelGap = vNormal > vAlongPos ? (vNormal - vAlongPos) / PLAYER_ACCEL : 0;
+        const accelGap = vNormal > vAlongPos ? (vNormal - vAlongPos) / aiParams.accel : 0;
         const normalNeededS = vNormal > 0 ? dist / vNormal + accelGap : Infinity;
-        const leadS = plan.jumpSmash ? AI_JUMP_APEX_TIME_S : SWING_PREDICT_LEAD_S;
+        const swingLeadS =
+          aiParams.swingWindupS === SWING_WINDUP
+            ? SWING_PREDICT_LEAD_S
+            : aiParams.swingWindupS + SWING_ACTIVE / 2;
+        const jumpApexTimeS =
+          aiParams.jumpV0 === JUMP_V0 ? AI_JUMP_APEX_TIME_S : aiParams.jumpV0 / PLAYER_GRAVITY;
+        const leadS = plan.jumpSmash ? jumpApexTimeS : swingLeadS;
         const timeLeftS = Math.max(0, (plan.contactTick - obs.tick) * dtS - leadS);
         if (plan.sprinting) {
           plan.sprinting =
@@ -414,7 +450,7 @@ export function createBotController(
         plan.swung = true;
       }
     } else if (debugPlan.state === 'RETURN_BASE' || debugPlan.state === 'LEAVE') {
-      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output);
+      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output, aiParams.decel);
     }
     return output;
   };
