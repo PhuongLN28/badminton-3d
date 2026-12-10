@@ -4,7 +4,7 @@ import {
   ANIM_RUN_SPEED_THRESHOLD_MS,
 } from '@shared/config';
 import type { SwingKind } from '@shared/types';
-import type { AnimStateInput, PlayerAnimState } from './types';
+import type { AnimStateInput, EarAnimState, EarStateInput, PlayerAnimState } from './types';
 
 function shouldUseLunge(input: Readonly<AnimStateInput>): boolean {
   return (
@@ -61,6 +61,8 @@ export function resolvePlayerAnimState(input: Readonly<AnimStateInput>): PlayerA
   }
   if (isPostRallyPhase(input.matchPhase)) {
     if (input.outcome === 'win') {
+      if (input.character === 'minh') return 'celebrate_belly';
+      if (input.character === 'lan') return 'celebrate_ears';
       return 'celebrate';
     }
     if (input.outcome === 'lose') {
@@ -68,4 +70,20 @@ export function resolvePlayerAnimState(input: Readonly<AnimStateInput>): PlayerA
     }
   }
   return 'idle';
+}
+
+/**
+ * Pure mapping for the independent plush ear animation channel, per GAME_SPEC §15.14 (`P9-U04`):
+ * - `RALLY` or active swing -> `ears_up` (alert/perked)
+ * - Post-rally loss (`POINT_END` / `GAME_END` / `MATCH_END`) -> `ears_down` (drooped)
+ * - Everything else -> `ears_idle` (gentle wiggle)
+ */
+export function resolveEarAnimState(input: Readonly<EarStateInput>): EarAnimState {
+  if (input.swingPhase !== 'READY' || input.matchPhase === 'RALLY') {
+    return 'ears_up';
+  }
+  if (isPostRallyPhase(input.matchPhase) && input.outcome === 'lose') {
+    return 'ears_down';
+  }
+  return 'ears_idle';
 }

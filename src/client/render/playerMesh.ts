@@ -1,31 +1,37 @@
-import type * as THREE from 'three';
-import type { MatchPhase, PlayerIndex, SwingKind, SwingPhase } from '@shared/types';
-import { createAnimController } from '../anim/animController';
-import { resolvePlayerAnimState } from '../anim/stateMachine';
-import type { AnimStateInput } from '../anim/types';
-import { createStickFigure } from './stickFigure';
+import * as THREE from 'three';
+import { sanitizeJerseyIndex } from '@shared/characters';
+import type { CharacterId, MatchPhase, PlayerIndex, SwingKind, SwingPhase } from '@shared/types';
+import { createAnimController, type AnimController } from '../anim/animController';
+import { resolveEarAnimState, resolvePlayerAnimState } from '../anim/stateMachine';
+import { createBearRig } from './characters/bear';
+import { createRabbitRig } from './characters/rabbit';
+import type { CharacterRigHandle } from './characters/rigTypes';
 
 /** Read-only player simulation fields used to evaluate character animation each frame. */
 export interface PlayerVisualInput {
   readonly grounded: boolean;
   readonly vx: number;
-  readonly vz?: number;
+  readonly vz?: number | undefined;
   readonly facing: 1 | -1;
   readonly swingPhase: SwingPhase;
   readonly swingKind: SwingKind | null;
   readonly swingElapsedTicks: number;
   readonly matchPhase: MatchPhase;
   readonly outcome: 'win' | 'lose' | null;
-  readonly shuttleY?: number;
-  readonly shuttleHorizDistM?: number;
+  readonly shuttleY?: number | undefined;
+  readonly shuttleHorizDistM?: number | undefined;
+  readonly shuttleRelRightM?: number | undefined;
+  readonly character?: CharacterId | null | undefined;
 }
 
-/** Managed Three.js 3D stick-figure player mesh and animation handle. */
+/** Managed Three.js 3D plush-character player mesh and animation handle. */
 export interface PlayerMeshHandle {
   readonly group: THREE.Group;
   /** Update world foot position (m) without allocating vectors. */
   setPosition(x: number, y: number, z?: number): void;
-  /** Evaluate animation state machine + crossfading keyframes and apply to the 3D rig. */
+  /** Swap active plush character and jersey color when changed from Character Select. */
+  setAppearance(character: CharacterId, jerseyIndex: number): void;
+  /** Evaluate animation state machine + crossfading keyframes + ear channel and apply to the 3D rig. */
   updateAnimation(
     input: Readonly<PlayerVisualInput>,
     renderDtS: number,
@@ -38,20 +44,43 @@ export interface PlayerMeshHandle {
   dispose(): void;
 }
 
+function buildRig(character: CharacterId, facing: 1 | -1, jerseyIndex: number): CharacterRigHandle {
+  const safeJersey = sanitizeJerseyIndex(character, jerseyIndex);
+  return character === 'lan'
+    ? createRabbitRig(facing, safeJersey)
+    : createBearRig(facing, safeJersey);
+}
+
 /**
- * Create the Phase 6 articulated 3D stick-figure player with badminton racket and animation controller.
+ * Create a Phase 9 articulated 3D plush-character player (Minh or Lan) with badminton racket,
+ * short-limb keyframes, ear animation channel, and hot-swappable jersey appearance.
  *
- * @param playerIndex `0` for P1 (blue), `1` for P2 (orange).
+ * @param playerIndex `0` for P1, `1` for P2.
  * @param facing `+1` toward +X (P1), `-1` toward -X (P2).
+ * @param initialCharacter Initial character (`'minh'` or `'lan'`).
+ * @param initialJersey Initial jersey color index (`0..3`).
  */
-export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): PlayerMeshHandle {
-  const rig = createStickFigure(playerIndex, facing);
-  const anim = createAnimController();
-  rig.applyPose(anim.update('idle', 0, 0, null));
+export function createPlayerMesh(
+  playerIndex: PlayerIndex,
+  facing: 1 | -1,
+  initialCharacter: CharacterId = playerIndex === 0 ? 'minh' : 'lan',
+  initialJersey = 0,
+): PlayerMeshHandle {
+  const outerGroup = new THREE.Group();
+  outerGroup.name = playerIndex === 0 ? 'Player1Root' : 'Player2Root';
+
+  let activeChar: CharacterId = initialCharacter;
+  let activeJersey = sanitizeJerseyIndex(activeChar, initialJersey);
+  let rig: CharacterRigHandle = buildRig(activeChar, facing, activeJersey);
+  let anim: AnimController = createAnimController(activeChar);
+  outerGroup.add(rig.group);
+  rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
 
   let prevSwingPhase: SwingPhase = 'READY';
   let latchedShuttleY: number | undefined;
   let latchedShuttleHorizDistM: number | undefined;
+  let latchedShuttleRelRightM: number | undefined;
+
   const animInputScratch: {
     grounded: boolean;
     vx: number;
@@ -61,8 +90,9 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     swingKind: SwingKind | null;
     matchPhase: MatchPhase;
     outcome: 'win' | 'lose' | null;
-    shuttleY?: number;
-    shuttleHorizDistM?: number;
+    shuttleY: number | undefined;
+    shuttleHorizDistM: number | undefined;
+    character: CharacterId;
   } = {
     grounded: true,
     vx: 0,
@@ -72,10 +102,42 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     swingKind: null,
     matchPhase: 'MENU',
     outcome: null,
+    shuttleY: undefined,
+    shuttleHorizDistM: undefined,
+    character: activeChar,
+  };
+
+  const earInputScratch: {
+    matchPhase: MatchPhase;
+    swingPhase: SwingPhase;
+    outcome: 'win' | 'lose' | null;
+  } = {
+    matchPhase: 'MENU',
+    swingPhase: 'READY',
+    outcome: null,
   };
 
   const setPosition = (x: number, y: number, z = 0): void => {
-    rig.group.position.set(x, y, z);
+    outerGroup.position.set(x, y, z);
+  };
+
+  const setAppearance = (nextCharacter: CharacterId, nextJersey: number): void => {
+    const cleanJersey = sanitizeJerseyIndex(nextCharacter, nextJersey);
+    if (nextCharacter === activeChar && cleanJersey === activeJersey) {
+      return;
+    }
+    outerGroup.remove(rig.group);
+    rig.dispose();
+    activeChar = nextCharacter;
+    activeJersey = cleanJersey;
+    rig = buildRig(activeChar, facing, activeJersey);
+    anim = createAnimController(activeChar);
+    outerGroup.add(rig.group);
+    prevSwingPhase = 'READY';
+    latchedShuttleY = undefined;
+    latchedShuttleHorizDistM = undefined;
+    latchedShuttleRelRightM = undefined;
+    rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
   };
 
   const updateAnimation = (
@@ -88,9 +150,11 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     if (input.swingPhase === 'READY') {
       latchedShuttleY = undefined;
       latchedShuttleHorizDistM = undefined;
+      latchedShuttleRelRightM = undefined;
     } else if (prevSwingPhase === 'READY') {
       latchedShuttleY = input.shuttleY;
       latchedShuttleHorizDistM = input.shuttleHorizDistM;
+      latchedShuttleRelRightM = input.shuttleRelRightM;
     }
     prevSwingPhase = input.swingPhase;
 
@@ -102,23 +166,21 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     animInputScratch.swingKind = input.swingKind;
     animInputScratch.matchPhase = input.matchPhase;
     animInputScratch.outcome = input.outcome;
-    if (latchedShuttleY !== undefined) {
-      animInputScratch.shuttleY = latchedShuttleY;
-    } else {
-      delete animInputScratch.shuttleY;
-    }
-    if (latchedShuttleHorizDistM !== undefined) {
-      animInputScratch.shuttleHorizDistM = latchedShuttleHorizDistM;
-    } else {
-      delete animInputScratch.shuttleHorizDistM;
-    }
+    animInputScratch.shuttleY = latchedShuttleY;
+    animInputScratch.shuttleHorizDistM = latchedShuttleHorizDistM;
+    animInputScratch.character = input.character ?? activeChar;
 
-    const nextState = resolvePlayerAnimState(animInputScratch as AnimStateInput);
+    earInputScratch.matchPhase = input.matchPhase;
+    earInputScratch.swingPhase = input.swingPhase;
+    earInputScratch.outcome = input.outcome;
+
+    const nextState = resolvePlayerAnimState(animInputScratch);
+    const earState = resolveEarAnimState(earInputScratch);
     const swingTimeS =
       input.swingPhase !== 'READY' ? (input.swingElapsedTicks + alpha) * stepDtS : null;
     const dt = paused ? 0 : renderDtS;
     const speedMs = Math.hypot(input.vx, input.vz ?? 0);
-    const pose = anim.update(nextState, dt, speedMs, swingTimeS);
+    const pose = anim.update(nextState, dt, speedMs, swingTimeS, earState, latchedShuttleRelRightM);
     rig.applyPose(pose);
   };
 
@@ -126,15 +188,17 @@ export function createPlayerMesh(playerIndex: PlayerIndex, facing: 1 | -1): Play
     prevSwingPhase = 'READY';
     latchedShuttleY = undefined;
     latchedShuttleHorizDistM = undefined;
+    latchedShuttleRelRightM = undefined;
     anim.reset('idle');
-    rig.applyPose(anim.update('idle', 0, 0, null));
+    rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
   };
 
   return {
-    group: rig.group,
+    group: outerGroup,
     setPosition,
+    setAppearance,
     updateAnimation,
     resetAnimation,
-    dispose: rig.dispose,
+    dispose: () => rig.dispose(),
   };
 }

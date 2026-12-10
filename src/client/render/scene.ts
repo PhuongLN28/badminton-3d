@@ -45,12 +45,12 @@ export function createArenaScene(container: HTMLElement): ArenaScene {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
-  const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x1e293b, 0.85);
+  const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0x334155, 0.95);
   hemiLight.position.set(0, 12, 0);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 1.85);
-  dirLight.position.set(4.5, 11.5, 6.5);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+  dirLight.position.set(2.5, 13.0, 7.5);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   dirLight.shadow.camera.near = 1;
@@ -61,6 +61,11 @@ export function createArenaScene(container: HTMLElement): ArenaScene {
   dirLight.shadow.camera.bottom = -7;
   dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
+
+  // Subtle rear-fill light so 2-tone toon jersey backs remain readable from the rear chase camera.
+  const fillLight = new THREE.DirectionalLight(0xf1f5f9, 0.55);
+  fillLight.position.set(-5.5, 9.0, -5.5);
+  scene.add(fillLight);
 
   const outerFloorGeometry = new THREE.PlaneGeometry(OUTER_FLOOR_WIDTH, OUTER_FLOOR_DEPTH);
   const outerFloorMaterial = new THREE.MeshStandardMaterial({
