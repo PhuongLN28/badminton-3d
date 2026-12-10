@@ -5,9 +5,11 @@ import type {
   HitboxSpec,
   MatchConfig,
   PointsToWin,
+  RacketId,
   ScoringPreset,
   ShotParams,
   ShotType,
+  ShuttleType,
   SwingKind,
   TimingGrade,
   TimingParams,
@@ -633,7 +635,7 @@ export const SCORING_PRESETS: Readonly<Record<PointsToWin, ScoringPreset>> = {
 /** Probability that P1 serves first in a match draw (dimensionless, 0..1), per GAME_SPEC §7.1 and DECISIONS D-037. */
 export const FIRST_SERVER_P1_PROBABILITY = 0.5;
 
-/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed, characters), per GAME_SPEC §1 and §7.1. */
+/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed, characters, equipment, shuttle), per GAME_SPEC §1 and §7.1. */
 export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
   mode: 'local',
   difficulty: 'normal',
@@ -643,6 +645,11 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
   seed: DEFAULT_RNG_SEED,
   characters: ['minh', 'lan'],
   jerseys: [0, 0],
+  equipment: [
+    { racket: 'light_breeze', shoe: null, headband: null },
+    { racket: 'light_breeze', shoe: null, headband: null },
+  ],
+  shuttleType: 'feather',
 };
 
 /** Display duration of the rally end reason popup on the HUD (s), per GAME_SPEC §11. */
@@ -1141,3 +1148,82 @@ export const RIG_LAN_THIGH_M = 0.19;
 
 /** Shin length from knee to ankle for Lan (m). */
 export const RIG_LAN_SHIN_M = 0.19;
+
+// ---------------------------------------------------------------------------
+// Phase 10: Stats, equipment, stamina regen & shuttle types (GAME_SPEC §15.15–§15.18)
+// ---------------------------------------------------------------------------
+
+/** Minimum clamped integer character/player stat score (points), per GAME_SPEC §15.15. */
+export const STAT_MIN = 1;
+
+/** Maximum clamped integer character/player stat score (points), per GAME_SPEC §15.15. */
+export const STAT_MAX = 10;
+
+/** Neutral reference stat score matching Phase 0–8 baseline constants (points), per D-060. */
+export const STAT_REF = 6;
+
+/** Relative SMASH/DRIVE speed delta per power stat point above/below `STAT_REF` (1/point), per GAME_SPEC §15.15. */
+export const STAT_POWER_PER_POINT = 0.04;
+
+/** Relative movement speed/accel/decel delta per speed stat point above/below `STAT_REF` (1/point), per GAME_SPEC §15.15. */
+export const STAT_SPEED_PER_POINT = 0.05;
+
+/** Relative jump velocity delta per jump stat point above/below `STAT_REF` (1/point), per GAME_SPEC §15.15. */
+export const STAT_JUMP_PER_POINT = 0.04;
+
+/** Relative timing sigma reduction per control stat point above/below `STAT_REF` (1/point), per GAME_SPEC §15.15. */
+export const STAT_CONTROL_PER_POINT = 0.08;
+
+/** Minimum allowed timing sigma multiplier at high control (dimensionless), per GAME_SPEC §15.15. */
+export const STAT_CONTROL_MIN_SIGMA_MULT = 0.4;
+
+/** Extra swing wind-up duration added per negative swing-speed point (s/point), per GAME_SPEC §15.15. */
+export const STAT_SWING_WINDUP_PENALTY_S = 0.01;
+
+/** Default required racket id for both characters, per GAME_SPEC §15.16. */
+export const DEFAULT_RACKET_ID: RacketId = 'light_breeze';
+
+/** Control stat bonus granted by Vợt Gió Nhẹ (points), per GAME_SPEC §15.16. */
+export const EQUIP_WIND_RACKET_CONTROL = 1;
+
+/** Power stat bonus granted by Vợt Sấm Sét (points), per GAME_SPEC §15.16. */
+export const EQUIP_THUNDER_RACKET_POWER = 2;
+
+/** Swing speed delta applied by Vợt Sấm Sét (points), per GAME_SPEC §15.16. */
+export const EQUIP_THUNDER_RACKET_SWING_SPEED = -1;
+
+/** Hitbox reach bonus granted by Vợt Lông Vũ (dimensionless, +15%), per GAME_SPEC §15.16. */
+export const EQUIP_FEATHER_RACKET_REACH_BONUS = 0.15;
+
+/** Power stat delta applied by Vợt Lông Vũ (points), per GAME_SPEC §15.16. */
+export const EQUIP_FEATHER_RACKET_POWER = -1;
+
+/** Speed stat bonus granted by Giày Tốc Độ (points), per GAME_SPEC §15.16. */
+export const EQUIP_SPEED_SHOES_SPEED = 1;
+
+/** Jump stat bonus granted by Giày Bật Cao (points), per GAME_SPEC §15.16. */
+export const EQUIP_JUMP_SHOES_JUMP = 1;
+
+/** Stamina regeneration bonus granted by Băng Đầu Bền Bỉ (dimensionless, +20%), per GAME_SPEC §15.16. */
+export const EQUIP_ENDURANCE_BAND_REGEN_BONUS = 0.2;
+
+/** Terminal velocity of standard Cầu Lông Vũ (m/s), per GAME_SPEC §15.18. */
+export const SHUTTLE_VT_FEATHER = SHUTTLE_TERMINAL_VELOCITY;
+
+/** Terminal velocity multiplier for Cầu Nhựa Vàng (-10%, dimensionless), per GAME_SPEC §15.18. */
+export const SHUTTLE_PLASTIC_VT_MULT = 0.9;
+
+/** Terminal velocity of Cầu Nhựa Vàng (6.12 m/s), per GAME_SPEC §15.18. */
+export const SHUTTLE_VT_PLASTIC = SHUTTLE_TERMINAL_VELOCITY * SHUTTLE_PLASTIC_VT_MULT;
+
+/** Default shuttle type across all modes, per GAME_SPEC §15.18. */
+export const DEFAULT_SHUTTLE_TYPE: ShuttleType = 'feather';
+
+/** Skirt color of Cầu Nhựa Vàng (hex), per GAME_SPEC §15.18 & PDF p.4. */
+export const SHUTTLE_PLASTIC_SKIRT_COLOR = 0xfacc15;
+
+/** Collar band color of Cầu Nhựa Vàng (hex). */
+export const SHUTTLE_PLASTIC_BAND_COLOR = 0xca8a04;
+
+/** LocalStorage key used to persist pre-match equipment selections. */
+export const EQUIPMENT_STORAGE_KEY = 'badminton3d.equipment.v1';

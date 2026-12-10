@@ -180,12 +180,61 @@ export type CameraMode = 'chase' | 'side';
 /** Selectable plush character identifier, per GAME_SPEC §15.14. */
 export type CharacterId = 'minh' | 'lan';
 
+/** Selectable racket equipment identifiers, per GAME_SPEC §15.16. */
+export type RacketId = 'light_breeze' | 'thunder' | 'feather_light';
+
+/** Selectable shoe equipment identifiers, per GAME_SPEC §15.16. */
+export type ShoeId = 'speed_shoes' | 'jump_shoes';
+
+/** Selectable headband equipment identifiers, per GAME_SPEC §15.16. */
+export type HeadbandId = 'endurance_band';
+
+/** Pre-match equipment loadout for one player, per GAME_SPEC §15.16. */
+export interface Equipment {
+  readonly racket: RacketId;
+  readonly shoe: ShoeId | null;
+  readonly headband: HeadbandId | null;
+}
+
+/** Playable shuttlecock type, per GAME_SPEC §15.18. */
+export type ShuttleType = 'feather' | 'plastic';
+
 /** Base or effective character attribute scores in [1, 10], per GAME_SPEC §15.14–§15.15. */
 export interface CharacterStats {
   readonly power: number;
   readonly speed: number;
   readonly jump: number;
   readonly control: number;
+}
+
+/** Attribute scores in [1, 10] after character + equipment resolution, per GAME_SPEC §15.15. */
+export type PlayerStats = CharacterStats;
+
+/** Pre-resolved physical/timing parameters derived from stats + equipment once at match start (GAME_SPEC §15.15). */
+export interface PlayerParams {
+  readonly stats: Readonly<PlayerStats>;
+  /** Multiplier applied to SMASH speed and post-solve DRIVE velocity (dimensionless, 1 at P=6). */
+  readonly powerSpeedMult: number;
+  /** Base SMASH launch speed before jump/timing multipliers (m/s, 60 at P=6). */
+  readonly smashSpeed: number;
+  /** Maximum horizontal run speed on the ground (m/s, 5.0 at S=6). */
+  readonly maxSpeed: number;
+  /** Horizontal run acceleration (m/s^2, 30.0 at S=6). */
+  readonly accel: number;
+  /** Horizontal deceleration when braking (m/s^2, 40.0 at S=6). */
+  readonly decel: number;
+  /** Initial vertical jump velocity (m/s, 4.2 at J=6). */
+  readonly jumpV0: number;
+  /** Multiplier applied to timing noise standard deviations (dimensionless, 1 at C=6, floor 0.4). */
+  readonly controlSigmaMult: number;
+  /** Integer swing speed modifier from equipment (0 default, -1 for Vợt Sấm Sét). */
+  readonly swingSpeedDelta: number;
+  /** Swing wind-up duration (s, 0.05 default, 0.06 for Vợt Sấm Sét). */
+  readonly swingWindupS: number;
+  /** Hitbox radius and lateral half-length multiplier (dimensionless, 1.0 default, 1.15 for Vợt Lông Vũ). */
+  readonly hitboxScale: number;
+  /** Stamina regeneration rate while not sprinting (1/s, 0.15 default, 0.18 for Băng Đầu Bền Bỉ). */
+  readonly staminaRegenPerS: number;
 }
 
 /** AI difficulty presets, per GAME_SPEC §8.4. */
@@ -355,6 +404,10 @@ export interface MatchConfig {
   characters: [CharacterId, CharacterId];
   /** Selected jersey color index in `0..3` for [P1, P2] (Phase 9). */
   jerseys: [number, number];
+  /** Selected pre-match equipment for [P1, P2] (Phase 10, GAME_SPEC §15.16). */
+  equipment: [Equipment, Equipment];
+  /** Active shuttlecock type (Phase 10, GAME_SPEC §15.18). */
+  shuttleType: ShuttleType;
 }
 
 /** Read-only player snapshot exposed via test hooks. */
@@ -372,6 +425,10 @@ export interface PlayerSnapshot {
   stamina: number;
   /** Active character id when assigned by MatchState (Phase 9); `null` or absent for the neutral character. */
   character?: CharacterId | null | undefined;
+  /** Effective stats in [1, 10] when assigned by MatchState (Phase 10, GAME_SPEC §15.15). */
+  stats?: Readonly<PlayerStats> | undefined;
+  /** Active equipment loadout when assigned by MatchState (Phase 10, GAME_SPEC §15.16). */
+  equipment?: Readonly<Equipment> | undefined;
 }
 
 /** Read-only shuttle snapshot exposed via test hooks. */
@@ -383,6 +440,8 @@ export interface ShuttleSnapshot {
   vy: number;
   vz: number;
   state: 'idle' | 'flying' | 'grounded';
+  /** Active shuttlecock type (`'feather'` | `'plastic'`, Phase 10, GAME_SPEC §15.18). */
+  type?: ShuttleType | undefined;
 }
 
 /** Read-only scoreboard snapshot exposed via test hooks. */
@@ -432,6 +491,8 @@ export interface BadmintonTestHooks {
   getAudioState?(): AudioContextStatus;
   /** Read active gameplay camera mode (`'chase'` or `'side'`, Phase 8, GAME_SPEC §15.21). */
   getCameraMode?(): CameraMode;
+  /** Override `player` equipment in the MENU sandbox (Phase 10, GAME_SPEC §15.21). */
+  setEquipment?(player: PlayerIndex, eq: Partial<Equipment>): void;
 }
 
 /** Supported game speed multipliers selectable in Settings, per GAME_SPEC §3 and §11. */
