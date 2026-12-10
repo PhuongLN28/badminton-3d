@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getCharacterSpec, getJerseyHex } from '@shared/characters';
 import type { RigPose } from '../../anim/types';
 import { mergeColoredGeometries, type ColoredGeometryPart } from './geomUtil';
+import { LAN_MODEL_DIM } from './modelDimensions';
 import {
   RIG_BONE_NAMES,
   RIG_DIMENSIONS_LAN,
@@ -21,13 +22,24 @@ function buildRabbitEarGeometry(
   earInnerHex: string,
   bowHex: string | null,
 ): THREE.BufferGeometry {
-  const outerGeom = new THREE.CapsuleGeometry(0.055, 0.2, 4, 12);
-  outerGeom.scale(0.58, 1.0, 1.08);
-  outerGeom.translate(0, 0.155, 0);
+  const eDim = LAN_MODEL_DIM.ears;
+  const outerGeom = new THREE.CapsuleGeometry(
+    eDim.outerRadiusM,
+    eDim.outerLenM,
+    eDim.outerCapSegs,
+    eDim.outerRadialSegs,
+  );
+  outerGeom.scale(eDim.outerScaleX, eDim.outerScaleY, eDim.outerScaleZ);
+  outerGeom.translate(0, eDim.outerOffsetYM, 0);
 
-  const innerGeom = new THREE.CapsuleGeometry(0.036, 0.16, 4, 10);
-  innerGeom.scale(0.4, 1.0, 0.85);
-  innerGeom.translate(0.022, 0.15, 0);
+  const innerGeom = new THREE.CapsuleGeometry(
+    eDim.innerRadiusM,
+    eDim.innerLenM,
+    eDim.innerCapSegs,
+    eDim.innerRadialSegs,
+  );
+  innerGeom.scale(eDim.innerScaleX, eDim.innerScaleY, eDim.innerScaleZ);
+  innerGeom.translate(eDim.innerOffsetXM, eDim.innerOffsetYM, 0);
 
   const parts: ColoredGeometryPart[] = [
     { geometry: outerGeom, colorHex: furHex },
@@ -35,18 +47,30 @@ function buildRabbitEarGeometry(
   ];
 
   if (bowHex !== null) {
-    const wingLeft = new THREE.ConeGeometry(0.032, 0.052, 8);
+    const wingLeft = new THREE.ConeGeometry(
+      eDim.bowWingRadiusM,
+      eDim.bowWingHeightM,
+      eDim.bowWingSegs,
+    );
     wingLeft.rotateZ(Math.PI / 2);
-    wingLeft.rotateY(-0.35);
-    wingLeft.translate(0.036, 0.045, -0.068);
+    wingLeft.rotateY(-eDim.bowWingYawRad);
+    wingLeft.translate(eDim.bowWingOffsetXM, eDim.bowOffsetYM, eDim.bowLeftWingOffsetZM);
 
-    const wingRight = new THREE.ConeGeometry(0.032, 0.052, 8);
+    const wingRight = new THREE.ConeGeometry(
+      eDim.bowWingRadiusM,
+      eDim.bowWingHeightM,
+      eDim.bowWingSegs,
+    );
     wingRight.rotateZ(-Math.PI / 2);
-    wingRight.rotateY(0.35);
-    wingRight.translate(0.036, 0.045, -0.022);
+    wingRight.rotateY(eDim.bowWingYawRad);
+    wingRight.translate(eDim.bowWingOffsetXM, eDim.bowOffsetYM, eDim.bowRightWingOffsetZM);
 
-    const knot = new THREE.SphereGeometry(0.018, 8, 6);
-    knot.translate(0.04, 0.045, -0.045);
+    const knot = new THREE.SphereGeometry(
+      eDim.bowKnotRadiusM,
+      eDim.bowKnotWidthSegs,
+      eDim.bowKnotHeightSegs,
+    );
+    knot.translate(eDim.bowKnotOffsetXM, eDim.bowOffsetYM, eDim.bowKnotOffsetZM);
 
     parts.push(
       { geometry: wingLeft, colorHex: bowHex },
@@ -123,19 +147,26 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   rigRoot.add(pelvisPivot);
 
   // 1. Pleated white skirt with jersey-colored hem trim (top tucked inside shirt bottom) + round cream tail
-  const skirtGeom = new THREE.CylinderGeometry(0.14, 0.25, 0.22, 20);
+  const { pelvis: pDim, torso: tDim, head: hDim, ears: eDim, arms: aDim, legs: lDim, shoes: sDim } =
+    LAN_MODEL_DIM;
+  const skirtGeom = new THREE.CylinderGeometry(
+    pDim.skirtTopRadiusM,
+    pDim.skirtBottomRadiusM,
+    pDim.skirtHeightM,
+    pDim.skirtSegs,
+  );
   geometries.push(skirtGeom);
   const skirtMesh = new THREE.Mesh(skirtGeom, skirtMat);
   skirtMesh.name = 'LanSkirt';
-  skirtMesh.position.set(0, -0.055, 0);
+  skirtMesh.position.set(0, pDim.skirtOffsetYM, 0);
   skirtMesh.castShadow = false;
   pelvisPivot.add(skirtMesh);
 
-  const tailGeom = new THREE.SphereGeometry(0.072, 12, 8);
+  const tailGeom = new THREE.SphereGeometry(pDim.tailRadiusM, pDim.tailWidthSegs, pDim.tailHeightSegs);
   geometries.push(tailGeom);
   const tailMesh = new THREE.Mesh(tailGeom, furMat);
   tailMesh.name = 'LanTail';
-  tailMesh.position.set(-0.21, -0.07, 0);
+  tailMesh.position.set(pDim.tailOffsetXM, pDim.tailOffsetYM, 0);
   tailMesh.castShadow = false;
   pelvisPivot.add(tailMesh);
 
@@ -144,11 +175,16 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   torsoPivot.name = RIG_BONE_NAMES.torso;
   pelvisPivot.add(torsoPivot);
 
-  const torsoGeom = new THREE.CylinderGeometry(0.135, 0.165, 0.4, 20);
+  const torsoGeom = new THREE.CylinderGeometry(
+    tDim.topRadiusM,
+    tDim.bottomRadiusM,
+    tDim.heightM,
+    tDim.segs,
+  );
   geometries.push(torsoGeom);
   const torsoMesh = new THREE.Mesh(torsoGeom, torsoMat);
   torsoMesh.name = 'LanTorso';
-  torsoMesh.position.set(0, 0.22, 0);
+  torsoMesh.position.set(0, tDim.offsetYM, 0);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoPivot.add(torsoMesh);
@@ -159,12 +195,12 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   headPivot.position.set(0, dims.torsoLengthM, 0);
   torsoPivot.add(headPivot);
 
-  const headGeom = new THREE.SphereGeometry(0.24, 22, 16);
-  headGeom.scale(0.88, 0.98, 1.04);
+  const headGeom = new THREE.SphereGeometry(hDim.radiusM, hDim.widthSegs, hDim.heightSegs);
+  headGeom.scale(hDim.scaleX, hDim.scaleY, hDim.scaleZ);
   geometries.push(headGeom);
   const headMesh = new THREE.Mesh(headGeom, headMat);
   headMesh.name = 'LanHead';
-  headMesh.position.set(0, 0.24, 0);
+  headMesh.position.set(0, hDim.offsetYM, 0);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   headPivot.add(headMesh);
@@ -175,7 +211,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
 
   const earL = new THREE.Group();
   earL.name = RIG_BONE_NAMES.earL;
-  earL.position.set(0, 0.42, -0.115);
+  earL.position.set(0, eDim.pivotOffsetYM, -eDim.pivotOffsetZM);
   const earLMesh = new THREE.Mesh(earLeftGeom, vertexToonMat);
   earLMesh.name = 'LanEarLeft';
   earLMesh.castShadow = false;
@@ -184,7 +220,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
 
   const earR = new THREE.Group();
   earR.name = RIG_BONE_NAMES.earR;
-  earR.position.set(0, 0.42, 0.115);
+  earR.position.set(0, eDim.pivotOffsetYM, eDim.pivotOffsetZM);
   const earRMesh = new THREE.Mesh(earRightGeom, vertexToonMat);
   earRMesh.name = 'LanEarRight';
   earRMesh.castShadow = false;
@@ -192,12 +228,27 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   headPivot.add(earR);
 
   // 5. Arms (short sleeve + cream forearm + white wristband + paw)
-  const upperArmGeom = new THREE.CapsuleGeometry(0.058, Math.max(0.02, dims.upperArmLengthM - 0.1), 4, 10);
-  const forearmCapGeom = new THREE.CapsuleGeometry(0.048, Math.max(0.02, dims.forearmLengthM - 0.1), 4, 10);
+  const upperArmGeom = new THREE.CapsuleGeometry(
+    aDim.upperRadiusM,
+    Math.max(aDim.minCapsuleLenM, dims.upperArmLengthM - aDim.upperCapTrimM),
+    aDim.capSegs,
+    aDim.radialSegs,
+  );
+  const forearmCapGeom = new THREE.CapsuleGeometry(
+    aDim.forearmRadiusM,
+    Math.max(aDim.minCapsuleLenM, dims.forearmLengthM - aDim.forearmCapTrimM),
+    aDim.capSegs,
+    aDim.radialSegs,
+  );
   forearmCapGeom.translate(0, -dims.forearmLengthM * 0.5, 0);
-  const wristbandGeom = new THREE.CylinderGeometry(0.054, 0.054, 0.042, 12);
-  wristbandGeom.translate(0, -dims.forearmLengthM * 0.72, 0);
-  const pawGeom = new THREE.SphereGeometry(0.052, 10, 8);
+  const wristbandGeom = new THREE.CylinderGeometry(
+    aDim.wristbandRadiusM,
+    aDim.wristbandRadiusM,
+    aDim.wristbandHeightM,
+    aDim.wristbandSegs,
+  );
+  wristbandGeom.translate(0, -dims.forearmLengthM * aDim.wristbandOffsetRatio, 0);
+  const pawGeom = new THREE.SphereGeometry(aDim.pawRadiusM, aDim.pawWidthSegs, aDim.pawHeightSegs);
   pawGeom.translate(0, -dims.forearmLengthM, 0);
   const forearmMergedGeom = mergeColoredGeometries([
     { geometry: forearmCapGeom, colorHex: spec.colors.fur },
@@ -247,16 +298,36 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   rightArm.handPivot.add(racketPivot);
 
   // 6. Legs + white shoes with jersey-colored sole rim (sole bottom at y = 0.00 m)
-  const thighGeom = new THREE.CapsuleGeometry(0.056, Math.max(0.02, dims.thighLengthM - 0.1), 4, 10);
-  const shinGeom = new THREE.CapsuleGeometry(0.048, Math.max(0.02, dims.shinLengthM - 0.096), 4, 10);
+  const thighGeom = new THREE.CapsuleGeometry(
+    lDim.thighRadiusM,
+    Math.max(lDim.minCapsuleLenM, dims.thighLengthM - lDim.thighCapTrimM),
+    lDim.capSegs,
+    lDim.radialSegs,
+  );
+  const shinGeom = new THREE.CapsuleGeometry(
+    lDim.shinRadiusM,
+    Math.max(lDim.minCapsuleLenM, dims.shinLengthM - lDim.shinCapTrimM),
+    lDim.capSegs,
+    lDim.radialSegs,
+  );
 
-  const shoeUpperGeom = new THREE.CapsuleGeometry(0.048, 0.095, 4, 10);
+  const shoeUpperGeom = new THREE.CapsuleGeometry(
+    sDim.upperRadiusM,
+    sDim.upperLenM,
+    sDim.upperCapSegs,
+    sDim.upperRadialSegs,
+  );
   shoeUpperGeom.rotateZ(Math.PI / 2);
-  shoeUpperGeom.scale(1.0, 1.0, 1.2);
-  shoeUpperGeom.translate(0.04, -0.034, 0);
-  const shoeSoleGeom = new THREE.CylinderGeometry(0.066, 0.07, 0.024, 14);
-  shoeSoleGeom.scale(1.4, 1.0, 1.0);
-  shoeSoleGeom.translate(0.04, -0.088, 0);
+  shoeUpperGeom.scale(1.0, 1.0, sDim.upperScaleZ);
+  shoeUpperGeom.translate(sDim.upperOffsetXM, sDim.upperOffsetYM, 0);
+  const shoeSoleGeom = new THREE.CylinderGeometry(
+    sDim.soleTopRadiusM,
+    sDim.soleBottomRadiusM,
+    sDim.soleHeightM,
+    sDim.soleSegs,
+  );
+  shoeSoleGeom.scale(sDim.soleScaleX, 1.0, 1.0);
+  shoeSoleGeom.translate(sDim.soleOffsetXM, sDim.soleOffsetYM, 0);
   const shoeMergedGeom = mergeColoredGeometries([
     { geometry: shoeUpperGeom, colorHex: spec.colors.shoe },
     { geometry: shoeSoleGeom, colorHex: jerseyHex },

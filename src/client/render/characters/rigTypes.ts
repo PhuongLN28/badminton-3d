@@ -36,6 +36,7 @@ import {
 import type { CharacterId } from '@shared/types';
 import type { RigPose } from '../../anim/types';
 import { mergeColoredGeometries } from './geomUtil';
+import { RACKET_MODEL_DIM } from './modelDimensions';
 import { createStringCanvasTexture, createToonMaterial } from './toonMaterial';
 
 /** Canonical bone names shared by `stickFigure.ts`, `bear.ts`, `rabbit.ts`, and tests (`P9-U02`). */
@@ -147,17 +148,33 @@ export function createRacketAssembly(
   const racketPivot = new THREE.Group();
   racketPivot.name = RIG_BONE_NAMES.racket;
 
-  const gripLen = 0.13;
+  const rDim = RACKET_MODEL_DIM;
+  const gripLen = rDim.gripLengthM;
   const shaftLen = RACKET_HANDLE_LENGTH_M - gripLen;
   const headCenterY = -(RACKET_HANDLE_LENGTH_M + RACKET_HEAD_HEIGHT_M * 0.5);
 
-  const gripGeom = new THREE.CylinderGeometry(0.015, 0.017, gripLen, 8);
+  const gripGeom = new THREE.CylinderGeometry(
+    rDim.gripTopRadiusM,
+    rDim.gripBottomRadiusM,
+    gripLen,
+    rDim.gripSegs,
+  );
   gripGeom.translate(0, -gripLen * 0.5, 0);
 
-  const shaftGeom = new THREE.CylinderGeometry(0.007, 0.008, shaftLen, 8);
+  const shaftGeom = new THREE.CylinderGeometry(
+    rDim.shaftTopRadiusM,
+    rDim.shaftBottomRadiusM,
+    shaftLen,
+    rDim.shaftSegs,
+  );
   shaftGeom.translate(0, -(gripLen + shaftLen * 0.5), 0);
 
-  const frameGeom = new THREE.TorusGeometry(0.5, 0.032, 6, 18);
+  const frameGeom = new THREE.TorusGeometry(
+    rDim.frameUnitRadius,
+    rDim.frameTubeRadiusM,
+    rDim.frameRadialSegs,
+    rDim.frameTubularSegs,
+  );
   frameGeom.scale(RACKET_HEAD_WIDTH_M, RACKET_HEAD_HEIGHT_M, 1);
   frameGeom.translate(0, headCenterY, 0);
 
@@ -183,14 +200,18 @@ export function createRacketAssembly(
   if (stringTex) {
     textures.push(stringTex);
   }
-  const stringGeom = new THREE.CircleGeometry(0.5, 18);
-  stringGeom.scale(RACKET_HEAD_WIDTH_M * 0.94, RACKET_HEAD_HEIGHT_M * 0.94, 1);
+  const stringGeom = new THREE.CircleGeometry(rDim.stringUnitRadius, rDim.stringSegs);
+  stringGeom.scale(
+    RACKET_HEAD_WIDTH_M * rDim.stringScaleRatio,
+    RACKET_HEAD_HEIGHT_M * rDim.stringScaleRatio,
+    1,
+  );
   stringGeom.translate(0, headCenterY, 0);
   const stringMat = new THREE.MeshBasicMaterial({
     color: RACKET_STRING_COLOR,
     map: stringTex,
     transparent: true,
-    opacity: stringTex ? 0.85 : 0.35,
+    opacity: stringTex ? rDim.stringOpacityTextured : rDim.stringOpacityFallback,
     side: THREE.DoubleSide,
     depthWrite: false,
   });

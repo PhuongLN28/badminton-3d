@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getCharacterSpec, getJerseyHex } from '@shared/characters';
 import type { RigPose } from '../../anim/types';
 import { mergeColoredGeometries } from './geomUtil';
+import { MINH_MODEL_DIM } from './modelDimensions';
 import {
   RIG_BONE_NAMES,
   RIG_DIMENSIONS_MINH,
@@ -73,10 +74,17 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   rigRoot.add(pelvisPivot);
 
   // 1. Pelvis: navy shorts waist (tucked safely inside shirt bottom to prevent Z-fighting) + round tail
-  const shortsWaistGeom = new THREE.CylinderGeometry(0.168, 0.165, 0.13, 16);
-  shortsWaistGeom.translate(0, 0.015, 0);
-  const tailGeom = new THREE.SphereGeometry(0.064, 10, 8);
-  tailGeom.translate(-0.185, -0.02, 0);
+  const { pelvis: pDim, torso: tDim, head: hDim, ears: eDim, arms: aDim, legs: lDim, shoes: sDim } =
+    MINH_MODEL_DIM;
+  const shortsWaistGeom = new THREE.CylinderGeometry(
+    pDim.shortsTopRadiusM,
+    pDim.shortsBottomRadiusM,
+    pDim.shortsHeightM,
+    pDim.shortsSegs,
+  );
+  shortsWaistGeom.translate(0, pDim.shortsOffsetYM, 0);
+  const tailGeom = new THREE.SphereGeometry(pDim.tailRadiusM, pDim.tailWidthSegs, pDim.tailHeightSegs);
+  tailGeom.translate(pDim.tailOffsetXM, pDim.tailOffsetYM, 0);
   const pelvisGeom = mergeColoredGeometries([
     { geometry: shortsWaistGeom, colorHex: spec.colors.bottom },
     { geometry: tailGeom, colorHex: spec.colors.fur },
@@ -92,11 +100,16 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   torsoPivot.name = RIG_BONE_NAMES.torso;
   pelvisPivot.add(torsoPivot);
 
-  const torsoGeom = new THREE.CylinderGeometry(0.158, 0.195, 0.44, 20);
+  const torsoGeom = new THREE.CylinderGeometry(
+    tDim.topRadiusM,
+    tDim.bottomRadiusM,
+    tDim.heightM,
+    tDim.segs,
+  );
   geometries.push(torsoGeom);
   const torsoMesh = new THREE.Mesh(torsoGeom, torsoMat);
   torsoMesh.name = 'MinhTorso';
-  torsoMesh.position.set(0, 0.24, 0);
+  torsoMesh.position.set(0, tDim.offsetYM, 0);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoPivot.add(torsoMesh);
@@ -107,27 +120,36 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   headPivot.position.set(0, dims.torsoLengthM, 0);
   torsoPivot.add(headPivot);
 
-  const headGeom = new THREE.SphereGeometry(0.295, 22, 16);
-  headGeom.scale(0.86, 0.98, 1.02);
+  const headGeom = new THREE.SphereGeometry(hDim.radiusM, hDim.widthSegs, hDim.heightSegs);
+  headGeom.scale(hDim.scaleX, hDim.scaleY, hDim.scaleZ);
   geometries.push(headGeom);
   const headMesh = new THREE.Mesh(headGeom, headMat);
   headMesh.name = 'MinhHead';
-  headMesh.position.set(0, 0.31, 0);
+  headMesh.position.set(0, hDim.offsetYM, 0);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   headPivot.add(headMesh);
 
-  const muzzleGeom = new THREE.SphereGeometry(0.095, 14, 10);
-  muzzleGeom.scale(0.82, 0.72, 1.15);
-  muzzleGeom.translate(0.215, 0.255, 0);
-  const noseGeom = new THREE.SphereGeometry(0.032, 10, 8);
-  noseGeom.scale(0.85, 0.65, 1.15);
-  noseGeom.translate(0.29, 0.285, 0);
-  const headbandGeom = new THREE.TorusGeometry(0.26, 0.025, 8, 22);
+  const muzzleGeom = new THREE.SphereGeometry(
+    hDim.muzzleRadiusM,
+    hDim.muzzleWidthSegs,
+    hDim.muzzleHeightSegs,
+  );
+  muzzleGeom.scale(hDim.muzzleScaleX, hDim.muzzleScaleY, hDim.muzzleScaleZ);
+  muzzleGeom.translate(hDim.muzzleOffsetXM, hDim.muzzleOffsetYM, 0);
+  const noseGeom = new THREE.SphereGeometry(hDim.noseRadiusM, hDim.noseWidthSegs, hDim.noseHeightSegs);
+  noseGeom.scale(hDim.noseScaleX, hDim.noseScaleY, hDim.noseScaleZ);
+  noseGeom.translate(hDim.noseOffsetXM, hDim.noseOffsetYM, 0);
+  const headbandGeom = new THREE.TorusGeometry(
+    hDim.headbandMajorRadiusM,
+    hDim.headbandTubeRadiusM,
+    hDim.headbandRadialSegs,
+    hDim.headbandTubularSegs,
+  );
   headbandGeom.rotateX(Math.PI / 2);
-  headbandGeom.scale(0.86, 1.0, 1.02);
-  headbandGeom.rotateZ(-0.14);
-  headbandGeom.translate(0, 0.45, 0);
+  headbandGeom.scale(hDim.headbandScaleX, hDim.headbandScaleY, hDim.headbandScaleZ);
+  headbandGeom.rotateZ(hDim.headbandTiltZRad);
+  headbandGeom.translate(0, hDim.headbandOffsetYM, 0);
   const headDetailsGeom = mergeColoredGeometries([
     { geometry: muzzleGeom, colorHex: spec.colors.muzzle },
     { geometry: noseGeom, colorHex: '#2A1D15' },
@@ -139,12 +161,12 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   headDetailsMesh.castShadow = false;
   headPivot.add(headDetailsMesh);
 
-  const earOuterGeom = new THREE.SphereGeometry(0.115, 14, 10);
-  earOuterGeom.scale(0.76, 0.96, 1.0);
-  earOuterGeom.translate(0, 0.07, 0);
-  const earPadGeom = new THREE.SphereGeometry(0.072, 10, 8);
-  earPadGeom.scale(0.62, 0.84, 0.86);
-  earPadGeom.translate(0.042, 0.07, 0);
+  const earOuterGeom = new THREE.SphereGeometry(eDim.outerRadiusM, eDim.outerWidthSegs, eDim.outerHeightSegs);
+  earOuterGeom.scale(eDim.outerScaleX, eDim.outerScaleY, eDim.outerScaleZ);
+  earOuterGeom.translate(0, eDim.outerOffsetYM, 0);
+  const earPadGeom = new THREE.SphereGeometry(eDim.padRadiusM, eDim.padWidthSegs, eDim.padHeightSegs);
+  earPadGeom.scale(eDim.padScaleX, eDim.padScaleY, eDim.padScaleZ);
+  earPadGeom.translate(eDim.padOffsetXM, eDim.padOffsetYM, 0);
   const earGeom = mergeColoredGeometries([
     { geometry: earOuterGeom, colorHex: spec.colors.fur },
     { geometry: earPadGeom, colorHex: spec.colors.earInner },
@@ -153,7 +175,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
 
   const earL = new THREE.Group();
   earL.name = RIG_BONE_NAMES.earL;
-  earL.position.set(0, 0.565, -0.205);
+  earL.position.set(0, eDim.pivotOffsetYM, -eDim.pivotOffsetZM);
   const earLMesh = new THREE.Mesh(earGeom, vertexToonMat);
   earLMesh.name = 'MinhEarLeft';
   earLMesh.castShadow = false;
@@ -162,7 +184,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
 
   const earR = new THREE.Group();
   earR.name = RIG_BONE_NAMES.earR;
-  earR.position.set(0, 0.565, 0.205);
+  earR.position.set(0, eDim.pivotOffsetYM, eDim.pivotOffsetZM);
   const earRMesh = new THREE.Mesh(earGeom, vertexToonMat);
   earRMesh.name = 'MinhEarRight';
   earRMesh.castShadow = false;
@@ -170,10 +192,20 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   headPivot.add(earR);
 
   // 4. Arms (short chibi sleeves + fur forearm + pale paw)
-  const upperArmGeom = new THREE.CapsuleGeometry(0.068, Math.max(0.02, dims.upperArmLengthM - 0.12), 4, 10);
-  const forearmCapGeom = new THREE.CapsuleGeometry(0.056, Math.max(0.02, dims.forearmLengthM - 0.11), 4, 10);
+  const upperArmGeom = new THREE.CapsuleGeometry(
+    aDim.upperRadiusM,
+    Math.max(aDim.minCapsuleLenM, dims.upperArmLengthM - aDim.upperCapTrimM),
+    aDim.capSegs,
+    aDim.radialSegs,
+  );
+  const forearmCapGeom = new THREE.CapsuleGeometry(
+    aDim.forearmRadiusM,
+    Math.max(aDim.minCapsuleLenM, dims.forearmLengthM - aDim.forearmCapTrimM),
+    aDim.capSegs,
+    aDim.radialSegs,
+  );
   forearmCapGeom.translate(0, -dims.forearmLengthM * 0.5, 0);
-  const pawGeom = new THREE.SphereGeometry(0.062, 10, 8);
+  const pawGeom = new THREE.SphereGeometry(aDim.pawRadiusM, aDim.pawWidthSegs, aDim.pawHeightSegs);
   pawGeom.translate(0, -dims.forearmLengthM, 0);
   const forearmMergedGeom = mergeColoredGeometries([
     { geometry: forearmCapGeom, colorHex: spec.colors.fur },
@@ -222,16 +254,36 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   rightArm.handPivot.add(racketPivot);
 
   // 5. Legs + plump white shoes with jersey-colored sole rim (sole bottom at y = 0.00 m)
-  const thighGeom = new THREE.CylinderGeometry(0.082, 0.072, dims.thighLengthM, 12);
-  const shinGeom = new THREE.CapsuleGeometry(0.058, Math.max(0.02, dims.shinLengthM - 0.116), 4, 10);
+  const thighGeom = new THREE.CylinderGeometry(
+    lDim.thighTopRadiusM,
+    lDim.thighBottomRadiusM,
+    dims.thighLengthM,
+    lDim.thighSegs,
+  );
+  const shinGeom = new THREE.CapsuleGeometry(
+    lDim.shinRadiusM,
+    Math.max(lDim.minCapsuleLenM, dims.shinLengthM - lDim.shinCapTrimM),
+    lDim.capSegs,
+    lDim.radialSegs,
+  );
 
-  const shoeUpperGeom = new THREE.CapsuleGeometry(0.052, 0.1, 4, 10);
+  const shoeUpperGeom = new THREE.CapsuleGeometry(
+    sDim.upperRadiusM,
+    sDim.upperLenM,
+    sDim.upperCapSegs,
+    sDim.upperRadialSegs,
+  );
   shoeUpperGeom.rotateZ(Math.PI / 2);
-  shoeUpperGeom.scale(1.0, 1.0, 1.25);
-  shoeUpperGeom.translate(0.042, -0.032, 0);
-  const shoeSoleGeom = new THREE.CylinderGeometry(0.074, 0.078, 0.024, 14);
-  shoeSoleGeom.scale(1.42, 1.0, 1.0);
-  shoeSoleGeom.translate(0.042, -0.088, 0);
+  shoeUpperGeom.scale(1.0, 1.0, sDim.upperScaleZ);
+  shoeUpperGeom.translate(sDim.upperOffsetXM, sDim.upperOffsetYM, 0);
+  const shoeSoleGeom = new THREE.CylinderGeometry(
+    sDim.soleTopRadiusM,
+    sDim.soleBottomRadiusM,
+    sDim.soleHeightM,
+    sDim.soleSegs,
+  );
+  shoeSoleGeom.scale(sDim.soleScaleX, 1.0, 1.0);
+  shoeSoleGeom.translate(sDim.soleOffsetXM, sDim.soleOffsetYM, 0);
   const shoeMergedGeom = mergeColoredGeometries([
     { geometry: shoeUpperGeom, colorHex: spec.colors.shoe },
     { geometry: shoeSoleGeom, colorHex: jerseyHex },
