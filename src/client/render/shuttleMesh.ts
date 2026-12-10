@@ -8,13 +8,15 @@ import {
   SHUTTLE_BLOB_SHADOW_RADIUS,
   SHUTTLE_CORK_COLOR,
   SHUTTLE_CORK_RADIUS,
+  SHUTTLE_PLASTIC_BAND_COLOR,
+  SHUTTLE_PLASTIC_SKIRT_COLOR,
   SHUTTLE_SKIRT_LENGTH,
   SHUTTLE_SKIRT_RADIUS_INNER,
   SHUTTLE_SKIRT_RADIUS_OUTER,
   SHUTTLE_SKIRT_SEGMENTS,
   SHUTTLE_VISUAL_SCALE,
 } from '@shared/config';
-import type { Quat, ReadonlyVec3 } from '@shared/types';
+import type { Quat, ReadonlyVec3, ShuttleType } from '@shared/types';
 
 const SKIRT_TEX_W = 512;
 const SKIRT_TEX_H = 256;
@@ -36,6 +38,8 @@ export interface ShuttleMeshHandle {
    * @param visible Whether both shuttlecock and blob shadow should render.
    */
   updateTransform(pos: ReadonlyVec3, quat: Readonly<Quat>, visible: boolean): void;
+  /** Toggle visual palette between feather (`'feather'`) and yellow plastic (`'plastic'`). Zero extra meshes. */
+  setShuttleType(type: ShuttleType): void;
   /** Release all GPU geometries, materials, and procedural textures. */
   dispose(): void;
 }
@@ -287,6 +291,32 @@ export function createShuttleMesh(): ShuttleMeshHandle {
     shadowMat.opacity = SHUTTLE_BLOB_SHADOW_MAX_OPACITY + SHADOW_OPACITY_DELTA * heightRatio;
   };
 
+  let activeShuttleType: ShuttleType = 'feather';
+  const setShuttleType = (nextType: ShuttleType): void => {
+    if (nextType === activeShuttleType) {
+      return;
+    }
+    activeShuttleType = nextType;
+    if (nextType === 'plastic') {
+      bandMat.color.setHex(SHUTTLE_PLASTIC_BAND_COLOR);
+      bandMat.emissive.setHex(SHUTTLE_PLASTIC_BAND_COLOR);
+      skirtMat.color.setHex(SHUTTLE_PLASTIC_SKIRT_COLOR);
+      skirtMat.emissive.setHex(SHUTTLE_PLASTIC_SKIRT_COLOR);
+      skirtMat.emissiveIntensity = 0.14;
+      skirtMat.map = null;
+      skirtMat.opacity = 0.94;
+    } else {
+      bandMat.color.setHex(SHUTTLE_BAND_COLOR);
+      bandMat.emissive.setHex(SHUTTLE_BAND_COLOR);
+      skirtMat.color.setHex(0xffffff);
+      skirtMat.emissive.setHex(0xf8fafc);
+      skirtMat.emissiveIntensity = 0.22;
+      skirtMat.map = skirtTex;
+      skirtMat.opacity = skirtTex ? 1.0 : 0.85;
+    }
+    skirtMat.needsUpdate = true;
+  };
+
   const dispose = (): void => {
     for (const g of [corkGeom, corkCapGeom, bandGeom, skirtGeom, shadowGeom]) g.dispose();
     for (const m of [corkMat, bandMat, skirtMat, shadowMat]) m.dispose();
@@ -294,5 +324,5 @@ export function createShuttleMesh(): ShuttleMeshHandle {
     shadowTex?.dispose();
   };
 
-  return { group, shadowMesh, updateTransform, dispose };
+  return { group, shadowMesh, updateTransform, setShuttleType, dispose };
 }

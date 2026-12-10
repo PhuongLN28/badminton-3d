@@ -109,12 +109,19 @@ export interface PlushShoeDimensions {
   readonly soleOffsetYM: number;
 }
 
-/** Merge a plump white shoe upper and jersey-colored sole rim (`foot_L`/`foot_R` local space). */
+/** Merge a plump shoe upper and sole rim (`foot_L`/`foot_R` local space), pinning sole bottom to floor. */
 export function buildPlushShoeGeometry(
   sDim: Readonly<PlushShoeDimensions>,
   shoeHex: string,
   soleHex: string,
+  soleHeightScale = 1,
 ): THREE.BufferGeometry {
+  const safeScale = Number.isFinite(soleHeightScale) && soleHeightScale > 0 ? soleHeightScale : 1;
+  const soleBottomY = sDim.soleOffsetYM - sDim.soleHeightM * 0.5;
+  const scaledSoleH = sDim.soleHeightM * safeScale;
+  const soleOffsetY = soleBottomY + scaledSoleH * 0.5;
+  const upperLiftY = Math.max(0, scaledSoleH - sDim.soleHeightM) * 0.5;
+
   const shoeUpperGeom = new THREE.CapsuleGeometry(
     sDim.upperRadiusM,
     sDim.upperLenM,
@@ -123,21 +130,36 @@ export function buildPlushShoeGeometry(
   );
   shoeUpperGeom.rotateZ(Math.PI / 2);
   shoeUpperGeom.scale(1.0, 1.0, sDim.upperScaleZ);
-  shoeUpperGeom.translate(sDim.upperOffsetXM, sDim.upperOffsetYM, 0);
+  shoeUpperGeom.translate(sDim.upperOffsetXM, sDim.upperOffsetYM + upperLiftY, 0);
 
   const shoeSoleGeom = new THREE.CylinderGeometry(
     sDim.soleTopRadiusM,
     sDim.soleBottomRadiusM,
-    sDim.soleHeightM,
+    scaledSoleH,
     sDim.soleSegs,
   );
   shoeSoleGeom.scale(sDim.soleScaleX, 1.0, 1.0);
-  shoeSoleGeom.translate(sDim.soleOffsetXM, sDim.soleOffsetYM, 0);
+  shoeSoleGeom.translate(sDim.soleOffsetXM, soleOffsetY, 0);
 
   return mergeColoredGeometries([
     { geometry: shoeUpperGeom, colorHex: shoeHex },
     { geometry: shoeSoleGeom, colorHex: soleHex },
   ]);
+}
+
+/** Build Lan's optional headband torus fitted around `LAN_MODEL_DIM.head` (`headPivot` local space). */
+export function buildLanHeadbandGeometry(
+  headRadiusM: number,
+  headScaleX: number,
+  headScaleZ: number,
+  headOffsetYM: number,
+): THREE.BufferGeometry {
+  const bandGeom = new THREE.TorusGeometry(headRadiusM * 1.01, 0.024, 8, 22);
+  bandGeom.rotateX(Math.PI / 2);
+  bandGeom.scale(headScaleX * 1.01, 1.0, headScaleZ * 1.01);
+  bandGeom.rotateZ(-0.12);
+  bandGeom.translate(0, headOffsetYM + 0.085, 0);
+  return bandGeom;
 }
 
 /** Build an articulated left/right plush arm under `torsoPivot` preserving canonical bone names. */

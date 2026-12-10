@@ -15,6 +15,7 @@ export interface HitboxDebugPlayer {
   readonly y: number;
   readonly z: number;
   readonly facing: 1 | -1;
+  readonly hitboxScale?: number | undefined;
 }
 
 /**
@@ -144,6 +145,11 @@ export function createHitboxDebug(): HitboxDebugHandle {
         }
         hitboxCenterOut(state, kind, centerScratch);
         sphere.position.set(centerScratch.x, centerScratch.y, centerScratch.z);
+        const scale =
+          state.hitboxScale !== undefined && Number.isFinite(state.hitboxScale) && state.hitboxScale > 0
+            ? state.hitboxScale
+            : 1;
+        sphere.scale.setScalar(scale);
         sphere.material = !ready && swing.phase === 'ACTIVE' ? activeMaterial : idleMaterial;
       }
     }

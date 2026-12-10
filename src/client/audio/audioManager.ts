@@ -25,7 +25,11 @@ export interface AudioManager {
   setMasterVolume(volume: number): void;
   setSfxVolume(volume: number): void;
   play(id: SoundId, opts?: Readonly<PlaySoundOptions>): void;
-  handleEvents(events: readonly SimEvent[], playerPositionsX?: readonly [number, number]): void;
+  handleEvents(
+    events: readonly SimEvent[],
+    playerPositionsX?: readonly [number, number],
+    swingWindupByPlayer?: readonly [number, number],
+  ): void;
   dispose(): void;
 }
 
@@ -165,6 +169,7 @@ export function createAudioManager(opts: AudioManagerOptions = {}): AudioManager
   const handleEvents = (
     events: readonly SimEvent[],
     playerPositionsX?: readonly [number, number],
+    swingWindupByPlayer?: readonly [number, number],
   ): void => {
     if (disposed || unavailable || ctx === null || sfxGain === null || resources === null) {
       return;
@@ -173,7 +178,7 @@ export function createAudioManager(opts: AudioManagerOptions = {}): AudioManager
       return;
     }
     for (const ev of events) {
-      const trigger = mapSimEventToSound(ev, playerPositionsX);
+      const trigger = mapSimEventToSound(ev, playerPositionsX, swingWindupByPlayer);
       if (trigger === null) {
         continue;
       }

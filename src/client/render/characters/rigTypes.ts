@@ -33,7 +33,16 @@ import {
   RIG_TORSO_LENGTH_M,
   RIG_UPPER_ARM_LENGTH_M,
 } from '@shared/config';
-import type { CharacterId } from '@shared/types';
+import type { CharacterSpec } from '@shared/characters';
+import {
+  HEADBAND_SPECS,
+  RACKET_SPECS,
+  SHOE_SPECS,
+  isHeadbandId,
+  isRacketId,
+  isShoeId,
+} from '@shared/items/equipment';
+import type { CharacterId, Equipment } from '@shared/types';
 import type { RigPose } from '../../anim/types';
 import { mergeColoredGeometries } from './geomUtil';
 import { RACKET_MODEL_DIM } from './modelDimensions';
@@ -134,9 +143,56 @@ export interface CharacterRigHandle extends ArticulatedRigHandle {
   readonly jerseyIndex: number;
 }
 
+/** Optional visual overrides for `createRacketAssembly` (head scale and neck accent ring). */
+export interface RacketVisualOptions {
+  readonly headScale?: number | undefined;
+  readonly accentColorHex?: string | number | null | undefined;
+}
+
+/** Resolved 3D colors/scales derived from a character spec and optional `Equipment`. */
+export interface RigEquipmentAppearance {
+  readonly racketFrameHex: string;
+  readonly racketAccentHex: string | null;
+  readonly racketHeadScale: number;
+  readonly shoeUpperHex: string;
+  readonly shoeSoleHex: string;
+  readonly soleHeightScale: number;
+  readonly headbandColorHex: string | null;
+}
+
+/** Resolve visual equipment colors/scales cleanly without duplicating logic across rigs. */
+export function resolveRigEquipmentAppearance(
+  spec: Readonly<CharacterSpec>,
+  jerseyHex: string,
+  equipment?: Readonly<Equipment>,
+): RigEquipmentAppearance {
+  if (equipment === undefined) {
+    return {
+      racketFrameHex: spec.colors.racketFrame,
+      racketAccentHex: null,
+      racketHeadScale: 1,
+      shoeUpperHex: spec.colors.shoe,
+      shoeSoleHex: jerseyHex,
+      soleHeightScale: 1,
+      headbandColorHex: null,
+    };
+  }
+  const racketSpec = isRacketId(equipment.racket) ? RACKET_SPECS[equipment.racket] : null;
+  const shoeSpec = isShoeId(equipment.shoe) ? SHOE_SPECS[equipment.shoe] : null;
+  const headbandSpec = isHeadbandId(equipment.headband) ? HEADBAND_SPECS[equipment.headband] : null;
+  return {
+    racketFrameHex: racketSpec ? racketSpec.frameHex : spec.colors.racketFrame,
+    racketAccentHex: racketSpec ? racketSpec.accentHex : null,
+    racketHeadScale: racketSpec ? racketSpec.headScale : 1,
+    shoeUpperHex: shoeSpec ? shoeSpec.upperHex : spec.colors.shoe,
+    shoeSoleHex: shoeSpec ? shoeSpec.soleHex : jerseyHex,
+    soleHeightScale: shoeSpec ? shoeSpec.soleHeightScale : 1,
+    headbandColorHex: headbandSpec ? headbandSpec.colorHex : null,
+  };
+}
+
 /**
- * Build the 2-mesh badminton racket (`RacketFrame` + `RacketStrings`) under `RacketPivot`,
- * ready to attach at `(0, 0, 0)` of `hand_R`.
+ * Create the 2-mesh badminton racket assembly attached to `hand_R` (frame+grip merged + string plane).
  */
 export function createRacketAssembly(
   frameColorHex: string | number,
@@ -144,14 +200,22 @@ export function createRacketAssembly(
   geometries: THREE.BufferGeometry[],
   materials: THREE.Material[],
   textures: THREE.Texture[],
+  opts?: Readonly<RacketVisualOptions>,
 ): THREE.Group {
   const racketPivot = new THREE.Group();
   racketPivot.name = RIG_BONE_NAMES.racket;
 
+  const headScale =
+    opts?.headScale !== undefined && Number.isFinite(opts.headScale) && opts.headScale > 0
+      ? opts.headScale
+      : 1;
+  const headWidth = RACKET_HEAD_WIDTH_M * headScale;
+  const headHeight = RACKET_HEAD_HEIGHT_M * headScale;
+
   const rDim = RACKET_MODEL_DIM;
   const gripLen = rDim.gripLengthM;
   const shaftLen = RACKET_HANDLE_LENGTH_M - gripLen;
-  const headCenterY = -(RACKET_HANDLE_LENGTH_M + RACKET_HEAD_HEIGHT_M * 0.5);
+  const headCenterY = -(RACKET_HANDLE_LENGTH_M + headHeight * 0.5);
 
   const gripGeom = new THREE.CylinderGeometry(
     rDim.gripTopRadiusM,
@@ -175,14 +239,26 @@ export function createRacketAssembly(
     rDim.frameRadialSegs,
     rDim.frameTubularSegs,
   );
-  frameGeom.scale(RACKET_HEAD_WIDTH_M, RACKET_HEAD_HEIGHT_M, 1);
+  frameGeom.scale(headWidth, headHeight, 1);
   frameGeom.translate(0, headCenterY, 0);
 
-  const mergedFrameGeom = mergeColoredGeometries([
+  const frameParts: Array<{ geometry: THREE.BufferGeometry; colorHex: string | number }> = [
     { geometry: gripGeom, colorHex: RACKET_GRIP_COLOR },
     { geometry: shaftGeom, colorHex: frameColorHex },
     { geometry: frameGeom, colorHex: frameColorHex },
-  ]);
+  ];
+  if (opts?.accentColorHex !== undefined && opts.accentColorHex !== null) {
+    const collarGeom = new THREE.CylinderGeometry(
+      rDim.shaftTopRadiusM * 2.2,
+      rDim.shaftTopRadiusM * 2.5,
+      0.024,
+      rDim.shaftSegs,
+    );
+    collarGeom.translate(0, -RACKET_HANDLE_LENGTH_M + 0.008, 0);
+    frameParts.push({ geometry: collarGeom, colorHex: opts.accentColorHex });
+  }
+
+  const mergedFrameGeom = mergeColoredGeometries(frameParts);
   const frameMat = createToonMaterial({
     color: 0xffffff,
     gradientMap,
@@ -202,8 +278,8 @@ export function createRacketAssembly(
   }
   const stringGeom = new THREE.CircleGeometry(rDim.stringUnitRadius, rDim.stringSegs);
   stringGeom.scale(
-    RACKET_HEAD_WIDTH_M * rDim.stringScaleRatio,
-    RACKET_HEAD_HEIGHT_M * rDim.stringScaleRatio,
+    headWidth * rDim.stringScaleRatio,
+    headHeight * rDim.stringScaleRatio,
     1,
   );
   stringGeom.translate(0, headCenterY, 0);

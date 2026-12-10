@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { sanitizeJerseyIndex } from '@shared/characters';
-import type { CharacterId, MatchPhase, PlayerIndex, SwingKind, SwingPhase } from '@shared/types';
+import { cloneEquipment, equipmentEquals } from '@shared/items/equipment';
+import type {
+  CharacterId,
+  Equipment,
+  MatchPhase,
+  PlayerIndex,
+  SwingKind,
+  SwingPhase,
+} from '@shared/types';
 import { createAnimController, type AnimController } from '../anim/animController';
 import { resolveEarAnimState, resolvePlayerAnimState } from '../anim/stateMachine';
 import { createBearRig } from './characters/bear';
@@ -22,6 +30,8 @@ export interface PlayerVisualInput {
   readonly shuttleHorizDistM?: number | undefined;
   readonly shuttleRelRightM?: number | undefined;
   readonly character?: CharacterId | null | undefined;
+  readonly swingWindupS?: number | undefined;
+  readonly maxSpeedMps?: number | undefined;
 }
 
 /** Managed Three.js 3D plush-character player mesh and animation handle. */
@@ -29,8 +39,12 @@ export interface PlayerMeshHandle {
   readonly group: THREE.Group;
   /** Update world foot position (m) without allocating vectors. */
   setPosition(x: number, y: number, z?: number): void;
-  /** Swap active plush character and jersey color when changed from Character Select. */
-  setAppearance(character: CharacterId, jerseyIndex: number): void;
+  /** Swap active plush character, jersey color, or equipment loadout when changed. */
+  setAppearance(
+    character: CharacterId,
+    jerseyIndex: number,
+    equipment?: Readonly<Equipment> | null,
+  ): void;
   /** Evaluate animation state machine + crossfading keyframes + ear channel and apply to the 3D rig. */
   updateAnimation(
     input: Readonly<PlayerVisualInput>,
@@ -44,11 +58,16 @@ export interface PlayerMeshHandle {
   dispose(): void;
 }
 
-function buildRig(character: CharacterId, facing: 1 | -1, jerseyIndex: number): CharacterRigHandle {
+function buildRig(
+  character: CharacterId,
+  facing: 1 | -1,
+  jerseyIndex: number,
+  equipment?: Readonly<Equipment>,
+): CharacterRigHandle {
   const safeJersey = sanitizeJerseyIndex(character, jerseyIndex);
   return character === 'lan'
-    ? createRabbitRig(facing, safeJersey)
-    : createBearRig(facing, safeJersey);
+    ? createRabbitRig(facing, safeJersey, equipment)
+    : createBearRig(facing, safeJersey, equipment);
 }
 
 /**
@@ -71,6 +90,7 @@ export function createPlayerMesh(
 
   let activeChar: CharacterId = initialCharacter;
   let activeJersey = sanitizeJerseyIndex(activeChar, initialJersey);
+  let activeEquipment: Equipment | null = null;
   let rig: CharacterRigHandle = buildRig(activeChar, facing, activeJersey);
   let anim: AnimController = createAnimController(activeChar);
   outerGroup.add(rig.group);
@@ -121,16 +141,27 @@ export function createPlayerMesh(
     outerGroup.position.set(x, y, z);
   };
 
-  const setAppearance = (nextCharacter: CharacterId, nextJersey: number): void => {
+  const setAppearance = (
+    nextCharacter: CharacterId,
+    nextJersey: number,
+    nextEquipment?: Readonly<Equipment> | null,
+  ): void => {
     const cleanJersey = sanitizeJerseyIndex(nextCharacter, nextJersey);
-    if (nextCharacter === activeChar && cleanJersey === activeJersey) {
+    const resolvedEquipment = nextEquipment ? cloneEquipment(nextEquipment) : null;
+    const sameEquipment =
+      (activeEquipment === null && resolvedEquipment === null) ||
+      (activeEquipment !== null &&
+        resolvedEquipment !== null &&
+        equipmentEquals(activeEquipment, resolvedEquipment));
+    if (nextCharacter === activeChar && cleanJersey === activeJersey && sameEquipment) {
       return;
     }
     outerGroup.remove(rig.group);
     rig.dispose();
     activeChar = nextCharacter;
     activeJersey = cleanJersey;
-    rig = buildRig(activeChar, facing, activeJersey);
+    activeEquipment = resolvedEquipment;
+    rig = buildRig(activeChar, facing, activeJersey, activeEquipment ?? undefined);
     anim = createAnimController(activeChar);
     outerGroup.add(rig.group);
     prevSwingPhase = 'READY';
@@ -180,7 +211,16 @@ export function createPlayerMesh(
       input.swingPhase !== 'READY' ? (input.swingElapsedTicks + alpha) * stepDtS : null;
     const dt = paused ? 0 : renderDtS;
     const speedMs = Math.hypot(input.vx, input.vz ?? 0);
-    const pose = anim.update(nextState, dt, speedMs, swingTimeS, earState, latchedShuttleRelRightM);
+    const pose = anim.update(
+      nextState,
+      dt,
+      speedMs,
+      swingTimeS,
+      earState,
+      latchedShuttleRelRightM,
+      input.swingWindupS,
+      input.maxSpeedMps,
+    );
     rig.applyPose(pose);
   };
 

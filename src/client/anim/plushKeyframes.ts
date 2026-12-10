@@ -6,9 +6,12 @@ import type { AnimClip, PlayerAnimState } from './types';
 
 export {
   type EarTargetAngles,
+  PLUSH_T_CONTACT,
   applyLateralReachOut,
   computeRacketHeadForRigOut,
   evaluateEarTargetOut,
+  getEffectiveSwingContactTimeS,
+  mapSwingAnimTimeS,
 } from './plushPoseHelpers';
 
 /** Plush short-limb clips for bear Minh (including `celebrate_belly`). */

@@ -100,4 +100,76 @@ describe('Ngân sách hình học nhân vật và cảnh trận đấu (GAME_SPE
       minh.dispose();
     }
   });
+
+  it('Ngân sách hình học khi mang đủ trang bị (Minh + Lan + Cầu Nhựa Vàng) và 2x Lan đeo băng đầu vẫn < 80 draw call', () => {
+    const fullMinhEq = {
+      racket: 'thunder' as const,
+      shoe: 'jump_shoes' as const,
+      headband: 'endurance_band' as const,
+    };
+    const fullLanEq = {
+      racket: 'feather_light' as const,
+      shoe: 'speed_shoes' as const,
+      headband: 'endurance_band' as const,
+    };
+    const minh = createBearRig(1, 0, fullMinhEq);
+    const lan1 = createRabbitRig(-1, 0, fullLanEq);
+    const lan2 = createRabbitRig(1, 1, fullLanEq);
+    const floorGeom = new THREE.PlaneGeometry(OUTER_FLOOR_WIDTH, OUTER_FLOOR_DEPTH);
+    const floorMat = new THREE.MeshStandardMaterial({ color: OUTER_FLOOR_COLOR });
+    const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+    const court = createCourtGroup(1);
+    const net = createNetGroup(1);
+    const shuttle = createShuttleMesh();
+    shuttle.setShuttleType('plastic');
+    const trail = createShuttleTrail();
+    const vfx = createVfxSystem();
+    const landingIndicator = createLandingIndicator();
+    const debugDraw = createDebugDraw();
+
+    try {
+      const minhStats = measureRigGeometryStats(minh.group);
+      const lanStats = measureRigGeometryStats(lan1.group);
+      expect(minhStats.meshCount).toBeLessThanOrEqual(CHARACTER_MAX_MESHES);
+      expect(minhStats.triangleCount).toBeLessThanOrEqual(CHARACTER_MAX_TRIANGLES);
+      expect(lanStats.meshCount).toBeLessThanOrEqual(CHARACTER_MAX_MESHES);
+      expect(lanStats.triangleCount).toBeLessThanOrEqual(CHARACTER_MAX_TRIANGLES);
+
+      const scene = new THREE.Scene();
+      shuttle.updateTransform({ x: -1, y: 2, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+      landingIndicator.update('flying', 1.5, -2.0, { x: 4.0, z: 0.5 });
+      scene.add(
+        floorMesh,
+        court.group,
+        net.group,
+        lan2.group,
+        lan1.group,
+        shuttle.group,
+        shuttle.shadowMesh,
+        trail.line,
+        vfx.group,
+        landingIndicator.group,
+        debugDraw.group,
+      );
+      const worstStats = measureRigGeometryStats(scene);
+      console.log(
+        `P10 Equipped Budget (2x Lan w/ headband + plastic): meshes=${worstStats.meshCount} tris=${worstStats.triangleCount} drawCalls=${worstStats.drawCalls} shadowPass=${worstStats.shadowPassCalls}`,
+      );
+      expect(worstStats.drawCalls + worstStats.shadowPassCalls).toBeLessThan(SCENE_MAX_DRAW_CALLS);
+      expect(worstStats.triangleCount).toBeLessThan(SCENE_MAX_TRIANGLES);
+    } finally {
+      debugDraw.dispose();
+      landingIndicator.dispose();
+      vfx.dispose();
+      trail.dispose();
+      shuttle.dispose();
+      net.dispose();
+      court.dispose();
+      floorGeom.dispose();
+      floorMat.dispose();
+      lan2.dispose();
+      lan1.dispose();
+      minh.dispose();
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Equipment } from '@shared/types';
 import { getCharacterSpec, getJerseyHex } from '@shared/characters';
 import { mergeColoredGeometries } from './geomUtil';
 import { MINH_MODEL_DIM } from './modelDimensions';
@@ -15,6 +16,7 @@ import {
   RIG_BONE_NAMES,
   RIG_DIMENSIONS_MINH,
   createRacketAssembly,
+  resolveRigEquipmentAppearance,
   type CharacterRigHandle,
 } from './rigTypes';
 import { createToonMaterial } from './toonMaterial';
@@ -25,10 +27,16 @@ import { createToonMaterial } from './toonMaterial';
  *
  * @param facing `+1` toward +X (P1), `-1` toward -X (P2).
  * @param jerseyIndex Jersey color index in `0..3` (0 = default `#257DE0`).
+ * @param equipment Optional Phase 10 equipment loadout affecting racket, shoes, and headband.
  */
-export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHandle {
+export function createBearRig(
+  facing: 1 | -1,
+  jerseyIndex = 0,
+  equipment?: Readonly<Equipment>,
+): CharacterRigHandle {
   const spec = getCharacterSpec('minh');
   const jerseyHex = getJerseyHex('minh', jerseyIndex);
+  const equipLook = resolveRigEquipmentAppearance(spec, jerseyHex, equipment);
   const dims = RIG_DIMENSIONS_MINH;
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -133,7 +141,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   const headDetailsGeom = mergeColoredGeometries([
     { geometry: muzzleGeom, colorHex: spec.colors.muzzle },
     { geometry: noseGeom, colorHex: '#2A1D15' },
-    { geometry: headbandGeom, colorHex: jerseyHex },
+    { geometry: headbandGeom, colorHex: equipLook.headbandColorHex ?? jerseyHex },
   ]);
   geometries.push(headDetailsGeom);
   const headDetailsMesh = new THREE.Mesh(headDetailsGeom, vertexToonMat);
@@ -206,15 +214,19 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   const rightArm = buildPlushArm({ ...armOpts, zOffset: dims.shoulderOffsetZM, side: 'Right' });
 
   const racketPivot = createRacketAssembly(
-    spec.colors.racketFrame,
+    equipLook.racketFrameHex,
     gradientMap,
     geometries,
     materials,
     textures,
+    {
+      headScale: equipLook.racketHeadScale,
+      accentColorHex: equipLook.racketAccentHex,
+    },
   );
   rightArm.handPivot.add(racketPivot);
 
-  // 5. Legs + plump white shoes with jersey-colored sole rim (sole bottom at y = 0.00 m)
+  // 5. Legs + plump shoes with sole rim (sole bottom at y = 0.00 m)
   const thighGeom = new THREE.CylinderGeometry(
     lDim.thighTopRadiusM,
     lDim.thighBottomRadiusM,
@@ -227,7 +239,12 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
     lDim.capSegs,
     lDim.radialSegs,
   );
-  const shoeMergedGeom = buildPlushShoeGeometry(sDim, spec.colors.shoe, jerseyHex);
+  const shoeMergedGeom = buildPlushShoeGeometry(
+    sDim,
+    equipLook.shoeUpperHex,
+    equipLook.shoeSoleHex,
+    equipLook.soleHeightScale,
+  );
   geometries.push(thighGeom, shinGeom, shoeMergedGeom);
 
   const legOpts = {

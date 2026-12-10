@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { Equipment } from '@shared/types';
 import { getCharacterSpec, getJerseyHex } from '@shared/characters';
 import { mergeColoredGeometries, type ColoredGeometryPart } from './geomUtil';
 import { LAN_MODEL_DIM } from './modelDimensions';
 import {
+  buildLanHeadbandGeometry,
   buildPlushArm,
   buildPlushEar,
   buildPlushLeg,
@@ -15,6 +17,7 @@ import {
   RIG_BONE_NAMES,
   RIG_DIMENSIONS_LAN,
   createRacketAssembly,
+  resolveRigEquipmentAppearance,
   type CharacterRigHandle,
 } from './rigTypes';
 import { createSkirtTexture, createToonMaterial } from './toonMaterial';
@@ -90,10 +93,16 @@ function buildRabbitEarGeometry(
  *
  * @param facing `+1` toward +X (P1), `-1` toward -X (P2).
  * @param jerseyIndex Jersey color index in `0..3` (0 = default `#F47230`).
+ * @param equipment Optional Phase 10 equipment loadout affecting racket, shoes, and headband.
  */
-export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHandle {
+export function createRabbitRig(
+  facing: 1 | -1,
+  jerseyIndex = 0,
+  equipment?: Readonly<Equipment>,
+): CharacterRigHandle {
   const spec = getCharacterSpec('lan');
   const jerseyHex = getJerseyHex('lan', jerseyIndex);
+  const equipLook = resolveRigEquipmentAppearance(spec, jerseyHex, equipment);
   const dims = RIG_DIMENSIONS_LAN;
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -184,6 +193,17 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   headMesh.receiveShadow = true;
   headPivot.add(headMesh);
 
+  if (equipLook.headbandColorHex !== null) {
+    const bandGeom = buildLanHeadbandGeometry(hDim.radiusM, hDim.scaleX, hDim.scaleZ, hDim.offsetYM);
+    const bandMat = createToonMaterial({ color: equipLook.headbandColorHex, gradientMap });
+    geometries.push(bandGeom);
+    materials.push(bandMat);
+    const bandMesh = new THREE.Mesh(bandGeom, bandMat);
+    bandMesh.name = 'LanHeadband';
+    bandMesh.castShadow = false;
+    headPivot.add(bandMesh);
+  }
+
   const earLeftGeom = buildRabbitEarGeometry(spec.colors.fur, spec.colors.earInner, jerseyHex);
   const earRightGeom = buildRabbitEarGeometry(spec.colors.fur, spec.colors.earInner, null);
   geometries.push(earLeftGeom, earRightGeom);
@@ -249,15 +269,19 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   const rightArm = buildPlushArm({ ...armOpts, zOffset: dims.shoulderOffsetZM, side: 'Right' });
 
   const racketPivot = createRacketAssembly(
-    spec.colors.racketFrame,
+    equipLook.racketFrameHex,
     gradientMap,
     geometries,
     materials,
     textures,
+    {
+      headScale: equipLook.racketHeadScale,
+      accentColorHex: equipLook.racketAccentHex,
+    },
   );
   rightArm.handPivot.add(racketPivot);
 
-  // 6. Legs + white shoes with jersey-colored sole rim (sole bottom at y = 0.00 m)
+  // 6. Legs + shoes with sole rim (sole bottom at y = 0.00 m)
   const thighGeom = new THREE.CapsuleGeometry(
     lDim.thighRadiusM,
     Math.max(lDim.minCapsuleLenM, dims.thighLengthM - lDim.thighCapTrimM),
@@ -270,7 +294,12 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
     lDim.capSegs,
     lDim.radialSegs,
   );
-  const shoeMergedGeom = buildPlushShoeGeometry(sDim, spec.colors.shoe, jerseyHex);
+  const shoeMergedGeom = buildPlushShoeGeometry(
+    sDim,
+    equipLook.shoeUpperHex,
+    equipLook.shoeSoleHex,
+    equipLook.soleHeightScale,
+  );
   geometries.push(thighGeom, shinGeom, shoeMergedGeom);
 
   const legOpts = {

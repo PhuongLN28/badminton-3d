@@ -61,6 +61,7 @@ function hitSoundForShot(shot: ShotType): SoundId {
 export function mapSimEventToSound(
   ev: Readonly<SimEvent>,
   playerPositionsX?: readonly [number, number],
+  swingWindupByPlayer?: readonly [number, number],
 ): SoundTrigger | null {
   switch (ev.type) {
     case 'swing':
@@ -68,8 +69,8 @@ export function mapSimEventToSound(
         id: 'swing',
         pan: panForX(playerPositionsX ? playerPositionsX[ev.player] : 0),
         gain: AUDIO_SWING_GAIN_BY_BUTTON[ev.button],
-        // `swing` emits at WINDUP start; delay by SWING_WINDUP so the whoosh aligns with ACTIVE (D-052).
-        delayS: SWING_WINDUP,
+        // `swing` emits at WINDUP start; delay by player's swingWindupS so whoosh aligns with ACTIVE (D-052).
+        delayS: swingWindupByPlayer?.[ev.player] ?? SWING_WINDUP,
       };
     case 'hit': {
       const id = hitSoundForShot(ev.shot);

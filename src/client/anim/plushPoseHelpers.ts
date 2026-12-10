@@ -5,6 +5,8 @@ import {
   ANIM_SWING_TOTAL_S,
   RACKET_HANDLE_LENGTH_M,
   RACKET_HEAD_HEIGHT_M,
+  SWING_ACTIVE,
+  SWING_WINDUP,
 } from '@shared/config';
 import type { CharacterId, Vec3 } from '@shared/types';
 import type { RigDimensions } from '../render/characters/rigTypes';
@@ -14,6 +16,40 @@ export const PLUSH_T_WINDUP = 0.05;
 export const PLUSH_T_CONTACT = ANIM_SWING_CONTACT_TIME_S;
 export const PLUSH_T_FOLLOW = 0.28;
 export const PLUSH_T_END = ANIM_SWING_TOTAL_S;
+
+/**
+ * Effective ACTIVE center time (s) from swing start for a given `swingWindupS`.
+ * Defaults to `ANIM_SWING_CONTACT_TIME_S` (`0.14 s`) when `swingWindupS === SWING_WINDUP` (`0.05 s`).
+ */
+export function getEffectiveSwingContactTimeS(swingWindupS: number = SWING_WINDUP): number {
+  return swingWindupS === SWING_WINDUP ? PLUSH_T_CONTACT : swingWindupS + SWING_ACTIVE * 0.5;
+}
+
+/**
+ * Piecewise-linearly time-warp elapsed simulation swing time `swingTimeS` so that
+ * `[0, effectiveContactS] -> [0, PLUSH_T_CONTACT]` and `[effectiveContactS, effectiveEndS] -> [PLUSH_T_CONTACT, PLUSH_T_END]`.
+ * Preserves exact identity when `swingWindupS === SWING_WINDUP`.
+ */
+export function mapSwingAnimTimeS(
+  swingTimeS: number,
+  swingWindupS: number = SWING_WINDUP,
+): number {
+  if (!Number.isFinite(swingTimeS) || swingWindupS === SWING_WINDUP) {
+    return swingTimeS;
+  }
+  if (swingTimeS <= 0) {
+    return 0;
+  }
+  const effectiveContactS = getEffectiveSwingContactTimeS(swingWindupS);
+  const deltaWindupS = swingWindupS - SWING_WINDUP;
+  const effectiveEndS = Math.max(effectiveContactS + 0.01, PLUSH_T_END + deltaWindupS);
+  if (swingTimeS <= effectiveContactS) {
+    return (swingTimeS / effectiveContactS) * PLUSH_T_CONTACT;
+  }
+  const postDurS = effectiveEndS - effectiveContactS;
+  const frac = postDurS > 0 ? Math.min(1, (swingTimeS - effectiveContactS) / postDurS) : 1;
+  return PLUSH_T_CONTACT + frac * (PLUSH_T_END - PLUSH_T_CONTACT);
+}
 
 /** Construct a full `RigPose` with chibi plush default arm/leg neutral angles. */
 export function plushPose(partial: Partial<RigPose>): RigPose {

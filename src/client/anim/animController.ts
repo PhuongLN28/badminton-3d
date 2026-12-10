@@ -4,6 +4,7 @@ import {
   ANIM_RUN_SPEED_RATIO_MAX,
   ANIM_RUN_SPEED_RATIO_MIN,
   PLAYER_MAX_SPEED,
+  SWING_WINDUP,
 } from '@shared/config';
 import type { CharacterId } from '@shared/types';
 import { blendPoseOut, copyPose, createZeroPose, sampleClipPoseOut } from './keyframes';
@@ -11,6 +12,7 @@ import {
   applyLateralReachOut,
   evaluateEarTargetOut,
   getClipsForCharacter,
+  mapSwingAnimTimeS,
   type EarTargetAngles,
 } from './plushKeyframes';
 import type { EarAnimState, PlayerAnimState, RigPose } from './types';
@@ -33,6 +35,8 @@ export interface AnimController {
     swingTimeS: number | null,
     earState?: EarAnimState,
     shuttleRelRightM?: number,
+    swingWindupS?: number,
+    maxSpeedMps?: number,
   ): Readonly<RigPose>;
   /** Snap immediately to a state (used on teleport/reset). */
   reset(state?: PlayerAnimState): void;
@@ -77,6 +81,8 @@ export function createAnimController(character?: CharacterId | null): AnimContro
     swingTimeS: number | null,
     earState: EarAnimState = 'ears_idle',
     shuttleRelRightM?: number,
+    swingWindupS: number = SWING_WINDUP,
+    maxSpeedMps: number = PLAYER_MAX_SPEED,
   ): Readonly<RigPose> => {
     const dt = Number.isFinite(renderDtS) && renderDtS > 0 ? renderDtS : 0;
 
@@ -88,22 +94,25 @@ export function createAnimController(character?: CharacterId | null): AnimContro
     }
 
     const clip = clips[currentState];
-    if (swingTimeS !== null && Number.isFinite(swingTimeS)) {
-      stateElapsedS = swingTimeS;
+    const hasSwingTime = swingTimeS !== null && Number.isFinite(swingTimeS);
+    const mappedSwingTimeS = hasSwingTime ? mapSwingAnimTimeS(swingTimeS, swingWindupS) : null;
+    if (mappedSwingTimeS !== null) {
+      stateElapsedS = mappedSwingTimeS;
     } else {
       const isRun =
         currentState === 'run_forward' ||
         currentState === 'run_back' ||
         currentState === 'run_side_left' ||
         currentState === 'run_side_right';
+      const refSpeed = Number.isFinite(maxSpeedMps) && maxSpeedMps > 0 ? maxSpeedMps : PLAYER_MAX_SPEED;
       const speedRatio = isRun
-        ? Math.max(ANIM_RUN_SPEED_RATIO_MIN, Math.min(ANIM_RUN_SPEED_RATIO_MAX, (vx < 0 ? -vx : vx) / PLAYER_MAX_SPEED))
+        ? Math.max(ANIM_RUN_SPEED_RATIO_MIN, Math.min(ANIM_RUN_SPEED_RATIO_MAX, (vx < 0 ? -vx : vx) / refSpeed))
         : 1;
       stateElapsedS += dt * speedRatio;
     }
 
     sampleClipPoseOut(clip, stateElapsedS, targetPose);
-    applyLateralReachOut(targetPose, swingTimeS, shuttleRelRightM);
+    applyLateralReachOut(targetPose, mappedSwingTimeS, shuttleRelRightM);
 
     if (blendElapsedS < ANIM_CROSSFADE_S && ANIM_CROSSFADE_S > 0) {
       blendElapsedS = Math.min(ANIM_CROSSFADE_S, blendElapsedS + dt);
