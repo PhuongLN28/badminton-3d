@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sanitizeJerseyIndex } from '@shared/characters';
 import type { CharacterId } from '@shared/types';
 import { createAnimController, type AnimController } from '../anim/animController';
+import { copyPose, createZeroPose } from '../anim/keyframes';
 import { createBearRig } from '../render/characters/bear';
 import { createRabbitRig } from '../render/characters/rabbit';
 import type { CharacterRigHandle } from '../render/characters/rigTypes';
@@ -63,6 +64,7 @@ export function createCharacterPreview(): CharacterPreview {
   let lastPointerX = 0;
   let rafId = 0;
   let lastTimeMs = 0;
+  const showcasePose = createZeroPose();
 
   const rebuildRig = (): void => {
     if (!turntable) {
@@ -86,8 +88,25 @@ export function createCharacterPreview(): CharacterPreview {
     if (!renderer || !scene || !camera || !turntable || !rig || !anim) {
       return;
     }
-    const pose = anim.update('idle', dtS, 0, null, 'ears_idle');
-    rig.applyPose(pose);
+    const basePose = anim.update('idle', dtS, 0, null, 'ears_idle');
+    copyPose(showcasePose, basePose);
+    // Relaxed standing showcase pose for Character Select turnaround (arms at sides, racket lowered)
+    showcasePose.torsoLeanZ = 0;
+    showcasePose.torsoTwistY = 0;
+    showcasePose.headPitchZ = 0;
+    showcasePose.hipOffsetY = 0;
+    showcasePose.leftHipZ = 0;
+    showcasePose.leftKneeZ = 0;
+    showcasePose.rightHipZ = 0;
+    showcasePose.rightKneeZ = 0;
+    showcasePose.leftShoulderZ = 0;
+    showcasePose.leftShoulderX = 0.2;
+    showcasePose.leftElbowZ = 0.08;
+    showcasePose.rightShoulderZ = -0.08;
+    showcasePose.rightShoulderX = -0.22;
+    showcasePose.rightElbowZ = 0.14;
+    showcasePose.wristZ = -0.18;
+    rig.applyPose(showcasePose);
     if (!dragging) {
       const alpha = dtS > 0 ? 1 - Math.exp(-TURNTABLE_DAMP_RATE * dtS) : 1;
       currentYaw += (targetYaw - currentYaw) * alpha;
@@ -114,9 +133,9 @@ export function createCharacterPreview(): CharacterPreview {
       scene = new THREE.Scene();
       scene.background = new THREE.Color(STUDIO_BG_HEX);
 
-      camera = new THREE.PerspectiveCamera(34, PREVIEW_W / PREVIEW_H, 0.1, 20);
-      camera.position.set(3.25, 0.96, 0);
-      camera.lookAt(0, 0.88, 0);
+      camera = new THREE.PerspectiveCamera(35, PREVIEW_W / PREVIEW_H, 0.1, 20);
+      camera.position.set(3.48, 0.89, 0);
+      camera.lookAt(0, 0.85, 0);
 
       const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.05);
       scene.add(hemi);
@@ -131,7 +150,7 @@ export function createCharacterPreview(): CharacterPreview {
       pedestalGeom.rotateX(-Math.PI / 2);
       pedestalMat = new THREE.MeshBasicMaterial({ color: PEDESTAL_COLOR_HEX });
       const pedestal = new THREE.Mesh(pedestalGeom, pedestalMat);
-      pedestal.position.y = 0.001;
+      pedestal.position.y = -0.003;
       scene.add(pedestal);
 
       turntable = new THREE.Group();

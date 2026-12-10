@@ -122,12 +122,12 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   pelvisPivot.position.set(0, dims.hipHeightM, 0);
   rigRoot.add(pelvisPivot);
 
-  // 1. Pleated white skirt with jersey-colored hem trim + 2. fluffy round cream tail
-  const skirtGeom = new THREE.CylinderGeometry(0.15, 0.25, 0.22, 20);
+  // 1. Pleated white skirt with jersey-colored hem trim (top tucked inside shirt bottom) + round cream tail
+  const skirtGeom = new THREE.CylinderGeometry(0.14, 0.25, 0.22, 20);
   geometries.push(skirtGeom);
   const skirtMesh = new THREE.Mesh(skirtGeom, skirtMat);
   skirtMesh.name = 'LanSkirt';
-  skirtMesh.position.set(0, -0.05, 0);
+  skirtMesh.position.set(0, -0.055, 0);
   skirtMesh.castShadow = true;
   pelvisPivot.add(skirtMesh);
 
@@ -136,7 +136,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   const tailMesh = new THREE.Mesh(tailGeom, furMat);
   tailMesh.name = 'LanTail';
   tailMesh.position.set(-0.21, -0.07, 0);
-  tailMesh.castShadow = true;
+  tailMesh.castShadow = false;
   pelvisPivot.add(tailMesh);
 
   // 3. Torso
@@ -144,7 +144,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
   torsoPivot.name = RIG_BONE_NAMES.torso;
   pelvisPivot.add(torsoPivot);
 
-  const torsoGeom = new THREE.CylinderGeometry(0.135, 0.16, 0.4, 20);
+  const torsoGeom = new THREE.CylinderGeometry(0.135, 0.165, 0.4, 20);
   geometries.push(torsoGeom);
   const torsoMesh = new THREE.Mesh(torsoGeom, torsoMat);
   torsoMesh.name = 'LanTorso';
@@ -214,7 +214,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
 
     const upperArmMesh = new THREE.Mesh(upperArmGeom, sleeveMat);
     upperArmMesh.position.set(0, -dims.upperArmLengthM * 0.5, 0);
-    upperArmMesh.castShadow = true;
+    upperArmMesh.castShadow = false;
     shoulderPivot.add(upperArmMesh);
 
     const elbowPivot = new THREE.Group();
@@ -271,7 +271,7 @@ export function createRabbitRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHa
 
     const thighMesh = new THREE.Mesh(thighGeom, furMat);
     thighMesh.position.set(0, -dims.thighLengthM * 0.5, 0);
-    thighMesh.castShadow = true;
+    thighMesh.castShadow = false;
     hipPivot.add(thighMesh);
 
     const kneePivot = new THREE.Group();

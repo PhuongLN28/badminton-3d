@@ -72,8 +72,8 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   pelvisPivot.position.set(0, dims.hipHeightM, 0);
   rigRoot.add(pelvisPivot);
 
-  // 1. Pelvis: navy shorts waist + round brown tail peeking at back (-X)
-  const shortsWaistGeom = new THREE.CylinderGeometry(0.185, 0.175, 0.15, 16);
+  // 1. Pelvis: navy shorts waist (tucked safely inside shirt bottom to prevent Z-fighting) + round tail
+  const shortsWaistGeom = new THREE.CylinderGeometry(0.168, 0.165, 0.13, 16);
   shortsWaistGeom.translate(0, 0.015, 0);
   const tailGeom = new THREE.SphereGeometry(0.064, 10, 8);
   tailGeom.translate(-0.185, -0.02, 0);
@@ -92,7 +92,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   torsoPivot.name = RIG_BONE_NAMES.torso;
   pelvisPivot.add(torsoPivot);
 
-  const torsoGeom = new THREE.CylinderGeometry(0.158, 0.19, 0.44, 20);
+  const torsoGeom = new THREE.CylinderGeometry(0.158, 0.195, 0.44, 20);
   geometries.push(torsoGeom);
   const torsoMesh = new THREE.Mesh(torsoGeom, torsoMat);
   torsoMesh.name = 'MinhTorso';
@@ -136,15 +136,15 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
   geometries.push(headDetailsGeom);
   const headDetailsMesh = new THREE.Mesh(headDetailsGeom, vertexToonMat);
   headDetailsMesh.name = 'MinhHeadDetails';
-  headDetailsMesh.castShadow = true;
+  headDetailsMesh.castShadow = false;
   headPivot.add(headDetailsMesh);
 
   const earOuterGeom = new THREE.SphereGeometry(0.115, 14, 10);
-  earOuterGeom.scale(0.52, 1.0, 1.0);
+  earOuterGeom.scale(0.76, 0.96, 1.0);
   earOuterGeom.translate(0, 0.07, 0);
   const earPadGeom = new THREE.SphereGeometry(0.072, 10, 8);
-  earPadGeom.scale(0.45, 0.88, 0.88);
-  earPadGeom.translate(0.03, 0.07, 0);
+  earPadGeom.scale(0.62, 0.84, 0.86);
+  earPadGeom.translate(0.042, 0.07, 0);
   const earGeom = mergeColoredGeometries([
     { geometry: earOuterGeom, colorHex: spec.colors.fur },
     { geometry: earPadGeom, colorHex: spec.colors.earInner },
@@ -189,7 +189,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
 
     const upperArmMesh = new THREE.Mesh(upperArmGeom, sleeveMat);
     upperArmMesh.position.set(0, -dims.upperArmLengthM * 0.5, 0);
-    upperArmMesh.castShadow = true;
+    upperArmMesh.castShadow = false;
     shoulderPivot.add(upperArmMesh);
 
     const elbowPivot = new THREE.Group();
@@ -246,7 +246,7 @@ export function createBearRig(facing: 1 | -1, jerseyIndex = 0): CharacterRigHand
 
     const thighMesh = new THREE.Mesh(thighGeom, shortsMat);
     thighMesh.position.set(0, -dims.thighLengthM * 0.5, 0);
-    thighMesh.castShadow = true;
+    thighMesh.castShadow = false;
     hipPivot.add(thighMesh);
 
     const kneePivot = new THREE.Group();
