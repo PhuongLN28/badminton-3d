@@ -32,6 +32,10 @@ function pose(partial: Partial<RigPose>): RigPose {
     leftKneeZ: partial.leftKneeZ ?? -0.24,
     rightHipZ: partial.rightHipZ ?? -0.14,
     rightKneeZ: partial.rightKneeZ ?? -0.24,
+    leftEarZ: partial.leftEarZ ?? 0,
+    leftEarX: partial.leftEarX ?? 0,
+    rightEarZ: partial.rightEarZ ?? 0,
+    rightEarX: partial.rightEarX ?? 0,
   };
 }
 
@@ -53,6 +57,10 @@ export function createZeroPose(): RigPose {
     leftKneeZ: 0,
     rightHipZ: 0,
     rightKneeZ: 0,
+    leftEarZ: 0,
+    leftEarX: 0,
+    rightEarZ: 0,
+    rightEarX: 0,
   };
 }
 
@@ -73,6 +81,10 @@ export function copyPose(dst: RigPose, src: Readonly<RigPose>): void {
   dst.leftKneeZ = src.leftKneeZ;
   dst.rightHipZ = src.rightHipZ;
   dst.rightKneeZ = src.rightKneeZ;
+  dst.leftEarZ = src.leftEarZ;
+  dst.leftEarX = src.leftEarX;
+  dst.rightEarZ = src.rightEarZ;
+  dst.rightEarX = src.rightEarX;
 }
 
 /** Linearly blend `a` and `b` at factor `t` in `[0, 1]` into `out` without allocating. */
@@ -98,6 +110,10 @@ export function blendPoseOut(
   out.leftKneeZ = a.leftKneeZ + (b.leftKneeZ - a.leftKneeZ) * u;
   out.rightHipZ = a.rightHipZ + (b.rightHipZ - a.rightHipZ) * u;
   out.rightKneeZ = a.rightKneeZ + (b.rightKneeZ - a.rightKneeZ) * u;
+  out.leftEarZ = a.leftEarZ + (b.leftEarZ - a.leftEarZ) * u;
+  out.leftEarX = a.leftEarX + (b.leftEarX - a.leftEarX) * u;
+  out.rightEarZ = a.rightEarZ + (b.rightEarZ - a.rightEarZ) * u;
+  out.rightEarX = a.rightEarX + (b.rightEarX - a.rightEarX) * u;
 }
 
 const READY_BASE = pose({
@@ -679,6 +695,26 @@ export const ANIM_CLIPS: Readonly<Record<PlayerAnimState, AnimClip>> = {
           rightKneeZ: -0.25,
         }),
       },
+    ],
+  },
+  celebrate_belly: {
+    state: 'celebrate_belly',
+    durationS: ANIM_CELEBRATE_CYCLE_S,
+    loop: true,
+    keyframes: [
+      { timeS: 0, pose: READY_BASE },
+      { timeS: ANIM_CELEBRATE_CYCLE_S * 0.5, pose: IDLE_BREATHE_UP },
+      { timeS: ANIM_CELEBRATE_CYCLE_S, pose: READY_BASE },
+    ],
+  },
+  celebrate_ears: {
+    state: 'celebrate_ears',
+    durationS: ANIM_CELEBRATE_CYCLE_S,
+    loop: true,
+    keyframes: [
+      { timeS: 0, pose: READY_BASE },
+      { timeS: ANIM_CELEBRATE_CYCLE_S * 0.5, pose: IDLE_BREATHE_UP },
+      { timeS: ANIM_CELEBRATE_CYCLE_S, pose: READY_BASE },
     ],
   },
   disappointed: {

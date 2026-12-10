@@ -1,4 +1,4 @@
-import type { MatchPhase, SwingKind, SwingPhase } from '@shared/types';
+import type { CharacterId, MatchPhase, SwingKind, SwingPhase } from '@shared/types';
 
 /** High-level character animation state names, per GAME_SPEC §6.3 and §15.14. */
 export type PlayerAnimState =
@@ -14,7 +14,19 @@ export type PlayerAnimState =
   | 'lunge'
   | 'serve'
   | 'celebrate'
+  | 'celebrate_belly'
+  | 'celebrate_ears'
   | 'disappointed';
+
+/** Independent ear animation channel states, per GAME_SPEC §15.14. */
+export type EarAnimState = 'ears_up' | 'ears_down' | 'ears_idle';
+
+/** Simulation fields read (never mutated) to evaluate the independent ear animation channel. */
+export interface EarStateInput {
+  readonly matchPhase: MatchPhase;
+  readonly swingPhase: SwingPhase;
+  readonly outcome: 'win' | 'lose' | null;
+}
 
 /** Simulation fields read (never mutated) to pick the active animation state. */
 export interface AnimStateInput {
@@ -34,6 +46,8 @@ export interface AnimStateInput {
   readonly shuttleY?: number;
   /** Horizontal 2D distance from player to shuttle (m) captured at swing start, used to trigger `lunge`. */
   readonly shuttleHorizDistM?: number;
+  /** Optional character id to select character-specific victory animations (`celebrate_belly` / `celebrate_ears`). */
+  readonly character?: CharacterId | null | undefined;
 }
 
 /**
@@ -71,6 +85,14 @@ export interface RigPose {
   rightHipZ: number;
   /** Right knee flexion around Z (rad); negative bends shin backward. */
   rightKneeZ: number;
+  /** Left ear forward/back pitch around Z (rad); negative droops forward/back. */
+  leftEarZ: number;
+  /** Left ear lateral tilt around X (rad). */
+  leftEarX: number;
+  /** Right ear forward/back pitch around Z (rad). */
+  rightEarZ: number;
+  /** Right ear lateral tilt around X (rad). */
+  rightEarX: number;
 }
 
 /** Single keyframe inside an `AnimClip`. */

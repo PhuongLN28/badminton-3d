@@ -21,13 +21,10 @@ import {
 } from '@shared/config';
 import type { PlayerIndex } from '@shared/types';
 import type { RigPose } from '../anim/types';
+import { RIG_BONE_NAMES, type ArticulatedRigHandle } from './characters/rigTypes';
 
 /** Managed articulated 3D stick figure + racket handle. Zero allocations in `applyPose`. */
-export interface StickFigureHandle {
-  readonly group: THREE.Group;
-  applyPose(pose: Readonly<RigPose>): void;
-  dispose(): void;
-}
+export type StickFigureHandle = ArticulatedRigHandle;
 
 const HEAD_SKIN_COLOR = 0xfde68a;
 const SHORTS_COLOR = 0x1e293b;
@@ -142,12 +139,12 @@ export function createStickFigure(
   group.name = playerIndex === 0 ? 'Player1StickFigure' : 'Player2StickFigure';
 
   const rigRoot = new THREE.Group();
-  rigRoot.name = 'RigRoot';
+  rigRoot.name = RIG_BONE_NAMES.root;
   rigRoot.rotation.y = facing === 1 ? 0 : Math.PI;
   group.add(rigRoot);
 
   const pelvisPivot = new THREE.Group();
-  pelvisPivot.name = 'PelvisPivot';
+  pelvisPivot.name = RIG_BONE_NAMES.pelvis;
   pelvisPivot.position.set(0, RIG_HIP_HEIGHT_M, 0);
   rigRoot.add(pelvisPivot);
 
@@ -159,7 +156,7 @@ export function createStickFigure(
 
   // Torso + Head
   const torsoPivot = new THREE.Group();
-  torsoPivot.name = 'TorsoPivot';
+  torsoPivot.name = RIG_BONE_NAMES.torso;
   pelvisPivot.add(torsoPivot);
 
   const torsoMesh = makeCapsuleSegment(0.105, RIG_TORSO_LENGTH_M, jerseyMat, geometries);
@@ -167,7 +164,7 @@ export function createStickFigure(
   torsoPivot.add(torsoMesh);
 
   const headPivot = new THREE.Group();
-  headPivot.name = 'HeadPivot';
+  headPivot.name = RIG_BONE_NAMES.head;
   headPivot.position.set(0, RIG_TORSO_LENGTH_M + RIG_HEAD_RADIUS_M * 0.55, 0);
   torsoPivot.add(headPivot);
 
@@ -224,9 +221,14 @@ export function createStickFigure(
 
     const shoeMesh = new THREE.Mesh(shoeGeom, shoeMat);
     shoeMesh.rotation.z = Math.PI / 2;
-    shoeMesh.position.set(0.045, -RIG_SHIN_LENGTH_M - 0.015, 0);
+    shoeMesh.position.set(0.045, -0.015, 0);
     shoeMesh.castShadow = true;
-    kneePivot.add(shoeMesh);
+
+    const footPivot = new THREE.Group();
+    footPivot.name = side === 'Left' ? RIG_BONE_NAMES.footL : RIG_BONE_NAMES.footR;
+    footPivot.position.set(0, -RIG_SHIN_LENGTH_M, 0);
+    footPivot.add(shoeMesh);
+    kneePivot.add(footPivot);
 
     return { hipPivot, kneePivot };
   };
@@ -277,21 +279,24 @@ export function createStickFigure(
     forearmMesh.castShadow = true;
     elbowPivot.add(forearmMesh);
 
-    const handBall = new THREE.Mesh(handGeom, skinMat);
-    handBall.position.set(0, -RIG_FOREARM_LENGTH_M, 0);
-    elbowPivot.add(handBall);
+    const handPivot = new THREE.Group();
+    handPivot.name = side === 'Left' ? RIG_BONE_NAMES.handL : RIG_BONE_NAMES.handR;
+    handPivot.position.set(0, -RIG_FOREARM_LENGTH_M, 0);
+    elbowPivot.add(handPivot);
 
-    return { shoulderPivot, elbowPivot };
+    const handBall = new THREE.Mesh(handGeom, skinMat);
+    handPivot.add(handBall);
+
+    return { shoulderPivot, elbowPivot, handPivot };
   };
 
   const leftArm = buildArm(-RIG_SHOULDER_OFFSET_Z_M, 'Left');
   const rightArm = buildArm(RIG_SHOULDER_OFFSET_Z_M, 'Right');
 
-  // Badminton racket attached to right wrist
+  // Badminton racket attached to right wrist (`hand_R`)
   const racketPivot = new THREE.Group();
-  racketPivot.name = 'RacketPivot';
-  racketPivot.position.set(0, -RIG_FOREARM_LENGTH_M, 0);
-  rightArm.elbowPivot.add(racketPivot);
+  racketPivot.name = RIG_BONE_NAMES.racket;
+  rightArm.handPivot.add(racketPivot);
 
   const gripLen = 0.13;
   const shaftLen = RACKET_HANDLE_LENGTH_M - gripLen;

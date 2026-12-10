@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  CHARACTER_MAX_MESHES,
+  CHARACTER_MAX_TRIANGLES,
+  OUTER_FLOOR_COLOR,
+  OUTER_FLOOR_DEPTH,
+  OUTER_FLOOR_WIDTH,
+  SCENE_MAX_DRAW_CALLS,
+  SCENE_MAX_TRIANGLES,
+} from '@shared/config';
+import { createBearRig } from '../../../src/client/render/characters/bear';
+import { measureRigGeometryStats } from '../../../src/client/render/characters/geomUtil';
+import { createRabbitRig } from '../../../src/client/render/characters/rabbit';
+import { createCourtGroup } from '../../../src/client/render/court';
+import { createDebugDraw } from '../../../src/client/render/debugDraw';
+import { createLandingIndicator } from '../../../src/client/render/landingIndicator';
+import { createNetGroup } from '../../../src/client/render/net';
+import { createShuttleMesh } from '../../../src/client/render/shuttleMesh';
+import { createShuttleTrail } from '../../../src/client/render/trail';
+import { createVfxSystem } from '../../../src/client/render/vfx';
+
+describe('Ngân sách hình học nhân vật và cảnh trận đấu (GAME_SPEC §14, §15.23)', () => {
+  it('P9-U06 Ngân sách hình học: mỗi nhân vật <= 12 000 tam giác & <= 20 mesh; cả cảnh < 80 draw call', () => {
+    const minh = createBearRig(1, 0);
+    const lan = createRabbitRig(-1, 0);
+    const floorGeom = new THREE.PlaneGeometry(OUTER_FLOOR_WIDTH, OUTER_FLOOR_DEPTH);
+    const floorMat = new THREE.MeshStandardMaterial({ color: OUTER_FLOOR_COLOR });
+    const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+    const court = createCourtGroup(1);
+    const net = createNetGroup(1);
+    const shuttle = createShuttleMesh();
+    const trail = createShuttleTrail();
+    const vfx = createVfxSystem();
+    const landingIndicator = createLandingIndicator();
+    const debugDraw = createDebugDraw();
+
+    try {
+      const minhStats = measureRigGeometryStats(minh.group);
+      const lanStats = measureRigGeometryStats(lan.group);
+
+      console.log(
+        `P9-U06 Minh: meshes=${minhStats.meshCount} tris=${minhStats.triangleCount} drawCalls=${minhStats.drawCalls} | ` +
+          `Lan: meshes=${lanStats.meshCount} tris=${lanStats.triangleCount} drawCalls=${lanStats.drawCalls}`,
+      );
+
+      expect(minhStats.meshCount).toBeGreaterThan(5);
+      expect(minhStats.meshCount).toBeLessThanOrEqual(CHARACTER_MAX_MESHES);
+      expect(minhStats.triangleCount).toBeLessThanOrEqual(CHARACTER_MAX_TRIANGLES);
+
+      expect(lanStats.meshCount).toBeGreaterThan(5);
+      expect(lanStats.meshCount).toBeLessThanOrEqual(CHARACTER_MAX_MESHES);
+      expect(lanStats.triangleCount).toBeLessThanOrEqual(CHARACTER_MAX_TRIANGLES);
+
+      const scene = new THREE.Scene();
+      shuttle.updateTransform({ x: -1, y: 2, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+      landingIndicator.update('flying', 1.5, -2.0, { x: 4.0, z: 0.5 });
+      trail.recordSample({ x: -2, y: 2, z: 0 }, 0);
+      trail.recordSample({ x: -1, y: 2.1, z: 0 }, 0.05);
+      vfx.spawnHitSparks({ x: 0, y: 2, z: 0 }, true, true);
+      vfx.spawnSmashStreak({ x: 0, y: 2, z: 0 }, { x: 10, y: -5, z: 0 });
+      vfx.spawnLandingDust(4, 0);
+      vfx.update(0.016);
+
+      scene.add(
+        floorMesh,
+        court.group,
+        net.group,
+        minh.group,
+        lan.group,
+        shuttle.group,
+        shuttle.shadowMesh,
+        trail.line,
+        vfx.group,
+        landingIndicator.group,
+        debugDraw.group,
+      );
+
+      const sceneStats = measureRigGeometryStats(scene);
+      console.log(
+        `P9-U06 Full Scene: meshes=${sceneStats.meshCount} tris=${sceneStats.triangleCount} drawCalls=${sceneStats.drawCalls}`,
+      );
+
+      expect(sceneStats.drawCalls).toBeLessThan(SCENE_MAX_DRAW_CALLS);
+      expect(sceneStats.triangleCount).toBeLessThan(SCENE_MAX_TRIANGLES);
+    } finally {
+      debugDraw.dispose();
+      landingIndicator.dispose();
+      vfx.dispose();
+      trail.dispose();
+      shuttle.dispose();
+      net.dispose();
+      court.dispose();
+      floorGeom.dispose();
+      floorMat.dispose();
+      lan.dispose();
+      minh.dispose();
+    }
+  });
+});
