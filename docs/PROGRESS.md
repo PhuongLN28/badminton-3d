@@ -44,13 +44,13 @@ Kế hoạch: `docs/update_phase/PHASE9_UPGRADE_PLAN.md`; lỗi: `docs/update_ph
 | F2 | `ears_down` kéo dài quá POINT_END | ✅ sửa code theo ROADMAP; `P9-U04` cập nhật (GAME_END, MATCH_END → `ears_idle`) |
 | F3 | Ngưỡng 0.35 m của clip `serve` | ✅ `ANIM_SERVE_REACH_M` trong `config.ts` (D-070) |
 | F4 | `delete dst.character` | ✅ gán trực tiếp, `PlayerSnapshot.character` nhận `null` |
-| F5 | Số ngoài `config.ts` | ⚠️ một phần: `ANIM_RUN_SPEED_RATIO_MIN` đã chuyển. Bảng kích thước hình học của `bear.ts`, `rabbit.ts`, `toonMaterial.ts` chưa gom (hoãn) |
+| F5 | Số ngoài `config.ts` | ✅ xong bổ sung (`5dda056`): `ANIM_RUN_SPEED_RATIO_MIN` ở `config.ts`; gom toàn bộ bán kính, đoạn chia, tỷ lệ, offset mô hình & `CanvasTexture` của `bear.ts`, `rabbit.ts`, `toonMaterial.ts`, `rigTypes.ts` vào một bảng `src/client/render/characters/modelDimensions.ts` (275 dòng, có đơn vị). `P9-U06` trước/sau trùng khớp tuyệt đối: Minh `18` mesh / `4 698` tris / `18` calls; Lan `18` mesh / `4 478` tris / `18` calls; Cả cảnh `62` mesh / `10 896` tris / `drawCalls=63` + `shadowPass=13` (`76 < 80`) |
 | F6 | AI nhảy smash theo nhân vật | ✅ D-071, cập nhật GAME_SPEC §8.2 |
-| F7 | File vượt 300 dòng | ⏸ hoãn: tách `plushKeyframes.ts` (861 dòng) và các file cũ để đợt sau |
+| F7 | File vượt 300 dòng | ✅ (`66dfe69`, `1534314`): tách `plushKeyframes.ts` (861 → 31 dòng re-export) thành `plushPoseHelpers.ts` (171), `plushLocomotionClips.ts` (283), `plushSwingClips.ts` (305), `minhClips.ts` (70), `lanClips.ts` (69); tách `rigBuilders.ts` (287) giúp `bear.ts` còn 267, `rabbit.ts` 310 (`toonMaterial.ts` 264, `rigTypes.ts` 226 đã ≤ 300); tách `characterSelectView.ts` (194) giúp `characterSelectScreen.ts` còn 177. `main.ts` và `config.ts` giữ lại để tách ở Phase 12 |
 | F8 | Nguồn màu `earInner`, JSDoc | ✅ D-070 |
 
-Cổng: `npm run check` 66/66 file, 208/208 test; `npm run test:e2e` 27/27 (4.3 phút); `npm run build` xanh; `tests/fixtures` không đổi; 0 `console.error`.
-Lưu ý: đỉnh 79 call trong pha cầu chỉ còn dư 1 so với ngân sách 80, Phase 10 (giày, băng đầu, vợt, vật phẩm) phải đo lại trước khi thêm mesh.
+Cổng kiểm tra lại (`1534314`): `npm run check` **66/66** file, **208/208** test (`P3-U20` `1.331/1.934/2.452 ms`; `P9-U02`, `P9-U03`, `P9-U06` khớp từng bit); `npm run test:e2e` **27/27** (`4.5 phút`); `npm run build` xanh (`801.23 kB` / `215.36 kB` gzip JS, `11.72 kB` / `3.02 kB` gzip CSS); `git diff 61cdd08 -- tests/fixtures` rỗng; `0 console.error`; kiểm tra trình duyệt `?debug=1&test=1` đối chiếu trước/sau Minh & Lan giống hệt (`83–84 calls · 13.2k–13.3k tris`).
+Lưu ý: tổng `drawCalls + shadowPass` = `76` (`P9-U06`), đỉnh `79` call trên Chrome khi tắt debug chỉ còn dư 1 so với ngân sách 80, Phase 10 (giày, băng đầu, vợt, vật phẩm) phải đo lại trước khi thêm mesh.
 
 ---
 

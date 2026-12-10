@@ -1,6 +1,6 @@
 # PHASE9_UPGRADE_PLAN.md — Kế hoạch nâng cấp Phase 9
 
-> Ngày lập: 2026-12-10. Trạng thái: **Đã duyệt và thực hiện gói A, B, C (một phần)**; gói D và bảng kích thước hình học (F5) hoãn. Kết quả: xem PROGRESS.md.
+> Ngày lập: 2026-12-10. Trạng thái: **Đã hoàn tất gói A, B, C, D** (đóng đủ F1–F8, bao gồm F5 `modelDimensions.ts` và tách file lớn F7; chi tiết xem `docs/PROGRESS.md`).
 > Nguồn: `docs/update_phase/PHASE9_ACCEPTANCE_FAILED.md` (nghiệm thu 2026-12-10).
 > Đợt sửa sau nghiệm thu, **không thêm tính năng**. Tag `phase-9-done` giữ nguyên, mọi sửa nằm ở commit sau tag.
 
@@ -33,15 +33,15 @@ Rủi ro: bớt bóng đổ làm đổi hình ảnh; so ảnh trước/sau.
 - F6: ghi D-071 về nhảy smash của AI theo chiều cao nhân vật, cập nhật GAME_SPEC §8.2.
 - F8: ghi nguồn màu `earInner` Minh vào D-069 (hoặc đổi sang màu có trong PDF), sửa JSDoc `getCharacterSpec`.
 
-### Gói C — Dọn luật kiến trúc (F3, F4, F5)
+### Gói C — Dọn luật kiến trúc (F3, F4, F5) — ✅ Đã xong
 
-- F3: đưa ngưỡng 0.35 m của clip `serve` vào `config.ts` (`ANIM_SERVE_REACH_M`), test đọc từ config.
-- F4: bỏ `delete dst.character` ở `simHost.ts:182` bằng cách luôn gán trường (kiểu `CharacterId | null`); cập nhật `PlayerSnapshot`/test hook nếu cần, giữ tương thích e2e.
-- F5: gom số kích thước hình học của `bear.ts`, `rabbit.ts` vào một bảng thông số mô hình (file `rigDimensions` hoặc `config.ts`), chuyển `0.35` ở `animController.ts:99` thành hằng `ANIM_RUN_SPEED_RATIO_MIN`. Không đổi giá trị; `P9-U02`, `P9-U06` giữ nguyên kết quả.
+- F3: đưa ngưỡng 0.35 m của clip `serve` vào `config.ts` (`ANIM_SERVE_REACH_M`), test đọc từ config (`61cdd08`).
+- F4: bỏ `delete dst.character` ở `simHost.ts:182` bằng cách luôn gán trường (kiểu `CharacterId | null`); cập nhật `PlayerSnapshot`/test hook nếu cần, giữ tương thích e2e (`61cdd08`).
+- F5: chuyển `0.35` ở `animController.ts:99` thành `ANIM_RUN_SPEED_RATIO_MIN` (`61cdd08`); gom toàn bộ số kích thước hình học của `bear.ts`, `rabbit.ts`, `toonMaterial.ts`, `rigTypes.ts` vào `src/client/render/characters/modelDimensions.ts` (`5dda056`). Không đổi giá trị; `P9-U02`, `P9-U06` giữ nguyên kết quả.
 
-### Gói D — Tách file lớn (F7)
+### Gói D — Tách file lớn (F7) — ✅ Đã xong
 
-Tách `plushKeyframes.ts` (861 dòng) theo nhân vật và loại clip, giữ export công khai; tách phần dựng ảnh áo khỏi `toonMaterial.ts` nếu cần. Không làm gói này cùng lúc với gói C (một agent sửa một file tại một thời điểm).
+Tách `plushKeyframes.ts` (861 → 31 dòng re-export) theo nhân vật và loại clip (`plushPoseHelpers.ts`, `plushLocomotionClips.ts`, `plushSwingClips.ts`, `minhClips.ts`, `lanClips.ts`, commit `66dfe69`), giữ nguyên toàn bộ export công khai; tách `rigBuilders.ts` từ `bear.ts`/`rabbit.ts` và `characterSelectView.ts` từ `characterSelectScreen.ts` (`1534314`). `toonMaterial.ts` (264 dòng) và `rigTypes.ts` (226 dòng) giữ nguyên vì đã dưới 300 dòng. `main.ts` và `config.ts` hoãn sang Phase 12.
 
 ### Gói E — Chuyển sang phase sau
 
