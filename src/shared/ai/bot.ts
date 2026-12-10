@@ -171,7 +171,7 @@ export function createBotController(
   };
 
   const runPlan = (obs: Readonly<BotObservation>, dtS: number, shuttleOnBotSide: boolean): void => {
-    const prediction = predictIntercepts(obs.shuttle, botFacing, dtS);
+    const prediction = predictIntercepts(obs.shuttle, botFacing, dtS, obs.self.character);
     const noiseScale = shuttleOnBotSide ? AI_REPLAN_NOISE_MULT : 1.0;
     plan.stage = shuttleOnBotSide ? 2 : 1;
     debugPlan.planStage = plan.stage;

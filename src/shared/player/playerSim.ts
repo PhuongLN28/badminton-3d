@@ -16,7 +16,7 @@ import {
   STAMINA_MAX,
   TIME_EPSILON_S,
 } from '@shared/config';
-import type { InputFrame, PlayerIndex, PlayerSnapshot } from '@shared/types';
+import type { CharacterId, InputFrame, PlayerIndex, PlayerSnapshot } from '@shared/types';
 import {
   DEFAULT_STAMINA_CONFIG,
   sanitizeStamina,
@@ -42,6 +42,8 @@ export interface PlayerState {
   stamina: number;
   /** True after stamina reaches zero until it recovers to `STAMINA_SPRINT_RESUME`. */
   sprintLocked: boolean;
+  /** Active plush character id when assigned by MatchState, or `null` for neutral baseline tests. */
+  character: CharacterId | null;
 }
 
 /** Tunable horizontal and vertical movement parameters for `stepPlayer`. */
@@ -118,6 +120,7 @@ export function createPlayerState(playerIndex: PlayerIndex, initialX?: number): 
     squeakCooldownS: 0,
     stamina: STAMINA_MAX,
     sprintLocked: false,
+    character: null,
   };
 }
 
@@ -138,6 +141,7 @@ export function copyPlayerState(dst: PlayerState, src: Readonly<PlayerState>): v
   dst.squeakCooldownS = src.squeakCooldownS;
   dst.stamina = src.stamina;
   dst.sprintLocked = src.sprintLocked;
+  dst.character = src.character;
 }
 
 /**
@@ -155,6 +159,7 @@ export function toPlayerSnapshot(state: Readonly<PlayerState>): PlayerSnapshot {
     grounded: state.grounded,
     swingState: state.swingState,
     stamina: state.stamina,
+    ...(state.character !== null ? { character: state.character } : {}),
   };
 }
 

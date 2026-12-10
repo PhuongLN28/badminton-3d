@@ -633,7 +633,7 @@ export const SCORING_PRESETS: Readonly<Record<PointsToWin, ScoringPreset>> = {
 /** Probability that P1 serves first in a match draw (dimensionless, 0..1), per GAME_SPEC §7.1 and DECISIONS D-037. */
 export const FIRST_SERVER_P1_PROBABILITY = 0.5;
 
-/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed), per GAME_SPEC §1 and §7.1. */
+/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed, characters), per GAME_SPEC §1 and §7.1. */
 export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
   mode: 'local',
   difficulty: 'normal',
@@ -641,6 +641,8 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
   gamesToWin: 1,
   gameSpeed: DEFAULT_GAME_SPEED,
   seed: DEFAULT_RNG_SEED,
+  characters: ['minh', 'lan'],
+  jerseys: [0, 0],
 };
 
 /** Display duration of the rally end reason popup on the HUD (s), per GAME_SPEC §11. */
@@ -1042,3 +1044,91 @@ export const ANIM_LUNGE_MIN_DIST_M = 0.75;
 
 /** Maximum stride playback speed ratio applied to running animations during sprint (dimensionless). */
 export const ANIM_RUN_SPEED_RATIO_MAX = 1.25;
+
+// ---------------------------------------------------------------------------
+// Phase 9: Plush characters Minh and Lan, toon materials, ear & celebrate animations
+// ---------------------------------------------------------------------------
+
+/** Reference character height (m) matching the baseline overhead hitbox `HITBOX_OVERHEAD.offsetY`, per D-059. */
+export const CHARACTER_REF_HEIGHT_M = 1.75;
+
+/** LocalStorage key used to persist selected character and jersey color choices. */
+export const CHARACTER_STORAGE_KEY = 'badminton3d.characters.v1';
+
+/** Maximum triangle count allowed per plush character model (including racket), per GAME_SPEC §15.23. */
+export const CHARACTER_MAX_TRIANGLES = 12000;
+
+/** Maximum visible mesh count allowed per plush character model (including racket), per GAME_SPEC §15.23. */
+export const CHARACTER_MAX_MESHES = 20;
+
+/** Maximum draw calls allowed for the entire match scene, per GAME_SPEC §14 and §15.23. */
+export const SCENE_MAX_DRAW_CALLS = 80;
+
+/** Maximum triangle count allowed for the entire match scene, per GAME_SPEC §14 and §15.23. */
+export const SCENE_MAX_TRIANGLES = 150000;
+
+/** Cycle period of the idle ear wiggle animation (s). */
+export const ANIM_EAR_WIGGLE_CYCLE_S = 1.4;
+
+/** Cycle period of Lan's `celebrate_ears` animation (s). */
+export const ANIM_EAR_CELEBRATE_CYCLE_S = 0.5;
+
+/** Exponential damping rate for ear animation state transitions (1/s). */
+export const ANIM_EAR_TRANSITION_RATE = 12.0;
+
+/** Cycle period of Minh's `celebrate_belly` patting animation (s). */
+export const ANIM_BELLY_PAT_CYCLE_S = 0.55;
+
+/** Chibi rig hip height above floor for Minh (m). */
+export const RIG_MINH_HIP_HEIGHT_M = 0.52;
+
+/** Chibi rig torso length from hip to neck base for Minh (m). */
+export const RIG_MINH_TORSO_LENGTH_M = 0.48;
+
+/** Vertical offset from pelvis pivot to shoulder joints for Minh (m). */
+export const RIG_MINH_SHOULDER_OFFSET_Y_M = 0.44;
+
+/** Lateral Z offset from torso centerline to shoulder joints for Minh (m). */
+export const RIG_MINH_SHOULDER_OFFSET_Z_M = 0.24;
+
+/** Lateral Z offset from pelvis centerline to hip joints for Minh (m). */
+export const RIG_MINH_HIP_OFFSET_Z_M = 0.11;
+
+/** Upper arm length from shoulder to elbow for Minh (m). */
+export const RIG_MINH_UPPER_ARM_M = 0.22;
+
+/** Forearm length from elbow to wrist for Minh (m). */
+export const RIG_MINH_FOREARM_M = 0.2;
+
+/** Thigh length from hip to knee for Minh (m). */
+export const RIG_MINH_THIGH_M = 0.21;
+
+/** Shin length from knee to ankle for Minh (m). */
+export const RIG_MINH_SHIN_M = 0.21;
+
+/** Chibi rig hip height above floor for Lan (m). */
+export const RIG_LAN_HIP_HEIGHT_M = 0.48;
+
+/** Chibi rig torso length from hip to neck base for Lan (m). */
+export const RIG_LAN_TORSO_LENGTH_M = 0.44;
+
+/** Vertical offset from pelvis pivot to shoulder joints for Lan (m). */
+export const RIG_LAN_SHOULDER_OFFSET_Y_M = 0.4;
+
+/** Lateral Z offset from torso centerline to shoulder joints for Lan (m). */
+export const RIG_LAN_SHOULDER_OFFSET_Z_M = 0.2;
+
+/** Lateral Z offset from pelvis centerline to hip joints for Lan (m). */
+export const RIG_LAN_HIP_OFFSET_Z_M = 0.095;
+
+/** Upper arm length from shoulder to elbow for Lan (m). */
+export const RIG_LAN_UPPER_ARM_M = 0.2;
+
+/** Forearm length from elbow to wrist for Lan (m). */
+export const RIG_LAN_FOREARM_M = 0.19;
+
+/** Thigh length from hip to knee for Lan (m). */
+export const RIG_LAN_THIGH_M = 0.19;
+
+/** Shin length from knee to ankle for Lan (m). */
+export const RIG_LAN_SHIN_M = 0.19;

@@ -1,3 +1,9 @@
+import {
+  CHARACTER_SPECS,
+  isCharacterId,
+  resolveMatchCharacters,
+  sanitizeJerseyIndex,
+} from '../characters';
 import { DEFAULT_MATCH_CONFIG, DT, PLAYER_INITIAL_X } from '../config';
 import { scoringRulesFor } from '../rules/scoring';
 import { drawFirstServer, serveContactOut, serveStartX, serveStartZ, serviceCourtSide } from '../rules/serve';
@@ -171,6 +177,44 @@ function mergeConfigInto(cfg: MatchConfig, patch: Readonly<Partial<MatchConfig>>
     if (Number.isFinite(patch.seed)) cfg.seed = patch.seed >>> 0;
     else console.warn(`matchState: invalid seed ${String(patch.seed)} ignored`);
   }
+  if (patch.characters !== undefined) {
+    if (Array.isArray(patch.characters) && patch.characters.length === 2) {
+      const c0 = patch.characters[0];
+      const c1 = patch.characters[1];
+      if (isCharacterId(c0)) cfg.characters[0] = c0;
+      else console.warn(`matchState: unknown character ${String(c0)} ignored`);
+      if (isCharacterId(c1)) cfg.characters[1] = c1;
+      else console.warn(`matchState: unknown character ${String(c1)} ignored`);
+    } else {
+      console.warn('matchState: invalid characters array ignored');
+    }
+  }
+  cfg.characters = resolveMatchCharacters(cfg.mode, cfg.characters);
+  if (patch.jerseys !== undefined) {
+    if (Array.isArray(patch.jerseys) && patch.jerseys.length === 2) {
+      for (let i = 0; i < 2; i += 1) {
+        const raw = patch.jerseys[i];
+        const charId = cfg.characters[i]!;
+        const count = CHARACTER_SPECS[charId].jerseys.length;
+        if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < count) {
+          cfg.jerseys[i] = raw;
+        } else {
+          console.warn(`matchState: invalid jersey ${String(raw)} ignored`);
+        }
+      }
+    } else {
+      console.warn('matchState: invalid jerseys array ignored');
+    }
+  }
+  cfg.jerseys = [
+    sanitizeJerseyIndex(cfg.characters[0], cfg.jerseys[0]),
+    sanitizeJerseyIndex(cfg.characters[1], cfg.jerseys[1]),
+  ];
+}
+
+function syncPlayerCharacters(m: MatchState): void {
+  m.rally.players[0].character = m.cfg.characters[0];
+  m.rally.players[1].character = m.cfg.characters[1];
 }
 
 /**
@@ -181,6 +225,7 @@ export function applyMatchConfig(m: MatchState, patch: Readonly<Partial<MatchCon
   mergeConfigInto(m.cfg, patch);
   Object.assign(m.rules, scoringRulesFor(m.cfg));
   m.stepDtS = DT * m.cfg.gameSpeed;
+  syncPlayerCharacters(m);
 }
 
 /**
@@ -190,11 +235,18 @@ export function applyMatchConfig(m: MatchState, patch: Readonly<Partial<MatchCon
  * @param seed 32-bit seed of the rally RNG for the sandbox; defaults to `cfg.seed`.
  */
 export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?: number): MatchState {
-  const config: MatchConfig = { ...DEFAULT_MATCH_CONFIG };
+  const config: MatchConfig = {
+    ...DEFAULT_MATCH_CONFIG,
+    characters: [...DEFAULT_MATCH_CONFIG.characters],
+    jerseys: [...DEFAULT_MATCH_CONFIG.jerseys],
+  };
   mergeConfigInto(config, cfg);
   const rules = scoringRulesFor(config);
+  const rally = createRallyState(seed ?? config.seed);
+  rally.players[0].character = config.characters[0];
+  rally.players[1].character = config.characters[1];
   return {
-    rally: createRallyState(seed ?? config.seed),
+    rally,
     cfg: config,
     rules,
     phase: 'MENU',

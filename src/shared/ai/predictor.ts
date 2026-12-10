@@ -1,7 +1,8 @@
+import { overheadOffsetYForCharacter } from '../characters';
 import {
   AI_EMERGENCY_MIN_Y,
+  AI_JUMP_APEX_HEIGHT_M,
   AI_JUMP_APEX_TIME_S,
-  AI_JUMP_OVERHEAD_Y,
   AI_KIND_HEIGHT_MARGIN_M,
   AI_MOVE_DEADZONE_M,
   AI_PREDICT_MAX_TIME_S,
@@ -27,7 +28,7 @@ import {
 } from '../config';
 import { predictUntil } from '../physics/flight';
 import { DEFAULT_PHYSICS_CONFIG, createShuttleState } from '../physics/shuttle';
-import type { AiDifficultyParams, HitboxSpec, ShuttleSnapshot } from '../types';
+import type { AiDifficultyParams, CharacterId, HitboxSpec, ShuttleSnapshot } from '../types';
 import type { AiSwingKind, FlightPrediction, InterceptCandidate } from './types';
 
 interface TrajectorySample {
@@ -220,10 +221,16 @@ function findEarliestHitboxEntry(
   samples: readonly TrajectorySample[],
   c: Readonly<InterceptCandidate>,
   botFacing: 1 | -1,
+  overheadOffsetY: number,
 ): number {
   const spec = HITBOX_BY_KIND[c.kind];
   const hx = standXForCandidate(c.x, c.kind, botFacing) + botFacing * spec.offsetX;
-  const hy = c.jump ? AI_JUMP_OVERHEAD_Y : spec.offsetY;
+  const hy =
+    c.kind === 'overhead'
+      ? c.jump
+        ? overheadOffsetY + AI_JUMP_APEX_HEIGHT_M
+        : overheadOffsetY
+      : spec.offsetY;
   const hz = clampBotStandZ(c.z);
   const rSq = spec.radius * spec.radius;
   const maxH = MAX_HEIGHT_BY_KIND[c.kind];
@@ -265,6 +272,7 @@ export function predictIntercepts(
   shuttle: Readonly<ShuttleSnapshot>,
   botFacing: 1 | -1,
   dtS: number = DT,
+  character?: CharacterId | null,
 ): FlightPrediction {
   const { x, y, z, vx, vy, vz } = shuttle;
   if (shuttle.state !== 'flying' || ![x, y, z, vx, vy, vz].every(Number.isFinite)) {
@@ -283,10 +291,11 @@ export function predictIntercepts(
   state.vel = { x: vx, y: vy, z: vz };
   state.state = 'flying';
 
+  const overheadOffsetY = overheadOffsetYForCharacter(character);
   const samples: TrajectorySample[] = [{ t: 0, x, y, z }];
   const targets: { kind: AiSwingKind; jump: boolean; h: number; found: boolean }[] = [
-    { kind: 'overhead', jump: true, h: AI_JUMP_OVERHEAD_Y, found: false },
-    { kind: 'overhead', jump: false, h: HITBOX_OVERHEAD.offsetY, found: false },
+    { kind: 'overhead', jump: true, h: overheadOffsetY + AI_JUMP_APEX_HEIGHT_M, found: false },
+    { kind: 'overhead', jump: false, h: overheadOffsetY, found: false },
     { kind: 'mid', jump: false, h: HITBOX_MID.offsetY, found: false },
     { kind: 'underhand', jump: false, h: HITBOX_UNDERHAND.offsetY, found: false },
   ];
@@ -359,7 +368,9 @@ export function predictIntercepts(
   }
   if (!crossesToBot) hitsNet = true;
 
-  for (const c of candidates) c.tContact = findEarliestHitboxEntry(samples, c, botFacing);
+  for (const c of candidates) {
+    c.tContact = findEarliestHitboxEntry(samples, c, botFacing, overheadOffsetY);
+  }
   return { candidates, landX, landZ, tLand, hitsNet, crossesToBot };
 }
 

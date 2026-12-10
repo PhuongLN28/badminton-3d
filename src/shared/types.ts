@@ -177,6 +177,17 @@ export type GameMode = 'pve' | 'local' | 'online';
 /** Camera perspective mode, per GAME_SPEC §15.12 and D-057. */
 export type CameraMode = 'chase' | 'side';
 
+/** Selectable plush character identifier, per GAME_SPEC §15.14. */
+export type CharacterId = 'minh' | 'lan';
+
+/** Base or effective character attribute scores in [1, 10], per GAME_SPEC §15.14–§15.15. */
+export interface CharacterStats {
+  readonly power: number;
+  readonly speed: number;
+  readonly jump: number;
+  readonly control: number;
+}
+
 /** AI difficulty presets, per GAME_SPEC §8.4. */
 export type DifficultyPreset = 'easy' | 'normal' | 'hard';
 
@@ -340,6 +351,10 @@ export interface MatchConfig {
   gamesToWin: GamesToWin;
   gameSpeed: number;
   seed: number;
+  /** Selected character for [P1, P2] (Phase 9, GAME_SPEC §15.14). */
+  characters: [CharacterId, CharacterId];
+  /** Selected jersey color index in `0..3` for [P1, P2] (Phase 9). */
+  jerseys: [number, number];
 }
 
 /** Read-only player snapshot exposed via test hooks. */
@@ -355,6 +370,8 @@ export interface PlayerSnapshot {
   swingState: SwingPhase;
   /** Normalized remaining sprint stamina in `[0, 1]` (Phase 8, GAME_SPEC §15.13). */
   stamina: number;
+  /** Active character id when assigned by MatchState (Phase 9). */
+  character?: CharacterId | undefined;
 }
 
 /** Read-only shuttle snapshot exposed via test hooks. */

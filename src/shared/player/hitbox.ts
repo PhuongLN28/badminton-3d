@@ -1,3 +1,4 @@
+import { isCharacterId, overheadOffsetYForCharacter } from '../characters';
 import {
   HITBOX_LATERAL_HALF_LEN,
   HITBOX_MID,
@@ -13,7 +14,7 @@ import {
 } from '../config';
 import { predictUntil } from '../physics/flight';
 import type { PhysicsConfig, ShuttleState } from '../physics/shuttle';
-import type { HitboxSpec, ReadonlyVec3, SwingKind, Vec3 } from '../types';
+import type { CharacterId, HitboxSpec, ReadonlyVec3, SwingKind, Vec3 } from '../types';
 import type { PlayerState } from './playerSim';
 import type { SwingState } from './swing';
 
@@ -21,7 +22,9 @@ import type { SwingState } from './swing';
 export type HitKind = Exclude<SwingKind, 'serve'>;
 
 /** Player fields the hitbox needs. */
-type HitboxPlayer = Readonly<Pick<PlayerState, 'x' | 'y' | 'z' | 'facing'>>;
+type HitboxPlayer = Readonly<Pick<PlayerState, 'x' | 'y' | 'z' | 'facing'>> & {
+  readonly character?: CharacterId | null | undefined;
+};
 
 /** Hitbox center scratch reused by `detectSwingHit` so it never allocates. */
 const centerScratch: Vec3 = { x: 0, y: 0, z: 0 };
@@ -103,8 +106,12 @@ export function predictSwingKind(
  */
 export function hitboxCenterOut(player: HitboxPlayer, kind: HitKind, out: Vec3): Vec3 {
   const spec = hitboxSpecFor(kind);
+  const offsetY =
+    kind === 'overhead' && player.character !== undefined && player.character !== null && isCharacterId(player.character)
+      ? overheadOffsetYForCharacter(player.character)
+      : spec.offsetY;
   out.x = player.x + player.facing * spec.offsetX;
-  out.y = player.y + spec.offsetY;
+  out.y = player.y + offsetY;
   out.z = player.z;
   return out;
 }
