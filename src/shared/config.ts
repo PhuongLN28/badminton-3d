@@ -6,6 +6,7 @@ import type {
   MatchConfig,
   PointsToWin,
   RacketId,
+  Ruleset,
   ScoringPreset,
   ShotParams,
   ShotType,
@@ -638,7 +639,10 @@ export const SCORING_PRESETS: Readonly<Record<PointsToWin, ScoringPreset>> = {
 /** Probability that P1 serves first in a match draw (dimensionless, 0..1), per GAME_SPEC §7.1 and DECISIONS D-037. */
 export const FIRST_SERVER_P1_PROBABILITY = 0.5;
 
-/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed, characters, equipment, shuttle), per GAME_SPEC §1 and §7.1. */
+/** Default match ruleset (`'competitive'` keeps standard rules without items), per GAME_SPEC §15.17. */
+export const DEFAULT_RULESET: Ruleset = 'competitive';
+
+/** Default match configuration (mode, preset, points, games, speed multiplier, RNG seed, characters, equipment, shuttle, ruleset), per GAME_SPEC §1 and §7.1. */
 export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
   mode: 'local',
   difficulty: 'normal',
@@ -653,6 +657,7 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
     { racket: 'light_breeze', shoe: null, headband: null },
   ],
   shuttleType: 'feather',
+  ruleset: DEFAULT_RULESET,
 };
 
 /** Display duration of the rally end reason popup on the HUD (s), per GAME_SPEC §11. */
@@ -755,6 +760,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     jumpSmashChance: 0.1,
     preferLatestCandidate: true,
     canSprint: false,
+    chasesItems: false,
   },
   normal: {
     reactionMs: 240,
@@ -767,6 +773,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     jumpSmashChance: 0.4,
     preferLatestCandidate: false,
     canSprint: true,
+    chasesItems: true,
   },
   hard: {
     reactionMs: 140,
@@ -779,6 +786,7 @@ export const AI_DIFFICULTY_PARAMS: Readonly<Record<DifficultyPreset, AiDifficult
     jumpSmashChance: 0.7,
     preferLatestCandidate: false,
     canSprint: true,
+    chasesItems: true,
   },
 };
 
@@ -1260,3 +1268,133 @@ export const SHUTTLE_PLASTIC_SKIRT_OPACITY = 0.94;
 
 /** LocalStorage key used to persist pre-match equipment selections. */
 export const EQUIPMENT_STORAGE_KEY = 'badminton3d.equipment.v1';
+
+// ---------------------------------------------------------------------------
+// Phase 11: Fun mode, gift boxes, in-match items & visuals (GAME_SPEC §15.17, §15.20)
+// ---------------------------------------------------------------------------
+
+/** LocalStorage key used to persist selected ruleset (`competitive` | `fun`). */
+export const RULESET_STORAGE_KEY = 'badminton3d.ruleset.v1';
+
+/** Deterministic RNG seed XOR mask dedicated to gift box spawning (isolated from rally/bot RNGs). */
+export const GIFT_RNG_SEED_XOR = 0x6f74b925;
+
+/** Probability that a rally in Fun mode spawns a gift box (0..1), per GAME_SPEC §15.17. */
+export const GIFT_SPAWN_CHANCE = 0.4;
+
+/** Minimum delay after serve before spawning a Fun-mode gift box (s), per GAME_SPEC §15.17. */
+export const GIFT_SPAWN_DELAY_MIN_S = 1.0;
+
+/** Maximum delay after serve before spawning a Fun-mode gift box (s), per GAME_SPEC §15.17. */
+export const GIFT_SPAWN_DELAY_MAX_S = 3.0;
+
+/** Duration a spawned gift box spends falling to the floor (s), per GAME_SPEC §15.17. */
+export const GIFT_FALL_S = 1.0;
+
+/** Initial drop height above floor when a gift box spawns (m). */
+export const GIFT_DROP_HEIGHT_M = 4.5;
+
+/** Minimum X distance from the net (`x = 0`) where a gift box may land (m), per GAME_SPEC §15.17. */
+export const GIFT_NET_MARGIN_M = 1.0;
+
+/** Minimum distance inside singles boundary lines where a gift box may land (m), per GAME_SPEC §15.17. */
+export const GIFT_LINE_MARGIN_M = 0.3;
+
+/** Maximum 2D horizontal distance between player center and grounded gift box to pick up (m), per GAME_SPEC §15.17. */
+export const GIFT_PICKUP_RADIUS_M = 0.6;
+
+/** Grounded lifetime of an uncollected gift box before expiring (s), per GAME_SPEC §15.17. */
+export const GIFT_LIFETIME_S = 8.0;
+
+/** Extra SMASH launch speed multiplier granted by Cầu Lửa (dimensionless, +20%), per GAME_SPEC §15.17. */
+export const ITEM_FIREBALL_SPEED_MULT = 1.2;
+
+/** Shuttle physics time scale during Đồng Hồ Chậm (dimensionless), per GAME_SPEC §15.17 and D-062. */
+export const ITEM_SLOWMO_TIME_SCALE = 0.6;
+
+/** Active duration of Đồng Hồ Chậm in game time (s; 240 ticks at 120 Hz), per GAME_SPEC §15.17. */
+export const ITEM_SLOWMO_DURATION_S = 2.0;
+
+/** X distance onto opponent half where Khiên Lưới places a net-hitting shuttle (m), per GAME_SPEC §15.17. */
+export const ITEM_NET_SHIELD_OUT_X_M = 0.02;
+
+/** Fraction of incoming |vx| preserved when Khiên Lưới sends the shuttle over the net (dimensionless), per GAME_SPEC §15.17. */
+export const ITEM_NET_SHIELD_VX_RATIO = 0.15;
+
+/** Minimum horizontal |vx| guaranteed after Khiên Lưới deflection (m/s), per GAME_SPEC §15.17. */
+export const ITEM_NET_SHIELD_MIN_VX_MS = 0.5;
+
+/** Vertical downward velocity multiplier after Khiên Lưới deflection (dimensionless), per GAME_SPEC §15.17. */
+export const ITEM_NET_SHIELD_VY_DAMP = 0.5;
+
+/** Lateral Z velocity multiplier after Khiên Lưới deflection (dimensionless), per GAME_SPEC §15.17. */
+export const ITEM_NET_SHIELD_VZ_DAMP = 0.3;
+
+/** Hitbox radius and lateral half-length multiplier granted by Nam Châm Vợt (dimensionless, +25%), per GAME_SPEC §15.17. */
+export const ITEM_MAGNET_HITBOX_MULT = 1.25;
+
+/** Active duration of Nam Châm Vợt in game time (s; 960 ticks at 120 Hz), per GAME_SPEC §15.17. */
+export const ITEM_MAGNET_DURATION_S = 8.0;
+
+/** Safety time buffer required by AI before deciding to chase a gift box (s). */
+export const AI_GIFT_PICKUP_BUFFER_S = 0.25;
+
+/** Relative audio gain for gift-box spawn SFX (dimensionless), per GAME_SPEC §15.20. */
+export const AUDIO_ITEM_SPAWN_GAIN = 0.6;
+
+/** Relative audio gain for item pickup SFX (dimensionless), per GAME_SPEC §15.20. */
+export const AUDIO_ITEM_PICKUP_GAIN = 0.7;
+
+/** Relative audio gain for item activation/use SFX (dimensionless), per GAME_SPEC §15.20. */
+export const AUDIO_ITEM_USE_GAIN = 0.75;
+
+/** Edge size of the 3D gift box cube (m). */
+export const GIFT_BOX_SIZE_M = 0.42;
+
+/** Vertical bobbing amplitude of a grounded gift box (m). */
+export const GIFT_BOX_BOB_AMP_M = 0.05;
+
+/** Angular spin speed of the 3D gift box around Y (rad/s). */
+export const GIFT_BOX_SPIN_RAD_S = 1.8;
+
+/** Remaining TTL threshold below which the grounded gift box blinks (s). */
+export const GIFT_BOX_EXPIRE_BLINK_S = 2.0;
+
+/** Base body color of the 3D gift box (hex). */
+export const GIFT_BOX_BASE_COLOR = 0xfef3c7;
+
+/** Ribbon accent color of the 3D gift box (hex). */
+export const GIFT_BOX_RIBBON_COLOR = 0xf59e0b;
+
+/** Accent hex color for Cầu Lửa item & visuals. */
+export const ITEM_COLOR_FIREBALL = 0xf97316;
+
+/** Accent hex color for Đồng Hồ Chậm item & visuals. */
+export const ITEM_COLOR_SLOWMO = 0x06b6d4;
+
+/** Accent hex color for Khiên Lưới item & visuals. */
+export const ITEM_COLOR_NET_SHIELD = 0x10b981;
+
+/** Accent hex color for Nam Châm Vợt item & visuals. */
+export const ITEM_COLOR_MAGNET = 0xa855f7;
+
+/** Trail head color while a Fireball smash is in flight (hex). */
+export const TRAIL_FIREBALL_HEAD_COLOR_HEX = 0xfffbeb;
+
+/** Trail mid color while a Fireball smash is in flight (hex). */
+export const TRAIL_FIREBALL_MID_COLOR_HEX = 0xf97316;
+
+/** Torus radius of the Nam Châm Vợt aura ring around the racket head (m). */
+export const ITEM_MAGNET_RING_RADIUS_M = 0.24;
+
+/** Tube radius of the Nam Châm Vợt aura ring (m). */
+export const ITEM_MAGNET_RING_TUBE_M = 0.018;
+
+/** Opacity of the Nam Châm Vợt aura ring (dimensionless). */
+export const ITEM_MAGNET_RING_OPACITY = 0.78;
+
+/** Opacity of the translucent Khiên Lưới veil across the net (dimensionless). */
+export const ITEM_NET_SHIELD_VEIL_OPACITY = 0.28;
+
+/** X offset from the net plane `x = 0` for single-sided Khiên Lưới veil placement (m). */
+export const ITEM_NET_SHIELD_VEIL_OFFSET_X_M = 0.03;

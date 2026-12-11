@@ -58,12 +58,31 @@ describe('Loại cầu theo chế độ & hook MENU (D-063, P10-U06)', () => {
     expect(sim.state.rally.shuttle.type).toBe('feather');
     expect(sim.state.rally.physicsCfg.vt).toBe(SHUTTLE_VT_FEATHER);
 
+    // 2b. Fun mode (Phase 10 A4 / D-063): plastic shuttle is allowed without warning
+    sim.pause();
+    sim.quitToMenu();
+    warn.mockClear();
+    expect(
+      sim.startMatch({
+        mode: 'pve',
+        ruleset: 'fun',
+        shuttleType: 'plastic',
+        pointsToWin: 5,
+        seed: 44,
+      }),
+    ).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(sim.state.cfg.ruleset).toBe('fun');
+    expect(sim.state.cfg.shuttleType).toBe('plastic');
+    expect(sim.state.rally.shuttle.type).toBe('plastic');
+    expect(sim.state.rally.physicsCfg.vt).toBeCloseTo(SHUTTLE_VT_PLASTIC, 12);
+
     // Outside MENU, setShuttleType and setEquipment warn and are ignored
     warn.mockClear();
-    expect(sim.setShuttleType('plastic')).toBe(false);
+    expect(sim.setShuttleType('feather')).toBe(false);
     expect(sim.setEquipment(0, { racket: 'thunder' })).toBe(false);
     expect(warn).toHaveBeenCalledTimes(2);
-    expect(sim.state.cfg.shuttleType).toBe('feather');
+    expect(sim.state.cfg.shuttleType).toBe('plastic');
 
     // Quit back to MENU -> setEquipment works cleanly
     sim.pause();

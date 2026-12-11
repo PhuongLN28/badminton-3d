@@ -13,7 +13,7 @@ import {
 } from '../config';
 import { copyQuatOut, quatFromUnitVectorsOut, quatIdentity } from '../math/quat';
 import { normalizeOut, vec3 } from '../math/vec3';
-import type { Quat, ReadonlyVec3, ShuttleSnapshot, ShuttleType, SimEvent, Vec3 } from '../types';
+import type { PlayerIndex, Quat, ReadonlyVec3, ShuttleSnapshot, ShuttleType, SimEvent, Vec3 } from '../types';
 import { resolveNetAndFloorCollisions } from './collision';
 
 const LOCAL_NOSE_DIR: ReadonlyVec3 = { x: 0, y: 1, z: 0 };
@@ -101,6 +101,8 @@ export const DEFAULT_PHYSICS_CONFIG: Readonly<PhysicsConfig> = {
 export interface StepResult {
   netHitEvent: Extract<SimEvent, { type: 'netHit' }> | null;
   landEvent: Extract<SimEvent, { type: 'land' }> | null;
+  /** Player whose Khiên Lưới saved a net hit during this step, or `null`. */
+  netShieldUsedBy: PlayerIndex | null;
 }
 
 /** Pre-allocated scratch buffers so `stepShuttle` performs zero heap allocations per tick. */
@@ -136,6 +138,7 @@ export function createShuttleScratch(): ShuttleScratch {
     result: {
       netHitEvent: null,
       landEvent: null,
+      netShieldUsedBy: null,
     },
   };
 }
@@ -315,9 +318,11 @@ export function stepShuttle(
   cfg: Readonly<PhysicsConfig> = DEFAULT_PHYSICS_CONFIG,
   scratch: ShuttleScratch = createShuttleScratch(),
   tick = 0,
+  netShieldMask = 0,
 ): StepResult {
   scratch.result.netHitEvent = null;
   scratch.result.landEvent = null;
+  scratch.result.netShieldUsedBy = null;
 
   if (state.state !== 'flying' || !Number.isFinite(dtS) || dtS <= 0) {
     return scratch.result;
@@ -383,7 +388,7 @@ export function stepShuttle(
   scratch.postIntegrateVel.y = state.vel.y;
   scratch.postIntegrateVel.z = state.vel.z;
 
-  resolveNetAndFloorCollisions(state, prevPos, prevVel, cfg, tick, scratch.result);
+  resolveNetAndFloorCollisions(state, prevPos, prevVel, cfg, tick, scratch.result, netShieldMask);
 
   return scratch.result;
 }

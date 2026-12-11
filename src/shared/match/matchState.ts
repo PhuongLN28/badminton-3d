@@ -6,6 +6,19 @@ import {
 } from '../characters';
 import { DEFAULT_MATCH_CONFIG, DT, PLAYER_INITIAL_X } from '../config';
 import { cloneEquipment, isHeadbandId, isRacketId, isShoeId } from '../items/equipment';
+import {
+  clearGiftBoxSilently,
+  createGiftBoxState,
+  resetGiftBoxForMatch,
+  type GiftBoxManagerState,
+} from '../items/giftBox';
+import {
+  clearAllPowerups,
+  clearSlowMoPowerups,
+  createMatchPowerupState,
+  isRuleset,
+  type MatchPowerupState,
+} from '../items/powerups';
 import { isShuttleType, sanitizeShuttleTypeForMode } from '../physics/shuttle';
 import { NEUTRAL_PLAYER_PARAMS, resolveCharacterPlayerParams } from '../player/stats';
 import { scoringRulesFor } from '../rules/scoring';
@@ -34,8 +47,9 @@ import {
   setRallyPlayerX,
   setRallySeed,
   setRallyShuttleType,
+  type RallyPowerupModifiers,
   type RallyState,
-} from './rallyState';
+} from './rallySim';
 
 /** Serve in progress during AWAIT_SERVE: the button pressed and how long the racket has been winding up. */
 export interface ServeProgress {
@@ -113,6 +127,12 @@ export interface MatchState {
   maskedInputs: [InputFrame, InputFrame];
   /** Racket contact point of the serve under construction (m), reused. */
   serveContact: Vec3;
+  /** Fun-mode gift box manager (isolated RNG, max 1 box on court). */
+  giftBox: GiftBoxManagerState;
+  /** Fun-mode active item effects for P1 and P2. */
+  powerups: MatchPowerupState;
+  /** Pre-allocated scratch modifiers passed into `stepRally` in Fun mode. */
+  powerupMods: RallyPowerupModifiers;
 }
 
 /** A frame without any input; players stand still while it is applied. */
@@ -252,6 +272,13 @@ function mergeConfigInto(cfg: MatchConfig, patch: Readonly<Partial<MatchConfig>>
       console.warn(`matchState: unknown shuttleType ${String(patch.shuttleType)} ignored`);
     }
   }
+  if (patch.ruleset !== undefined) {
+    if (isRuleset(patch.ruleset)) {
+      cfg.ruleset = patch.ruleset;
+    } else {
+      console.warn(`matchState: unknown ruleset ${String(patch.ruleset)} ignored`);
+    }
+  }
 }
 
 /** Sync characters, resolved `PlayerParams`, and active shuttle type onto `m.rally`. */
@@ -343,6 +370,17 @@ export function createMatchState(cfg: Readonly<Partial<MatchConfig>> = {}, seed?
       { moveX: 0, moveZ: 0, jump: false, swing: null, aim: 0, aimSide: 0, sprint: false },
     ],
     serveContact: { x: 0, y: 0, z: 0 },
+    giftBox: createGiftBoxState(seed ?? config.seed),
+    powerups: createMatchPowerupState(),
+    powerupMods: {
+      shuttleTimeScale: 1,
+      slowMoRemainingTicks: 0,
+      netShieldMask: 0,
+      magnetMult: [1, 1],
+      fireballReady: [false, false],
+      fireballUsedBy: null,
+      netShieldUsedBy: null,
+    },
   };
   if (cfg.equipment !== undefined) {
     syncMatchParams(state);
@@ -406,6 +444,8 @@ export function placeForServe(m: MatchState): void {
   rally.canJump[receiver] = true;
   m.shuttleHeld = true;
   m.lastRallyWinner = null;
+  clearGiftBoxSilently(m.giftBox);
+  clearSlowMoPowerups(m.powerups);
   clearRallyFlags(m);
   holdShuttle(m);
 }
@@ -441,6 +481,8 @@ export function resetSandbox(m: MatchState): void {
   m.shuttleHeld = false;
   m.server = 0;
   m.pausedFrom = null;
+  clearGiftBoxSilently(m.giftBox);
+  clearAllPowerups(m.powerups);
   clearRallyFlags(m);
   resetScoreboard(m);
 }
@@ -453,10 +495,12 @@ export function resetSandbox(m: MatchState): void {
  */
 export function resetForNewMatch(m: MatchState): void {
   if (m.cfg.shuttleType !== 'feather') {
-    m.cfg.shuttleType = sanitizeShuttleTypeForMode(m.cfg.shuttleType, 'competitive');
+    m.cfg.shuttleType = sanitizeShuttleTypeForMode(m.cfg.shuttleType, m.cfg.ruleset);
   }
   syncMatchParams(m);
   resetScoreboard(m);
+  resetGiftBoxForMatch(m.giftBox, m.cfg.seed);
+  clearAllPowerups(m.powerups);
   setRallySeed(m.rally, m.cfg.seed);
   m.server = drawFirstServer(m.cfg.seed);
   placeForServe(m);

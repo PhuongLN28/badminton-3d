@@ -1,12 +1,25 @@
+import { stepGiftBox } from '../items/giftBox';
+import {
+  activeMagnetMult,
+  activeNetShieldMask,
+  activeShuttleTimeScale,
+  activeSlowMoRemainingTicks,
+  consumeFireball,
+  consumeNetShield,
+  hasFireball,
+  tickPowerups,
+} from '../items/powerups';
 import { judgeHit, judgeLanding } from '../rules/rallyJudge';
 import type {
   CharacterId,
   DifficultyPreset,
   Equipment,
   InputFrame,
+  ItemId,
   MatchConfig,
   PlayerIndex,
   ReadonlyVec3,
+  Ruleset,
   ShuttleType,
   SimEvent,
 } from '../types';
@@ -26,6 +39,8 @@ import {
   sandboxToss,
   setDifficulty,
   setGameSpeed,
+  setRuleset,
+  spawnGiftBox,
   startMatch,
   togglePause,
 } from './matchControl';
@@ -100,6 +115,10 @@ export interface MatchSim {
   setEquipment(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): boolean;
   /** Sandbox, MENU only: switch shuttlecock type (`'feather' | 'plastic'`) for Practice mode (D-063). */
   setShuttleType(type: ShuttleType): boolean;
+  /** Sandbox, MENU only: set the match ruleset (`'competitive' | 'fun'`, Phase 11). */
+  setRuleset(ruleset: Ruleset): boolean;
+  /** Fun-mode RALLY only: drop a gift box at `(x, z)` (GAME_SPEC §15.21). */
+  spawnGiftBox(x: number, z: number, item: ItemId): boolean;
 }
 
 /**
@@ -232,11 +251,37 @@ export function stepMatch(m: MatchState, inputs: InputPair): readonly SimEvent[]
       case 'RALLY': {
         const forcedX = takeForcedLanding(m);
         const forcedZ = m.rally.shuttle.pos.z;
-        stepRally(m.rally, inputs, m.stepDtS);
-        if (forcedX !== null) {
-          out.push({ type: 'land', tick: m.rally.tick, x: forcedX, z: forcedZ, subTickFraction: 0 });
+        if (m.cfg.ruleset === 'fun') {
+          const mods = m.powerupMods;
+          mods.shuttleTimeScale = activeShuttleTimeScale(m.powerups);
+          mods.slowMoRemainingTicks = activeSlowMoRemainingTicks(m.powerups);
+          mods.netShieldMask = activeNetShieldMask(m.powerups, m.rally.lastHitter);
+          mods.magnetMult[0] = activeMagnetMult(m.powerups, 0);
+          mods.magnetMult[1] = activeMagnetMult(m.powerups, 1);
+          mods.fireballReady[0] = hasFireball(m.powerups, 0);
+          mods.fireballReady[1] = hasFireball(m.powerups, 1);
+          stepRally(m.rally, inputs, m.stepDtS, mods);
+          if (mods.fireballUsedBy !== null) {
+            consumeFireball(m.powerups, mods.fireballUsedBy);
+          }
+          if (mods.netShieldUsedBy !== null) {
+            consumeNetShield(m.powerups, mods.netShieldUsedBy);
+          }
+          tickPowerups(m.powerups);
+          if (forcedX !== null) {
+            out.push({ type: 'land', tick: m.rally.tick, x: forcedX, z: forcedZ, subTickFraction: 0 });
+          }
+          applyRallyEvents(m, out);
+          if (m.phase === 'RALLY') {
+            stepGiftBox(m.giftBox, m.powerups, m.rally.players, m.rally.tick, m.stepDtS, out);
+          }
+        } else {
+          stepRally(m.rally, inputs, m.stepDtS);
+          if (forcedX !== null) {
+            out.push({ type: 'land', tick: m.rally.tick, x: forcedX, z: forcedZ, subTickFraction: 0 });
+          }
+          applyRallyEvents(m, out);
         }
-        applyRallyEvents(m, out);
         break;
       }
       default:
@@ -280,5 +325,7 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     setCharacter: (player, character) => sandboxSetCharacter(m, player, character),
     setEquipment: (player, eq) => sandboxSetEquipment(m, player, eq),
     setShuttleType: (type) => sandboxSetShuttleType(m, type),
+    setRuleset: (ruleset) => setRuleset(m, ruleset),
+    spawnGiftBox: (x, z, item) => spawnGiftBox(m, x, z, item),
   };
 }

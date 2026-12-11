@@ -177,6 +177,32 @@ export type GameMode = 'pve' | 'local' | 'online';
 /** Camera perspective mode, per GAME_SPEC §15.12 and D-057. */
 export type CameraMode = 'chase' | 'side';
 
+/** Supported match rulesets (Phase 11, GAME_SPEC §15.17). */
+export type Ruleset = 'competitive' | 'fun';
+
+/** In-match Fun-mode power-up item identifiers (GAME_SPEC §15.17). */
+export type ItemId = 'fireball' | 'slowmo' | 'net_shield' | 'magnet';
+
+/** Active in-match item effect state exposed on player snapshots and HUD. */
+export interface ActiveEffectSnapshot {
+  readonly item: ItemId;
+  /** Remaining active duration in simulation ticks (0 for charge-based items). */
+  readonly remainingTicks: number;
+  /** Remaining single-use charges (0 for timed items). */
+  readonly charges: number;
+}
+
+/** Active gift box state exposed via test hooks and AI observations (GAME_SPEC §15.17, §15.21). */
+export interface GiftBoxSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly item: ItemId;
+  readonly state: 'falling' | 'grounded';
+  readonly fallRemainingTicks: number;
+  readonly ttlTicks: number;
+}
+
 /** Selectable plush character identifier, per GAME_SPEC §15.14. */
 export type CharacterId = 'minh' | 'lan';
 
@@ -262,6 +288,8 @@ export interface AiDifficultyParams {
   preferLatestCandidate: boolean;
   /** Whether the bot may hold sprint when normal speed is late and stamina permits (Phase 8). */
   canSprint: boolean;
+  /** Whether the bot chases reachable own-court gift boxes when waiting in Fun mode (Phase 11). */
+  chasesItems: boolean;
 }
 
 /** Match state machine phases, per GAME_SPEC §7.4. */
@@ -365,6 +393,32 @@ export type SimEvent =
       tick: number;
       server: PlayerIndex;
       shot: 'HIGH_SERVE' | 'LOW_SERVE';
+    }
+  | {
+      type: 'itemSpawn';
+      tick: number;
+      x: number;
+      z: number;
+      item: ItemId;
+    }
+  | {
+      type: 'itemPickup';
+      tick: number;
+      player: PlayerIndex;
+      item: ItemId;
+    }
+  | {
+      type: 'itemUse';
+      tick: number;
+      player: PlayerIndex;
+      item: ItemId;
+    }
+  | {
+      type: 'itemExpire';
+      tick: number;
+      x: number;
+      z: number;
+      item: ItemId;
     };
 
 /** Points needed to win a game (points), per GAME_SPEC §7.1: quick, default and BWF presets. */
@@ -408,6 +462,8 @@ export interface MatchConfig {
   equipment: [Equipment, Equipment];
   /** Active shuttlecock type (Phase 10, GAME_SPEC §15.18). */
   shuttleType: ShuttleType;
+  /** Match ruleset: standard competitive or Fun mode with items (Phase 11, GAME_SPEC §15.17). */
+  ruleset: Ruleset;
 }
 
 /** Read-only player snapshot exposed via test hooks. */
@@ -429,6 +485,8 @@ export interface PlayerSnapshot {
   stats?: Readonly<PlayerStats> | undefined;
   /** Active equipment loadout when assigned by MatchState (Phase 10, GAME_SPEC §15.16). */
   equipment?: Readonly<Equipment> | undefined;
+  /** Active Fun-mode power-up effects on this player (Phase 11, GAME_SPEC §15.21). */
+  effects?: readonly ActiveEffectSnapshot[] | undefined;
 }
 
 /** Read-only shuttle snapshot exposed via test hooks. */
@@ -466,6 +524,10 @@ export interface TestSnapshot {
   matchWinner: PlayerIndex | null;
   /** Number of the game in progress, starting at 1 (games). */
   gameNumber: number;
+  /** Active match ruleset (`'competitive'` | `'fun'`, Phase 11, GAME_SPEC §15.21). */
+  ruleset: Ruleset;
+  /** Active gift boxes on court in Fun mode (Phase 11, GAME_SPEC §15.21). */
+  items: readonly GiftBoxSnapshot[];
   lastEvents: SimEvent[];
 }
 
@@ -493,6 +555,8 @@ export interface BadmintonTestHooks {
   getCameraMode?(): CameraMode;
   /** Override `player` equipment in the MENU sandbox (Phase 10, GAME_SPEC §15.21). */
   setEquipment?(player: PlayerIndex, eq: Partial<Equipment>): void;
+  /** Spawn a gift box at `(x, z)` in Fun-mode RALLY (Phase 11, GAME_SPEC §15.21). */
+  spawnGiftBox?(x: number, z: number, item: ItemId): void;
 }
 
 /** Supported game speed multipliers selectable in Settings, per GAME_SPEC §3 and §11. */

@@ -1,6 +1,11 @@
 import {
   DEBUG_AUTO_RETURN_VX,
   DEBUG_AUTO_RETURN_VY,
+  ITEM_NET_SHIELD_MIN_VX_MS,
+  ITEM_NET_SHIELD_OUT_X_M,
+  ITEM_NET_SHIELD_VX_RATIO,
+  ITEM_NET_SHIELD_VY_DAMP,
+  ITEM_NET_SHIELD_VZ_DAMP,
   NET_BOUNCE_DAMPING_Y,
   NET_BOUNCE_DAMPING_Z,
   NET_BOUNCE_OFFSET_X,
@@ -22,20 +27,34 @@ function applyNetHit(
   zCross: number,
   tick: number,
   outResult: StepResult,
+  netShieldMask: number,
 ): void {
   const vxBefore = prevVel.x + (state.vel.x - prevVel.x) * fNet;
-  const signX = vxBefore !== 0 ? (vxBefore > 0 ? 1 : -1) : prevPos.x < 0 ? 1 : -1;
   const fromSide: PlayerIndex = prevPos.x < 0 ? 0 : 1;
-
-  state.pos.x = -signX * NET_BOUNCE_OFFSET_X;
-  state.pos.y = yCross;
-  state.pos.z = zCross;
-
   const vyCross = prevVel.y + (state.vel.y - prevVel.y) * fNet;
   const vzCross = prevVel.z + (state.vel.z - prevVel.z) * fNet;
-  state.vel.x = -NET_BOUNCE_RESTITUTION_X * vxBefore;
-  state.vel.y = (vyCross < 0 ? vyCross : 0) * NET_BOUNCE_DAMPING_Y;
-  state.vel.z = vzCross * NET_BOUNCE_DAMPING_Z;
+
+  if ((netShieldMask & (1 << fromSide)) !== 0) {
+    // Khiên Lưới (GAME_SPEC §15.17): send shuttle across net onto opponent's half.
+    const facing = fromSide === 0 ? 1 : -1;
+    const absVx = vxBefore < 0 ? -vxBefore : vxBefore;
+    const scaledVx = absVx * ITEM_NET_SHIELD_VX_RATIO;
+    state.pos.x = facing * ITEM_NET_SHIELD_OUT_X_M;
+    state.pos.y = yCross;
+    state.pos.z = zCross;
+    state.vel.x = facing * (scaledVx > ITEM_NET_SHIELD_MIN_VX_MS ? scaledVx : ITEM_NET_SHIELD_MIN_VX_MS);
+    state.vel.y = (vyCross < 0 ? vyCross : 0) * ITEM_NET_SHIELD_VY_DAMP;
+    state.vel.z = vzCross * ITEM_NET_SHIELD_VZ_DAMP;
+    outResult.netShieldUsedBy = fromSide;
+  } else {
+    const signX = vxBefore !== 0 ? (vxBefore > 0 ? 1 : -1) : prevPos.x < 0 ? 1 : -1;
+    state.pos.x = -signX * NET_BOUNCE_OFFSET_X;
+    state.pos.y = yCross;
+    state.pos.z = zCross;
+    state.vel.x = -NET_BOUNCE_RESTITUTION_X * vxBefore;
+    state.vel.y = (vyCross < 0 ? vyCross : 0) * NET_BOUNCE_DAMPING_Y;
+    state.vel.z = vzCross * NET_BOUNCE_DAMPING_Z;
+  }
 
   outResult.netHitEvent = {
     type: 'netHit',
@@ -84,6 +103,7 @@ export function resolveNetAndFloorCollisions(
   cfg: Readonly<PhysicsConfig>,
   tick: number,
   outResult: StepResult,
+  netShieldMask = 0,
 ): void {
   let hasNetHit = false;
   let fNet = 0;
@@ -117,7 +137,7 @@ export function resolveNetAndFloorCollisions(
 
   if (hasNetHit && hasFloorHit) {
     if (fNet < fFloor) {
-      applyNetHit(state, prevPos, prevVel, fNet, yCross, zCross, tick, outResult);
+      applyNetHit(state, prevPos, prevVel, fNet, yCross, zCross, tick, outResult, netShieldMask);
     } else {
       applyFloorLand(state, prevPos, fFloor, tick, outResult);
     }
@@ -125,7 +145,7 @@ export function resolveNetAndFloorCollisions(
   }
 
   if (hasNetHit) {
-    applyNetHit(state, prevPos, prevVel, fNet, yCross, zCross, tick, outResult);
+    applyNetHit(state, prevPos, prevVel, fNet, yCross, zCross, tick, outResult, netShieldMask);
   } else if (hasFloorHit) {
     applyFloorLand(state, prevPos, fFloor, tick, outResult);
   }

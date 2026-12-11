@@ -1,4 +1,4 @@
-import { DT, SWING_ACTIVE } from '../config';
+import { DT, ITEM_FIREBALL_SPEED_MULT, SWING_ACTIVE } from '../config';
 import { resolvePlayerBoxAutoReturn } from '../physics/collision';
 import { shuttleOrientation } from '../physics/orientation';
 import { sanitizeAndClampShuttle, stepShuttle } from '../physics/shuttle';
@@ -31,6 +31,24 @@ export {
   type RallyState,
 } from './rallyState';
 
+/** Pre-allocated Fun-mode item modifiers passed into `stepRally` (allocation-free). */
+export interface RallyPowerupModifiers {
+  /** Shuttle physics time multiplier (`0.6` during Slow-Mo, otherwise `1`). */
+  shuttleTimeScale: number;
+  /** Remaining Slow-Mo duration (ticks; 0 when inactive), used to predict swing kind accurately. */
+  slowMoRemainingTicks: number;
+  /** Bitmask of players protected by Khiên Lưới (bit 0 = P1, bit 1 = P2). */
+  netShieldMask: number;
+  /** Hitbox reach multiplier per player (`1.25` during Magnet, otherwise `1`). */
+  readonly magnetMult: [number, number];
+  /** Whether each player holds an active Cầu Lửa charge (`SMASH` × 1.20). */
+  readonly fireballReady: [boolean, boolean];
+  /** Output: player whose Cầu Lửa charge was consumed this tick, or `null`. */
+  fireballUsedBy: PlayerIndex | null;
+  /** Output: player whose Khiên Lưới charge was consumed this tick, or `null`. */
+  netShieldUsedBy: PlayerIndex | null;
+}
+
 /** The `land` event of a shuttle step. */
 type LandEvent = Extract<SimEvent, { type: 'land' }>;
 
@@ -44,6 +62,7 @@ function updateSwing(
   input: Readonly<InputFrame>,
   tickNo: number,
   dtS: number,
+  mods?: Readonly<RallyPowerupModifiers>,
 ): void {
   const swing = s.swings[player];
   advanceSwing(swing, s.playerTicks[player]);
@@ -51,8 +70,16 @@ function updateSwing(
   if (button === null || swing.phase !== 'READY') {
     return;
   }
-  const leadS = s.playerParams[player].swingWindupS + SWING_ACTIVE / 2;
-  const kind = predictSwingKind(s.shuttle, s.players[player], dtS, s.physicsCfg, leadS);
+  const baseLeadS = s.playerParams[player].swingWindupS + SWING_ACTIVE / 2;
+  let predictLeadS = baseLeadS;
+  if (mods !== undefined && mods.shuttleTimeScale !== 1 && mods.slowMoRemainingTicks > 0) {
+    const slowS = mods.slowMoRemainingTicks * dtS;
+    predictLeadS =
+      baseLeadS <= slowS
+        ? baseLeadS * mods.shuttleTimeScale
+        : slowS * mods.shuttleTimeScale + (baseLeadS - slowS);
+  }
+  const kind = predictSwingKind(s.shuttle, s.players[player], dtS, s.physicsCfg, predictLeadS);
   if (tryStartSwing(swing, button, kind, input.aim, input.aimSide)) {
     s.events.push({ type: 'swing', tick: tickNo, player, kind, button });
   }
@@ -99,17 +126,24 @@ function updatePlayer(
  *
  * @returns The player's entry fraction when it beats `bestFraction`, otherwise `bestFraction`.
  */
-function considerHit(s: RallyState, player: PlayerIndex, bestFraction: number): number {
+function considerHit(
+  s: RallyState,
+  player: PlayerIndex,
+  bestFraction: number,
+  mods?: Readonly<RallyPowerupModifiers>,
+): number {
   if (s.lastHitter === player) {
     return bestFraction;
   }
+  const magnet = mods !== undefined ? mods.magnetMult[player] : 1;
+  const reachScale = magnet === 1 ? s.playerParams[player].hitboxScale : s.playerParams[player].hitboxScale * magnet;
   const fraction = detectSwingHit(
     s.players[player],
     s.swings[player],
     s.shuttleScratch.prevPos,
     s.shuttle.pos,
     s.candidateContact,
-    s.playerParams[player].hitboxScale,
+    reachScale,
   );
   if (fraction === null || fraction >= bestFraction) {
     return bestFraction;
@@ -132,6 +166,7 @@ function applyHit(
   fraction: number,
   tickNo: number,
   dtS: number,
+  mods?: RallyPowerupModifiers,
 ): boolean {
   const swing = s.swings[player];
   const hitter = s.players[player];
@@ -145,8 +180,10 @@ function applyHit(
   const params = s.playerParams[player];
   const contactTimeS = (activeElapsedTicks(swing, s.playerTicks[player]) + fraction) * dtS;
   const airborne = !hitter.grounded;
+  const shot = classifyShot(kind, button, s.bestContact.y, Math.abs(hitter.x), airborne);
+  const useFireball = shot === 'SMASH' && mods !== undefined && mods.fireballReady[player];
   const ctx: ShotContext = {
-    shot: classifyShot(kind, button, s.bestContact.y, Math.abs(hitter.x), airborne),
+    shot,
     swingKind: kind,
     contact: s.bestContact,
     facing: hitter.facing,
@@ -155,6 +192,7 @@ function applyHit(
     aimSide: swing.aimSide,
     vt: s.physicsCfg.vt,
     powerSpeedMult: params.powerSpeedMult,
+    ...(useFireball ? { smashExtraSpeedMult: ITEM_FIREBALL_SPEED_MULT } : {}),
     controlSigmaMult: params.controlSigmaMult,
     grade: gradeTiming(contactTimeS),
     rng: s.rng,
@@ -172,7 +210,12 @@ function applyHit(
     sanitizeAndClampShuttle(shuttle, s.physicsCfg);
     shuttle.state = 'flying';
     s.lastHitter = player;
+    s.shuttleFireball = useFireball;
     s.events.push(buildHitEvent(tickNo, player, ctx, outcome, timingOffsetS(contactTimeS)));
+    if (useFireball && mods !== undefined) {
+      mods.fireballUsedBy = player;
+      s.events.push({ type: 'itemUse', tick: tickNo, player, item: 'fireball' });
+    }
     return true;
   } catch (error) {
     console.warn('rallySim: shot resolution failed, hit ignored', error);
@@ -201,25 +244,39 @@ export function stepRally(
   s: RallyState,
   inputs: readonly [Readonly<InputFrame>, Readonly<InputFrame>],
   dtS: number = DT,
+  mods?: RallyPowerupModifiers,
 ): readonly SimEvent[] {
   const stepS = Number.isFinite(dtS) && dtS > 0 ? dtS : DT;
   const tickNo = s.tick + 1;
   const out = s.events;
   out.length = 0;
+  if (mods !== undefined) {
+    mods.fireballUsedBy = null;
+    mods.netShieldUsedBy = null;
+  }
   swingTicksForOut(stepS, s.playerTicks[0], s.playerParams[0].swingWindupS);
   swingTicksForOut(stepS, s.playerTicks[1], s.playerParams[1].swingWindupS);
 
-  updateSwing(s, 0, inputs[0], tickNo, stepS);
-  updateSwing(s, 1, inputs[1], tickNo, stepS);
+  updateSwing(s, 0, inputs[0], tickNo, stepS, mods);
+  updateSwing(s, 1, inputs[1], tickNo, stepS, mods);
   updatePlayer(s, 0, inputs[0], tickNo, stepS);
   updatePlayer(s, 1, inputs[1], tickNo, stepS);
 
   const shuttle = s.shuttle;
+  const shuttleDtS =
+    mods !== undefined && mods.shuttleTimeScale !== 1 ? stepS * mods.shuttleTimeScale : stepS;
+  const netShieldMask = mods !== undefined ? mods.netShieldMask : 0;
   let landEvent: LandEvent | null = null;
   if (shuttle.state === 'flying') {
-    const result = stepShuttle(shuttle, stepS, s.physicsCfg, s.shuttleScratch, tickNo);
+    const result = stepShuttle(shuttle, shuttleDtS, s.physicsCfg, s.shuttleScratch, tickNo, netShieldMask);
     if (result.netHitEvent !== null) {
       out.push(result.netHitEvent);
+    }
+    if (result.netShieldUsedBy !== null) {
+      if (mods !== undefined) {
+        mods.netShieldUsedBy = result.netShieldUsedBy;
+      }
+      out.push({ type: 'itemUse', tick: tickNo, player: result.netShieldUsedBy, item: 'net_shield' });
     }
     landEvent = result.landEvent;
   }
@@ -227,13 +284,13 @@ export function stepRally(
   let bestFraction = NO_HIT_FRACTION;
   if (s.hitsEnabled && (shuttle.state === 'flying' || landEvent !== null)) {
     let bestPlayer: PlayerIndex = 0;
-    bestFraction = considerHit(s, 0, NO_HIT_FRACTION);
-    const fractionOfP2 = considerHit(s, 1, bestFraction);
+    bestFraction = considerHit(s, 0, NO_HIT_FRACTION, mods);
+    const fractionOfP2 = considerHit(s, 1, bestFraction, mods);
     if (fractionOfP2 < bestFraction) {
       bestFraction = fractionOfP2;
       bestPlayer = 1;
     }
-    if (bestFraction < NO_HIT_FRACTION && applyHit(s, bestPlayer, bestFraction, tickNo, stepS)) {
+    if (bestFraction < NO_HIT_FRACTION && applyHit(s, bestPlayer, bestFraction, tickNo, stepS, mods)) {
       landEvent = null;
     }
   }
@@ -243,10 +300,11 @@ export function stepRally(
   if (landEvent !== null) {
     out.push(landEvent);
     s.lastHitter = null;
+    s.shuttleFireball = false;
   }
 
   if (shuttle.state === 'flying') {
-    shuttleOrientation(shuttle.quat, shuttle.vel, stepS, shuttle.quat);
+    shuttleOrientation(shuttle.quat, shuttle.vel, shuttleDtS, shuttle.quat);
   }
 
   s.tick = tickNo;

@@ -48,6 +48,8 @@ export interface ShotContext {
   vt?: number;
   /** Power stat speed multiplier for SMASH and post-solve DRIVE (dimensionless, defaults to 1). */
   powerSpeedMult?: number;
+  /** Extra SMASH speed multiplier from Fun-mode Cầu Lửa (dimensionless, applied after all other multipliers). */
+  smashExtraSpeedMult?: number;
   /** Control stat multiplier applied to timing error sigmas (dimensionless, defaults to 1). */
   controlSigmaMult?: number;
   /** Timing grade of the contact. */
@@ -123,10 +125,18 @@ export function resolveShot(ctx: ShotContext): ShotOutcome {
     ctx.powerSpeedMult > 0
       ? ctx.powerSpeedMult
       : 1;
-  const speedMult =
+  const baseSpeedMult =
     powerMult === 1
       ? jumpMult * timingSpeedFactor(ctx.grade, ctx.shot)
       : jumpMult * powerMult * timingSpeedFactor(ctx.grade, ctx.shot);
+  const extraSmashMult =
+    ctx.shot === 'SMASH' &&
+    ctx.smashExtraSpeedMult !== undefined &&
+    Number.isFinite(ctx.smashExtraSpeedMult) &&
+    ctx.smashExtraSpeedMult > 0
+      ? ctx.smashExtraSpeedMult
+      : 1;
+  const speedMult = extraSmashMult === 1 ? baseSpeedMult : baseSpeedMult * extraSmashMult;
   const scalesBeforeSolve = baseParams.solveMode === 'FIXED_SPEED';
   const idealParams = scaledSpeedParams(baseParams, speedMult);
   const postSolveFactor = scalesBeforeSolve ? 1 : speedMult;

@@ -1,6 +1,8 @@
 import { createBotController } from '@shared/ai/bot';
 import type { BotDebugPlan, BotObservation } from '@shared/ai/types';
 import { DEBUG_AUTO_RETURN, MAX_STORED_EVENTS } from '@shared/config';
+import { toGiftBoxSnapshots } from '@shared/items/giftBox';
+import { toActiveEffectSnapshots } from '@shared/items/powerups';
 import { createMatchSim, type MatchSim } from '@shared/match/matchSim';
 import type { RallyState } from '@shared/match/rallySim';
 import {
@@ -24,13 +26,16 @@ import {
   type CharacterId,
   type DifficultyPreset,
   type Equipment,
+  type GiftBoxSnapshot,
   type InputFrame,
+  type ItemId,
   type MatchConfig,
   type MatchPhase,
   type PlayerIndex,
   type PlayerParams,
   type PlayerSnapshot,
   type ReadonlyVec3,
+  type Ruleset,
   type ShuttleSnapshot,
   type ShuttleType,
   type SimEvent,
@@ -126,6 +131,10 @@ export interface SimHost {
   setEquipment(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): boolean;
   /** MENU sandbox: set active shuttlecock type (`'feather' | 'plastic'`) for Practice/MENU. */
   setShuttleType(shuttleType: ShuttleType): boolean;
+  /** MENU sandbox: set match ruleset (`'competitive' | 'fun'`, Phase 11). */
+  setRuleset(ruleset: Ruleset): boolean;
+  /** Fun-mode RALLY only: drop a gift box at `(x, z)` (GAME_SPEC §15.21). */
+  spawnGiftBox(x: number, z: number, item: ItemId): boolean;
   /** Current AI bot decision plan in PvE mode outside MENU, or `null` otherwise. */
   getAiDebugPlan(): Readonly<BotDebugPlan> | null;
   /** Stored events (the latest `MAX_STORED_EVENTS`) with `tick >= sinceTick`. */
@@ -170,6 +179,7 @@ interface MutableBotObservation {
   readonly opponent: PlayerSnapshot;
   readonly shuttle: ShuttleSnapshot;
   selfParams?: Readonly<PlayerParams>;
+  items?: readonly GiftBoxSnapshot[] | undefined;
   readonly score: {
     readonly points: [number, number];
     readonly games: [number, number];
@@ -261,8 +271,13 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     botObs.server = s.server;
     syncPlayerSnapshot(botSelfSnap, rally.players[1]);
     syncPlayerSnapshot(botOppSnap, rally.players[0]);
+    botSelfSnap.effects =
+      s.cfg.ruleset === 'fun' ? toActiveEffectSnapshots(s.powerups.players[1]) : undefined;
+    botOppSnap.effects =
+      s.cfg.ruleset === 'fun' ? toActiveEffectSnapshots(s.powerups.players[0]) : undefined;
     syncShuttleSnapshot(botShuttleSnap, rally.shuttle);
     botObs.selfParams = rally.playerParams[1];
+    botObs.items = s.cfg.ruleset === 'fun' ? toGiftBoxSnapshots(s.giftBox) : undefined;
     botScores[0] = s.score[0];
     botScores[1] = s.score[1];
     botGames[0] = s.games[0];
@@ -460,6 +475,8 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
     setEquipment: (player, eq) => control(match.setEquipment(player, eq)),
 
     setShuttleType: (shuttleType) => control(match.setShuttleType(shuttleType)),
+    setRuleset: (ruleset) => control(match.setRuleset(ruleset)),
+    spawnGiftBox: (x, z, item) => control(match.spawnGiftBox(x, z, item)),
 
     getAiDebugPlan() {
       if (match.state.cfg.mode === 'pve' && match.state.phase !== 'MENU') {
@@ -474,18 +491,26 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
 
     snapshot() {
       const s = match.state;
+      const p0Snap = toPlayerSnapshot(rally.players[0]);
+      const p1Snap = toPlayerSnapshot(rally.players[1]);
+      if (s.cfg.ruleset === 'fun') {
+        p0Snap.effects = toActiveEffectSnapshots(s.powerups.players[0]);
+        p1Snap.effects = toActiveEffectSnapshots(s.powerups.players[1]);
+      }
       return {
         phase: s.phase,
         mode: s.cfg.mode,
         difficulty: s.cfg.difficulty,
         tick: rally.tick,
-        players: [toPlayerSnapshot(rally.players[0]), toPlayerSnapshot(rally.players[1])],
+        players: [p0Snap, p1Snap],
         shuttle: toShuttleSnapshot(rally.shuttle),
         score: { points: [s.score[0], s.score[1]], games: [s.games[0], s.games[1]] },
         server: s.server,
         pausedFrom: s.pausedFrom,
         matchWinner: s.matchWinner,
         gameNumber: s.gameNumber,
+        ruleset: s.cfg.ruleset,
+        items: s.cfg.ruleset === 'fun' ? toGiftBoxSnapshots(s.giftBox) : [],
         lastEvents: [...history],
       };
     },

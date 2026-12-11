@@ -2,14 +2,18 @@ import { isCharacterId } from '../characters';
 import { resolveCharacterPlayerParams } from '../player/stats';
 import { DT } from '../config';
 import { cloneEquipment, mergeEquipment } from '../items/equipment';
+import { spawnManualGiftBox } from '../items/giftBox';
+import { isItemId, isRuleset } from '../items/powerups';
 import { sanitizeShuttleTypeForMode } from '../physics/shuttle';
 import type {
   CharacterId,
   DifficultyPreset,
   Equipment,
+  ItemId,
   MatchConfig,
   PlayerIndex,
   ReadonlyVec3,
+  Ruleset,
   ShuttleType,
 } from '../types';
 import { changePhase, resumeMatch } from './matchFlow';
@@ -248,4 +252,32 @@ export function sandboxSetCharacter(
     );
   }
   return true;
+}
+
+/** Sandbox: set the ruleset (`'competitive' | 'fun'`) for the next match (MENU only). */
+export function setRuleset(m: MatchState, ruleset: Ruleset): boolean {
+  if (!sandboxOnly(m, 'setRuleset')) return false;
+  if (!isRuleset(ruleset)) {
+    console.warn(`matchControl: unknown ruleset ${String(ruleset)} ignored`);
+    return false;
+  }
+  m.cfg.ruleset = ruleset;
+  return true;
+}
+
+/** Fun-mode RALLY only: manually drop a gift box at `(x, z)` (GAME_SPEC §15.21). */
+export function spawnGiftBox(m: MatchState, x: number, z: number, item: ItemId): boolean {
+  if (m.cfg.ruleset !== 'fun') {
+    console.warn('matchControl: spawnGiftBox ignored, only available when ruleset is fun');
+    return false;
+  }
+  if (m.phase !== 'RALLY') {
+    console.warn(`matchControl: spawnGiftBox ignored in phase ${m.phase}, only works in RALLY`);
+    return false;
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !isItemId(item)) {
+    console.warn('matchControl: spawnGiftBox ignored, invalid coordinates or item id');
+    return false;
+  }
+  return spawnManualGiftBox(m.giftBox, x, z, item, m.stepDtS);
 }

@@ -72,6 +72,8 @@ export interface RallyState {
   seed: number;
   /** Last player who hit the shuttle; that player cannot hit again until the opponent hits or it lands. */
   lastHitter: PlayerIndex | null;
+  /** True while the shuttle currently in flight was launched by a Fireball SMASH (Phase 11). */
+  shuttleFireball: boolean;
   /**
    * Whether rackets can hit the shuttle. `MatchSim` turns it off outside MENU and RALLY (D-032);
    * the default `true` keeps the free-practice behavior of Phase 3.
@@ -117,6 +119,7 @@ export function createRallyState(seed: number = DEFAULT_RNG_SEED): RallyState {
     rng: createRng(safeSeed),
     seed: safeSeed,
     lastHitter: null,
+    shuttleFireball: false,
     hitsEnabled: true,
     canJump: [true, true],
     autoReturnEnabled: DEBUG_AUTO_RETURN,
@@ -163,6 +166,7 @@ export function spawnRallyShuttle(s: RallyState, p: ReadonlyVec3, v: ReadonlyVec
   spawnShuttleState(s.shuttle, p, v, s.physicsCfg);
   initialShuttleOrientation(s.shuttle.vel, s.shuttle.quat);
   s.lastHitter = null;
+  s.shuttleFireball = false;
 }
 
 /**
@@ -211,6 +215,7 @@ export function resetRallyForServe(s: RallyState): void {
   shuttle.vel.y = 0;
   shuttle.vel.z = 0;
   s.lastHitter = null;
+  s.shuttleFireball = false;
 }
 
 /**

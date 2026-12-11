@@ -1,3 +1,5 @@
+import { expireGiftBoxOnRallyEnd, scheduleGiftBoxForRally } from '../items/giftBox';
+import { clearAllPowerups } from '../items/powerups';
 import { awardRally, gameWinner, matchWinner } from '../rules/scoring';
 import type { MatchPhase, PlayerIndex, RallyEndReason } from '../types';
 import {
@@ -95,11 +97,17 @@ function enterPhase(m: MatchState, to: MatchPhase, from: MatchPhase): void {
       rally.canJump[0] = true;
       rally.canJump[1] = true;
       m.shuttleHeld = false;
+      if (m.cfg.ruleset === 'fun') {
+        scheduleGiftBoxForRally(m.giftBox, m.stepDtS);
+      }
       break;
     case 'POINT_END':
       rally.hitsEnabled = false;
       m.shuttleHeld = false;
       m.serveInPlay = false;
+      if (m.cfg.ruleset === 'fun') {
+        expireGiftBoxOnRallyEnd(m.giftBox, rally.tick, rally.events);
+      }
       break;
     case 'GAME_END':
       finishGame(m);
@@ -149,6 +157,7 @@ function startNextGame(m: MatchState): void {
   m.score[1] = 0;
   m.gameNumber += 1;
   m.ralliesInGame = 0;
+  clearAllPowerups(m.powerups);
   m.rally.events.push({
     type: 'score',
     tick: m.rally.tick,
