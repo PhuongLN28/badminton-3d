@@ -413,7 +413,7 @@ function bootstrap(): void {
       practiceActive = active;
       if (active) {
         const ch0 = currentCharacters.p1Character;
-        match.cfg.characters[0] = ch0;
+        host.setCharacter(0, ch0);
         host.setEquipment(0, currentEquipment.p1[ch0]);
       } else {
         host.setShuttleType('feather');

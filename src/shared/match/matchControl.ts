@@ -1,8 +1,10 @@
+import { isCharacterId } from '../characters';
 import { resolveCharacterPlayerParams } from '../player/stats';
 import { DT } from '../config';
 import { cloneEquipment, mergeEquipment } from '../items/equipment';
 import { sanitizeShuttleTypeForMode } from '../physics/shuttle';
 import type {
+  CharacterId,
   DifficultyPreset,
   Equipment,
   MatchConfig,
@@ -216,5 +218,34 @@ export function sandboxSetShuttleType(m: MatchState, type: ShuttleType): boolean
   const clean = sanitizeShuttleTypeForMode(type, 'practice');
   m.cfg.shuttleType = clean;
   setRallyShuttleType(m.rally, clean);
+  return true;
+}
+
+/** Sandbox: assign character id (`'minh' | 'lan'`) for `player` in Practice/MENU (MENU only). */
+export function sandboxSetCharacter(
+  m: MatchState,
+  player: PlayerIndex,
+  character: CharacterId,
+): boolean {
+  if (!sandboxOnly(m, 'setCharacter')) return false;
+  if (player !== 0 && player !== 1) {
+    console.warn(`matchControl: invalid player index ${String(player)} ignored`);
+    return false;
+  }
+  if (!isCharacterId(character)) {
+    console.warn(`matchControl: unknown character ${String(character)} ignored`);
+    return false;
+  }
+  m.cfg.characters[player] = character;
+  m.rally.players[player].character = character;
+  if (m.rally.players[player].equipment !== null) {
+    const eq = m.cfg.equipment[player];
+    setRallyPlayerParams(
+      m.rally,
+      player,
+      resolveCharacterPlayerParams(character, eq),
+      cloneEquipment(eq),
+    );
+  }
   return true;
 }

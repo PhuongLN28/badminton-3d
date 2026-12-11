@@ -413,6 +413,9 @@ export const TARGET_EDGE_MARGIN = 0.2;
 /** Largest legal landing depth measured from the net (m), per GAME_SPEC §5.7. */
 export const TARGET_MAX_DEPTH = COURT_HALF_LENGTH - TARGET_EDGE_MARGIN;
 
+/** Base SMASH launch speed before stat, jump, or timing multipliers (m/s), per GAME_SPEC §5.4 and §15.15. */
+export const SMASH_BASE_SPEED = 60;
+
 /**
  * Shot parameter table keyed by shot type, per GAME_SPEC §5.4, §5.5 and §5.7.
  * Elevation in deg, speed in m/s, clearance and depths in m measured from the net.
@@ -438,7 +441,7 @@ export const SHOT_PARAMS: Readonly<Record<ShotType, ShotParams>> = {
   },
   SMASH: {
     solveMode: 'FIXED_SPEED',
-    speed: 60,
+    speed: SMASH_BASE_SPEED,
     defaultDepth: 4.5,
     depthRange: [3.0, 5.5],
     minNetClearance: MIN_NET_CLEARANCE_POWER,
@@ -1207,6 +1210,18 @@ export const EQUIP_JUMP_SHOES_JUMP = 1;
 /** Stamina regeneration bonus granted by Băng Đầu Bền Bỉ (dimensionless, +20%), per GAME_SPEC §15.16. */
 export const EQUIP_ENDURANCE_BAND_REGEN_BONUS = 0.2;
 
+/** Default racket head width/height visual scale factor (dimensionless), per GAME_SPEC §15.16. */
+export const EQUIP_RACKET_DEFAULT_HEAD_SCALE = 1.0;
+
+/** Visual head width/height scale factor for Vợt Lông Vũ (+12% head silhouette matching +15% hitbox, dimensionless). */
+export const EQUIP_FEATHER_RACKET_HEAD_SCALE = 1.12;
+
+/** Visual sole height scale factor for Giày Tốc Độ (sleek low-profile sole, dimensionless). */
+export const EQUIP_SPEED_SHOES_SOLE_HEIGHT_SCALE = 0.75;
+
+/** Visual sole height scale factor for Giày Bật Cao (elevated spring sole, dimensionless). */
+export const EQUIP_JUMP_SHOES_SOLE_HEIGHT_SCALE = 1.45;
+
 /** Terminal velocity of standard Cầu Lông Vũ (m/s), per GAME_SPEC §15.18. */
 export const SHUTTLE_VT_FEATHER = SHUTTLE_TERMINAL_VELOCITY;
 
@@ -1219,11 +1234,29 @@ export const SHUTTLE_VT_PLASTIC = SHUTTLE_TERMINAL_VELOCITY * SHUTTLE_PLASTIC_VT
 /** Default shuttle type across all modes, per GAME_SPEC §15.18. */
 export const DEFAULT_SHUTTLE_TYPE: ShuttleType = 'feather';
 
+/** Skirt tint hex color of standard Cầu Lông Vũ when textured (hex). */
+export const SHUTTLE_FEATHER_SKIRT_COLOR = 0xffffff;
+
+/** Skirt emissive tint hex color of standard Cầu Lông Vũ (hex). */
+export const SHUTTLE_FEATHER_SKIRT_EMISSIVE_COLOR = 0xf8fafc;
+
+/** Skirt emissive intensity of standard Cầu Lông Vũ (dimensionless). */
+export const SHUTTLE_FEATHER_SKIRT_EMISSIVE_INTENSITY = 0.22;
+
+/** Skirt fallback opacity of standard Cầu Lông Vũ when canvas texture is unavailable (dimensionless). */
+export const SHUTTLE_FEATHER_SKIRT_FALLBACK_OPACITY = 0.85;
+
 /** Skirt color of Cầu Nhựa Vàng (hex), per GAME_SPEC §15.18 & PDF p.4. */
 export const SHUTTLE_PLASTIC_SKIRT_COLOR = 0xfacc15;
 
 /** Collar band color of Cầu Nhựa Vàng (hex). */
 export const SHUTTLE_PLASTIC_BAND_COLOR = 0xca8a04;
+
+/** Skirt emissive intensity of Cầu Nhựa Vàng (dimensionless). */
+export const SHUTTLE_PLASTIC_SKIRT_EMISSIVE_INTENSITY = 0.14;
+
+/** Skirt opacity of Cầu Nhựa Vàng (dimensionless). */
+export const SHUTTLE_PLASTIC_SKIRT_OPACITY = 0.94;
 
 /** LocalStorage key used to persist pre-match equipment selections. */
 export const EQUIPMENT_STORAGE_KEY = 'badminton3d.equipment.v1';

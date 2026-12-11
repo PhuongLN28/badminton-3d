@@ -21,6 +21,7 @@ import {
 import {
   IDLE_INPUT_FRAME,
   normalizeInputFrame,
+  type CharacterId,
   type DifficultyPreset,
   type Equipment,
   type InputFrame,
@@ -119,6 +120,8 @@ export interface SimHost {
   setSeed(seed: number): boolean;
   /** MENU sandbox: set the AI difficulty preset for the next match. */
   setDifficulty(difficulty: DifficultyPreset): boolean;
+  /** MENU sandbox: override `player` character (`'minh' | 'lan'`). */
+  setCharacter(player: PlayerIndex, character: CharacterId): boolean;
   /** MENU sandbox: override `player` equipment loadout (Phase 10, GAME_SPEC §15.21). */
   setEquipment(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): boolean;
   /** MENU sandbox: set active shuttlecock type (`'feather' | 'plastic'`) for Practice/MENU. */
@@ -452,16 +455,11 @@ export function createSimHost(cfg?: Readonly<Partial<MatchConfig>>): SimHost {
       return ok;
     },
 
+    setCharacter: (player, character) => control(match.setCharacter(player, character)),
+
     setEquipment: (player, eq) => control(match.setEquipment(player, eq)),
 
-    setShuttleType(shuttleType) {
-      const ok = match.setShuttleType(shuttleType);
-      if (ok) {
-        rally.shuttle.type = match.state.cfg.shuttleType;
-        rally.physicsCfg.vt = shuttleVtForType(match.state.cfg.shuttleType);
-      }
-      return control(ok);
-    },
+    setShuttleType: (shuttleType) => control(match.setShuttleType(shuttleType)),
 
     getAiDebugPlan() {
       if (match.state.cfg.mode === 'pve' && match.state.phase !== 'MENU') {

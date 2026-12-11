@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createSimHost, type SimHost } from '../../../src/client/simHost';
-import { AI_SERVE_DELAY_MAX_S, AI_SERVE_DELAY_MIN_S, DT, SERVE_WINDUP } from '@shared/config';
+import {
+  AI_SERVE_DELAY_MAX_S,
+  AI_SERVE_DELAY_MIN_S,
+  DT,
+  SERVE_WINDUP,
+  SHUTTLE_VT_FEATHER,
+  SHUTTLE_VT_PLASTIC,
+} from '@shared/config';
 import { createRng } from '@shared/math/rng';
 import { drawFirstServer } from '@shared/rules/serve';
 import { IDLE_INPUT_FRAME, type InputFrame, type PlayerIndex } from '@shared/types';
@@ -119,5 +126,25 @@ describe('SimHost MENU sandbox after a PvE match (nghiệm thu Phase 5, A2)', ()
     }
     expect(host.match.state.phase).toBe('RALLY');
     expect(Math.abs(host.rally.players[1].x - p2Before)).toBeLessThan(0.01);
+  });
+});
+
+describe('SimHost MENU control delegation (B5, B6)', () => {
+  it('B5/B6: host.setCharacter và host.setShuttleType ủy quyền qua MatchSim và từ chối ngoài MENU', () => {
+    const host = createSimHost();
+    expect(host.setCharacter(0, 'lan')).toBe(true);
+    expect(host.match.state.cfg.characters[0]).toBe('lan');
+    expect(host.rally.players[0].character).toBe('lan');
+
+    expect(host.setShuttleType('plastic')).toBe(true);
+    expect(host.rally.shuttle.type).toBe('plastic');
+    expect(host.rally.physicsCfg.vt).toBeCloseTo(SHUTTLE_VT_PLASTIC, 12);
+
+    expect(host.startMatch({ mode: 'pve', pointsToWin: 5, seed: 5 })).toBe(true);
+    expect(host.rally.shuttle.type).toBe('feather');
+    expect(host.rally.physicsCfg.vt).toBe(SHUTTLE_VT_FEATHER);
+    expect(host.setCharacter(0, 'minh')).toBe(false);
+    expect(host.setShuttleType('plastic')).toBe(false);
+    expect(host.rally.shuttle.type).toBe('feather');
   });
 });

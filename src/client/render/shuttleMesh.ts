@@ -8,8 +8,14 @@ import {
   SHUTTLE_BLOB_SHADOW_RADIUS,
   SHUTTLE_CORK_COLOR,
   SHUTTLE_CORK_RADIUS,
+  SHUTTLE_FEATHER_SKIRT_COLOR,
+  SHUTTLE_FEATHER_SKIRT_EMISSIVE_COLOR,
+  SHUTTLE_FEATHER_SKIRT_EMISSIVE_INTENSITY,
+  SHUTTLE_FEATHER_SKIRT_FALLBACK_OPACITY,
   SHUTTLE_PLASTIC_BAND_COLOR,
   SHUTTLE_PLASTIC_SKIRT_COLOR,
+  SHUTTLE_PLASTIC_SKIRT_EMISSIVE_INTENSITY,
+  SHUTTLE_PLASTIC_SKIRT_OPACITY,
   SHUTTLE_SKIRT_LENGTH,
   SHUTTLE_SKIRT_RADIUS_INNER,
   SHUTTLE_SKIRT_RADIUS_OUTER,
@@ -241,17 +247,17 @@ export function createShuttleMesh(): ShuttleMeshHandle {
   );
   const skirtTex = buildCanvasTexture(SKIRT_TEX_W, SKIRT_TEX_H, true, drawSkirtFeathers);
   const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: SHUTTLE_FEATHER_SKIRT_COLOR,
     map: skirtTex,
     transparent: true,
-    opacity: skirtTex ? 1.0 : 0.85,
+    opacity: skirtTex ? 1.0 : SHUTTLE_FEATHER_SKIRT_FALLBACK_OPACITY,
     alphaTest: 0.05,
     side: THREE.DoubleSide,
     depthWrite: false,
     roughness: 0.5,
     metalness: 0.02,
-    emissive: 0xf8fafc,
-    emissiveIntensity: 0.22,
+    emissive: SHUTTLE_FEATHER_SKIRT_EMISSIVE_COLOR,
+    emissiveIntensity: SHUTTLE_FEATHER_SKIRT_EMISSIVE_INTENSITY,
   });
   addPart(visualRoot, 'ShuttleSkirt', skirtGeom, skirtMat, -SHUTTLE_SKIRT_LENGTH / 2);
 
@@ -302,17 +308,17 @@ export function createShuttleMesh(): ShuttleMeshHandle {
       bandMat.emissive.setHex(SHUTTLE_PLASTIC_BAND_COLOR);
       skirtMat.color.setHex(SHUTTLE_PLASTIC_SKIRT_COLOR);
       skirtMat.emissive.setHex(SHUTTLE_PLASTIC_SKIRT_COLOR);
-      skirtMat.emissiveIntensity = 0.14;
+      skirtMat.emissiveIntensity = SHUTTLE_PLASTIC_SKIRT_EMISSIVE_INTENSITY;
       skirtMat.map = null;
-      skirtMat.opacity = 0.94;
+      skirtMat.opacity = SHUTTLE_PLASTIC_SKIRT_OPACITY;
     } else {
       bandMat.color.setHex(SHUTTLE_BAND_COLOR);
       bandMat.emissive.setHex(SHUTTLE_BAND_COLOR);
-      skirtMat.color.setHex(0xffffff);
-      skirtMat.emissive.setHex(0xf8fafc);
-      skirtMat.emissiveIntensity = 0.22;
+      skirtMat.color.setHex(SHUTTLE_FEATHER_SKIRT_COLOR);
+      skirtMat.emissive.setHex(SHUTTLE_FEATHER_SKIRT_EMISSIVE_COLOR);
+      skirtMat.emissiveIntensity = SHUTTLE_FEATHER_SKIRT_EMISSIVE_INTENSITY;
       skirtMat.map = skirtTex;
-      skirtMat.opacity = skirtTex ? 1.0 : 0.85;
+      skirtMat.opacity = skirtTex ? 1.0 : SHUTTLE_FEATHER_SKIRT_FALLBACK_OPACITY;
     }
     skirtMat.needsUpdate = true;
   };

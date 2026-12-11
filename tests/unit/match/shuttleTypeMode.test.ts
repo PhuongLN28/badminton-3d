@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SHUTTLE_VT_FEATHER, SHUTTLE_VT_PLASTIC } from '@shared/config';
+import {
+  SHUTTLE_VT_FEATHER,
+  SHUTTLE_VT_PLASTIC,
+  STAT_MAX,
+} from '@shared/config';
 import { createMatchSim } from '@shared/match/matchSim';
 import { IDLE_INPUT_FRAME } from '@shared/types';
 
@@ -75,5 +79,31 @@ describe('Loại cầu theo chế độ & hook MENU (D-063, P10-U06)', () => {
       sim.step([IDLE_INPUT_FRAME, IDLE_INPUT_FRAME]);
     }
     expect(sim.state.rally.shuttle.type).toBe('plastic');
+  });
+
+  it('B5 kiểm soát chọn nhân vật ở MENU qua MatchSim.setCharacter và chặn ngoài MENU', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const sim = createMatchSim();
+    expect(sim.state.cfg.characters[0]).toBe('minh');
+
+    // MENU without equipment override: updates cfg & player character, keeps no console.warn
+    expect(sim.setCharacter(0, 'lan')).toBe(true);
+    expect(sim.state.cfg.characters[0]).toBe('lan');
+    expect(sim.state.rally.players[0].character).toBe('lan');
+    expect(warn).not.toHaveBeenCalled();
+
+    // When equipment is active in MENU, switching character resyncs effective stats
+    expect(sim.setEquipment(0, { racket: 'thunder' })).toBe(true);
+    expect(sim.state.rally.players[0].stats?.power).toBe(8); // Lan (6) + thunder (2)
+    expect(sim.setCharacter(0, 'minh')).toBe(true);
+    expect(sim.state.rally.players[0].stats?.power).toBe(STAT_MAX); // Minh (8) + thunder (2) -> 10
+    expect(warn).not.toHaveBeenCalled();
+
+    // Outside MENU, setCharacter warns and rejects without mutating
+    expect(sim.startMatch({ mode: 'local', characters: ['minh', 'lan'], seed: 9 })).toBe(true);
+    expect(sim.setCharacter(0, 'lan')).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(sim.state.cfg.characters[0]).toBe('minh');
+    expect(sim.state.rally.players[0].character).toBe('minh');
   });
 });

@@ -1,9 +1,13 @@
 import {
   DEFAULT_RACKET_ID,
   EQUIP_ENDURANCE_BAND_REGEN_BONUS,
+  EQUIP_FEATHER_RACKET_HEAD_SCALE,
   EQUIP_FEATHER_RACKET_POWER,
   EQUIP_FEATHER_RACKET_REACH_BONUS,
   EQUIP_JUMP_SHOES_JUMP,
+  EQUIP_JUMP_SHOES_SOLE_HEIGHT_SCALE,
+  EQUIP_RACKET_DEFAULT_HEAD_SCALE,
+  EQUIP_SPEED_SHOES_SOLE_HEIGHT_SCALE,
   EQUIP_SPEED_SHOES_SPEED,
   EQUIP_THUNDER_RACKET_POWER,
   EQUIP_THUNDER_RACKET_SWING_SPEED,
@@ -91,7 +95,7 @@ export const RACKET_SPECS: Readonly<Record<RacketId, RacketSpec>> = {
     modifiers: { ...ZERO_MODS, control: EQUIP_WIND_RACKET_CONTROL },
     frameHex: '#257DE0',
     accentHex: null,
-    headScale: 1.0,
+    headScale: EQUIP_RACKET_DEFAULT_HEAD_SCALE,
   },
   thunder: {
     id: 'thunder',
@@ -102,7 +106,7 @@ export const RACKET_SPECS: Readonly<Record<RacketId, RacketSpec>> = {
     },
     frameHex: '#DC2626',
     accentHex: '#FACC15',
-    headScale: 1.0,
+    headScale: EQUIP_RACKET_DEFAULT_HEAD_SCALE,
   },
   feather_light: {
     id: 'feather_light',
@@ -113,7 +117,7 @@ export const RACKET_SPECS: Readonly<Record<RacketId, RacketSpec>> = {
     },
     frameHex: '#0F766E',
     accentHex: null,
-    headScale: 1.12,
+    headScale: EQUIP_FEATHER_RACKET_HEAD_SCALE,
   },
 };
 
@@ -124,14 +128,14 @@ export const SHOE_SPECS: Readonly<Record<ShoeId, ShoeSpec>> = {
     modifiers: { ...ZERO_MODS, speed: EQUIP_SPEED_SHOES_SPEED },
     upperHex: '#257DE0',
     soleHex: '#1E293B',
-    soleHeightScale: 0.75,
+    soleHeightScale: EQUIP_SPEED_SHOES_SOLE_HEIGHT_SCALE,
   },
   jump_shoes: {
     id: 'jump_shoes',
     modifiers: { ...ZERO_MODS, jump: EQUIP_JUMP_SHOES_JUMP },
     upperHex: '#F47230',
     soleHex: '#F8FAFC',
-    soleHeightScale: 1.45,
+    soleHeightScale: EQUIP_JUMP_SHOES_SOLE_HEIGHT_SCALE,
   },
 };
 

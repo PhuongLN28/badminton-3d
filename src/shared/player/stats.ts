@@ -13,6 +13,7 @@ import {
   PLAYER_SQUEAK_COOLDOWN_S,
   PLAYER_SQUEAK_MIN_SPEED_MS,
   SHOT_PARAMS,
+  SMASH_BASE_SPEED,
   SPRINT_DRAIN_PER_S,
   SPRINT_SPEED_MULT,
   STAMINA_MAX,
@@ -159,7 +160,7 @@ export function resolvePlayerParams(
   const powerSpeedMult =
     stats.power === STAT_REF ? 1 : 1 + STAT_POWER_PER_POINT * (stats.power - STAT_REF);
   const baseSmashSpeed =
-    SHOT_PARAMS.SMASH.solveMode === 'FIXED_SPEED' ? SHOT_PARAMS.SMASH.speed : 60;
+    SHOT_PARAMS.SMASH.solveMode === 'FIXED_SPEED' ? SHOT_PARAMS.SMASH.speed : SMASH_BASE_SPEED;
   const smashSpeed = powerSpeedMult === 1 ? baseSmashSpeed : baseSmashSpeed * powerSpeedMult;
 
   const speedMult =
