@@ -121,6 +121,22 @@ export function createGuideScreen(
     equipList.appendChild(li);
   }
 
+  const itemsHeading = createEl('div', 'menu-caption');
+  itemsHeading.textContent = VI.guide.itemsTitle;
+  const itemsList = createEl('ul', 'guide-shots');
+  const itemKeys: readonly (keyof typeof VI.guide.itemTips)[] = [
+    'spawn',
+    'fireball',
+    'slowmo',
+    'net_shield',
+    'magnet',
+  ];
+  for (const key of itemKeys) {
+    const li = document.createElement('li');
+    li.textContent = VI.guide.itemTips[key];
+    itemsList.appendChild(li);
+  }
+
   const backBtn = createEl('button', 'match-btn match-btn--primary', 'guide-back');
   backBtn.type = 'button';
   backBtn.textContent = VI.guide.back;
@@ -137,6 +153,8 @@ export function createGuideScreen(
     shotList,
     equipHeading,
     equipList,
+    itemsHeading,
+    itemsList,
     tips,
     backBtn,
   );

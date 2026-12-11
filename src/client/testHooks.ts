@@ -4,6 +4,7 @@ import type {
   CameraMode,
   Equipment,
   InputFrame,
+  ItemId,
   MatchConfig,
   PlayerIndex,
   SimEvent,
@@ -44,6 +45,7 @@ export interface TestHooksContext {
   getAudioState?(): AudioContextStatus;
   getCameraMode?(): CameraMode;
   setEquipment?(player: PlayerIndex, eq: Readonly<Partial<Equipment>>): void;
+  spawnGiftBox?(x: number, z: number, item: ItemId): boolean;
 }
 
 /** Warn (never throw) when a hook is called before the client runtime has wired its callback. */
@@ -124,6 +126,13 @@ export function installTestHooks(
         return;
       }
       context.setEquipment(player, eq);
+    },
+    spawnGiftBox: (x: number, z: number, item: ItemId): boolean => {
+      if (context.spawnGiftBox === undefined) {
+        warnHookUnavailable('spawnGiftBox');
+        return false;
+      }
+      return context.spawnGiftBox(x, z, item);
     },
   };
 

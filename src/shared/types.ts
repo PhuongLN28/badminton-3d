@@ -556,7 +556,7 @@ export interface BadmintonTestHooks {
   /** Override `player` equipment in the MENU sandbox (Phase 10, GAME_SPEC §15.21). */
   setEquipment?(player: PlayerIndex, eq: Partial<Equipment>): void;
   /** Spawn a gift box at `(x, z)` in Fun-mode RALLY (Phase 11, GAME_SPEC §15.21). */
-  spawnGiftBox?(x: number, z: number, item: ItemId): void;
+  spawnGiftBox?(x: number, z: number, item: ItemId): boolean;
 }
 
 /** Supported game speed multipliers selectable in Settings, per GAME_SPEC §3 and §11. */

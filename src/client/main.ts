@@ -10,6 +10,7 @@ import {
   SWING_WINDUP,
 } from '@shared/config';
 import { cloneEquipment, equipmentEquals } from '@shared/items/equipment';
+import { activeMagnetMult } from '@shared/items/powerups';
 import { copyQuatOut, quatIdentity, slerpQuatOut } from '@shared/math/quat';
 import { copyOut, length, lerpOut, vec3 } from '@shared/math/vec3';
 import type { PhysicsConfig } from '@shared/physics/shuttle';
@@ -18,10 +19,12 @@ import type {
   CameraMode,
   CharacterId,
   Equipment,
+  ItemId,
   MatchPhase,
   PlayerIndex,
   Quat,
   ReadonlyVec3,
+  Ruleset,
   SwingKind,
   SwingPhase,
   Vec3,
@@ -39,6 +42,7 @@ import {
 } from './render/chaseCamera';
 import { createDebugDraw } from './render/debugDraw';
 import { createHitboxDebug } from './render/hitboxDebug';
+import { createItemVisuals } from './render/itemVisuals';
 import { createLandingIndicator, predictShuttleLanding } from './render/landingIndicator';
 import { createPlayerMesh, type PlayerVisualInput } from './render/playerMesh';
 import { createArenaScene } from './render/scene';
@@ -65,6 +69,7 @@ import {
 } from './ui/debugOverlay';
 import { VI } from './ui/i18n/vi';
 import { createOffscreenIndicator } from './ui/offscreenIndicator';
+import { loadRuleset, saveRuleset } from './ui/rulesetStore';
 import { loadSettings, saveSettings, type GameSettings } from './ui/settingsStore';
 import { createShotPopup } from './ui/shotPopup';
 import { createShuttleLabGui } from './ui/shuttleLabGui';
@@ -132,12 +137,14 @@ function bootstrap(): void {
   const savedSettings = loadSettings();
   const initialDebugVisible = urlDebug || savedSettings.debugEnabled;
   let currentSettings: GameSettings = { ...savedSettings };
+  let currentRuleset: Ruleset = loadRuleset();
   let currentCharacters: CharacterSelection = loadCharacterSelection();
   let currentEquipment: EquipmentSelection = loadEquipmentSelection();
   let practiceActive = false;
 
   const host = createSimHost();
   host.setGameSpeed(currentSettings.gameSpeed);
+  host.setRuleset(currentRuleset);
   const match = host.match.state;
   const rally = host.rally;
   const shuttle = rally.shuttle;
@@ -210,6 +217,7 @@ function bootstrap(): void {
   const shuttleMesh = createShuttleMesh();
   const shuttleTrail = createShuttleTrail();
   const vfx = createVfxSystem();
+  const itemVisuals = createItemVisuals();
   const landingIndicator = createLandingIndicator();
   const debugDraw = createDebugDraw();
   debugDraw.setDebugVisible(initialDebugVisible);
@@ -226,6 +234,7 @@ function bootstrap(): void {
     shuttleMesh.shadowMesh,
     shuttleTrail.line,
     vfx.group,
+    itemVisuals.group,
     landingIndicator.group,
     debugDraw.group,
     aiDebug.group,
@@ -335,11 +344,14 @@ function bootstrap(): void {
 
   const resetFlightVisuals = (): void => {
     flightElapsedS = 0;
+    emberAccumS = 0;
     hasPredictedLand = false;
     landingIndicator.hide();
     shuttleTrail.clear();
+    shuttleTrail.setFireballHighlight(false);
     debugDraw.clearTrajectory();
     vfx.clear();
+    itemVisuals.reset();
     p1Mesh.resetAnimation();
     p2Mesh.resetAnimation();
     chaseSnapPending = true;
@@ -389,9 +401,14 @@ function bootstrap(): void {
   let prevDebugSetting = currentSettings.debugEnabled;
   const bridge = createMatchBridge(host, container, resetFlightVisuals, {
     initialSettings: currentSettings,
+    initialRuleset: currentRuleset,
     initialCharacters: currentCharacters,
     initialEquipment: currentEquipment,
     getCameraMode: getActiveCameraMode,
+    onRulesetChange: (next) => {
+      currentRuleset = next;
+      saveRuleset(next);
+    },
     onUiClick: () => {
       audio.unlock();
       audio.play('ui_click');
@@ -563,6 +580,41 @@ function bootstrap(): void {
   };
   let lastRenderNowMs = 0;
   let hasRenderedArenaOnce = false;
+  let emberAccumS = 0;
+  const itemVisualsBoxScratch: {
+    x: number;
+    y: number;
+    z: number;
+    item: ItemId;
+    state: 'falling' | 'grounded';
+    ttlTicks: number;
+  } = {
+    x: 0,
+    y: 0,
+    z: 0,
+    item: 'fireball',
+    state: 'falling',
+    ttlTicks: 0,
+  };
+  const itemVisualsNetShieldScratch: [boolean, boolean] = [false, false];
+  const itemVisualsMagnetScratch: [boolean, boolean] = [false, false];
+  const itemVisualsInput: {
+    box: typeof itemVisualsBoxScratch | null;
+    netShield: [boolean, boolean];
+    magnet: [boolean, boolean];
+    stepDtS: number;
+    renderDtS: number;
+    getP1RacketPose: typeof p1Mesh.getRacketHeadWorldPose;
+    getP2RacketPose: typeof p2Mesh.getRacketHeadWorldPose;
+  } = {
+    box: null,
+    netShield: itemVisualsNetShieldScratch,
+    magnet: itemVisualsMagnetScratch,
+    stepDtS: DT,
+    renderDtS: 0,
+    getP1RacketPose: p1Mesh.getRacketHeadWorldPose,
+    getP2RacketPose: p2Mesh.getRacketHeadWorldPose,
+  };
 
   const loop = new GameLoop({
     // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
@@ -667,6 +719,18 @@ function bootstrap(): void {
       lastRenderNowMs = nowMs;
       const clampedRenderDtS = Math.min(MAX_FRAME_DELTA, Math.max(0, rawRenderDtS));
       const matchPaused = match.phase === 'PAUSED';
+      const fireballActive =
+        match.cfg.ruleset === 'fun' && rally.shuttleFireball && shuttle.state === 'flying';
+      shuttleTrail.setFireballHighlight(fireballActive);
+      if (fireballActive && !matchPaused) {
+        emberAccumS += clampedRenderDtS;
+        while (emberAccumS >= 0.025) {
+          vfx.spawnFireEmber(interpShuttlePos);
+          emberAccumS -= 0.025;
+        }
+      } else {
+        emberAccumS = 0;
+      }
 
       p1Vis.grounded = p1Curr.grounded;
       p1Vis.vx = p1Curr.vx;
@@ -718,6 +782,29 @@ function bootstrap(): void {
         matchPaused,
       );
 
+      const isFunMode = match.cfg.ruleset === 'fun';
+      if (isFunMode && match.giftBox.box.active) {
+        const srcBox = match.giftBox.box;
+        itemVisualsBoxScratch.x = srcBox.x;
+        itemVisualsBoxScratch.y = srcBox.y;
+        itemVisualsBoxScratch.z = srcBox.z;
+        itemVisualsBoxScratch.item = srcBox.item;
+        itemVisualsBoxScratch.state = srcBox.state;
+        itemVisualsBoxScratch.ttlTicks = srcBox.ttlTicks;
+        itemVisualsInput.box = itemVisualsBoxScratch;
+      } else {
+        itemVisualsInput.box = null;
+      }
+      itemVisualsNetShieldScratch[0] =
+        isFunMode && match.powerups.players[0].netShieldCharges > 0;
+      itemVisualsNetShieldScratch[1] =
+        isFunMode && match.powerups.players[1].netShieldCharges > 0;
+      itemVisualsMagnetScratch[0] = isFunMode && match.powerups.players[0].magnetTicks > 0;
+      itemVisualsMagnetScratch[1] = isFunMode && match.powerups.players[1].magnetTicks > 0;
+      itemVisualsInput.stepDtS = match.stepDtS;
+      itemVisualsInput.renderDtS = matchPaused ? 0 : clampedRenderDtS;
+      itemVisuals.update(itemVisualsInput);
+
       const cameraDtS = stats.paused ? 1.0 : Math.min(MAX_FRAME_DELTA, Math.max(DT, rawRenderDtS));
       chaseTargetScratch.playerPos.x = p1InterpPos.x;
       chaseTargetScratch.playerPos.y = p1InterpPos.y;
@@ -757,12 +844,16 @@ function bootstrap(): void {
       hitboxPlayersScratch[0].y = p1Curr.y;
       hitboxPlayersScratch[0].z = p1Curr.z;
       hitboxPlayersScratch[0].facing = p1Curr.facing;
-      hitboxPlayersScratch[0].hitboxScale = rally.playerParams[0].hitboxScale;
+      hitboxPlayersScratch[0].hitboxScale =
+        rally.playerParams[0].hitboxScale *
+        (isFunMode ? activeMagnetMult(match.powerups, 0) : 1);
       hitboxPlayersScratch[1].x = p2Curr.x;
       hitboxPlayersScratch[1].y = p2Curr.y;
       hitboxPlayersScratch[1].z = p2Curr.z;
       hitboxPlayersScratch[1].facing = p2Curr.facing;
-      hitboxPlayersScratch[1].hitboxScale = rally.playerParams[1].hitboxScale;
+      hitboxPlayersScratch[1].hitboxScale =
+        rally.playerParams[1].hitboxScale *
+        (isFunMode ? activeMagnetMult(match.powerups, 1) : 1);
       hitboxDebug.update(hitboxInputScratch);
       if (!matchPaused) {
         shotPopup.update(clampedRenderDtS);
@@ -824,6 +915,7 @@ function bootstrap(): void {
       aiDebug.dispose();
       debugDraw.dispose();
       landingIndicator.dispose();
+      itemVisuals.dispose();
       vfx.dispose();
       shuttleTrail.dispose();
       shuttleMesh.dispose();

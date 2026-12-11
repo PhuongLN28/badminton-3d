@@ -1,16 +1,19 @@
-import { DEFAULT_MATCH_CONFIG } from '@shared/config';
+import { DEFAULT_MATCH_CONFIG, DEFAULT_RULESET } from '@shared/config';
 import type {
   CharacterId,
   DifficultyPreset,
   Equipment,
   GamesToWin,
   PointsToWin,
+  Ruleset,
 } from '@shared/types';
 import { createEl, setVisible } from './domUtil';
 import { VI } from './i18n/vi';
 
 /** Options picked in the main menu for a local match. */
 export interface LocalMatchChoice {
+  /** Selected match ruleset (`'competitive'` or `'fun'`, Phase 11). */
+  ruleset: Ruleset;
   /** Points needed to win a game (points). */
   pointsToWin: PointsToWin;
   /** Games needed to win the match (games). */
@@ -25,6 +28,8 @@ export interface LocalMatchChoice {
 
 /** Options picked in the main menu for a PvE match against the AI bot. */
 export interface PveMatchChoice {
+  /** Selected match ruleset (`'competitive'` or `'fun'`, Phase 11). */
+  ruleset: Ruleset;
   /** Selected AI difficulty preset. */
   difficulty: DifficultyPreset;
   /** Points needed to win a game (points). */
@@ -47,6 +52,8 @@ export interface MenuCallbacks {
   onStartPve?(choice: PveMatchChoice): void;
   /** Called when the player toggles the AI difficulty preset in the menu. */
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
+  /** Called when the player toggles the match ruleset (`competitive` vs `fun`). */
+  onSelectRuleset?(ruleset: Ruleset): void;
   /** Called when the player changes points/games pickers in the menu. */
   onChangeMatchRules?(choice: LocalMatchChoice): void;
   /** Called when "Chơi online" is clicked. */
@@ -59,9 +66,10 @@ export interface MenuCallbacks {
   onOpenGuide?(): void;
   /** Called on menu button clicks to play UI click SFX. */
   onUiClick?(): void;
-  /** Optional initial points/games loaded from saved settings. */
+  /** Optional initial points/games/ruleset loaded from saved settings. */
   initialPointsToWin?: PointsToWin;
   initialGamesToWin?: GamesToWin;
+  initialRuleset?: Ruleset;
 }
 
 export type MenuFocusTarget = 'online' | 'practice' | 'settings' | 'guide' | 'pve' | 'local';
@@ -72,6 +80,8 @@ export interface Menu {
   setVisible(visible: boolean): void;
   /** Keep points/games buttons synchronized with Settings changes. */
   syncChoices(pointsToWin: PointsToWin, gamesToWin: GamesToWin): void;
+  /** Keep ruleset buttons synchronized with external state changes. */
+  syncRuleset(ruleset: Ruleset): void;
   /** Focus one of the menu buttons when returning from a sub-screen. */
   focusTarget(target: MenuFocusTarget): void;
   /** Remove the menu element. */
@@ -170,6 +180,7 @@ export function createMenu(
   let difficulty: DifficultyPreset = DEFAULT_MATCH_CONFIG.difficulty;
   let pointsToWin: PointsToWin = resolved.initialPointsToWin ?? DEFAULT_MATCH_CONFIG.pointsToWin;
   let gamesToWin: GamesToWin = resolved.initialGamesToWin ?? DEFAULT_MATCH_CONFIG.gamesToWin;
+  let ruleset: Ruleset = resolved.initialRuleset ?? DEFAULT_RULESET;
 
   const difficultyGroup = createChoiceGroup<DifficultyPreset>(
     VI.menu.difficultyLabel,
@@ -197,7 +208,7 @@ export function createMenu(
     (value) => {
       resolved.onUiClick?.();
       pointsToWin = value;
-      resolved.onChangeMatchRules?.({ pointsToWin, gamesToWin });
+      resolved.onChangeMatchRules?.({ ruleset, pointsToWin, gamesToWin });
     },
   );
 
@@ -212,7 +223,29 @@ export function createMenu(
     (value) => {
       resolved.onUiClick?.();
       gamesToWin = value;
-      resolved.onChangeMatchRules?.({ pointsToWin, gamesToWin });
+      resolved.onChangeMatchRules?.({ ruleset, pointsToWin, gamesToWin });
+    },
+  );
+
+  const rulesetGroup = createChoiceGroup<Ruleset>(
+    VI.menu.rulesetLabel,
+    [
+      {
+        value: 'competitive',
+        testId: 'menu-ruleset-competitive',
+        text: VI.menu.rulesetCompetitive,
+      },
+      {
+        value: 'fun',
+        testId: 'menu-ruleset-fun',
+        text: VI.menu.rulesetFun,
+      },
+    ],
+    ruleset,
+    (value) => {
+      resolved.onUiClick?.();
+      ruleset = value;
+      resolved.onSelectRuleset?.(value);
     },
   );
 
@@ -223,7 +256,7 @@ export function createMenu(
   startPve.textContent = VI.menu.pve;
   startPve.addEventListener('click', () => {
     resolved.onUiClick?.();
-    resolved.onStartPve?.({ difficulty, pointsToWin, gamesToWin });
+    resolved.onStartPve?.({ ruleset, difficulty, pointsToWin, gamesToWin });
   });
 
   const startLocal = createEl('button', 'match-btn', 'menu-local');
@@ -231,7 +264,7 @@ export function createMenu(
   startLocal.textContent = VI.menu.local;
   startLocal.addEventListener('click', () => {
     resolved.onUiClick?.();
-    resolved.onStartLocal({ pointsToWin, gamesToWin });
+    resolved.onStartLocal({ ruleset, pointsToWin, gamesToWin });
   });
 
   const openOnline = createEl('button', 'match-btn', 'menu-online');
@@ -281,6 +314,7 @@ export function createMenu(
     difficultyGroup.root,
     pointsGroup.root,
     gamesGroup.root,
+    rulesetGroup.root,
     actions,
     hint,
   );
@@ -292,6 +326,11 @@ export function createMenu(
     gamesToWin = nextGames;
     pointsGroup.refresh(nextPoints);
     gamesGroup.refresh(nextGames);
+  };
+
+  const syncRuleset = (nextRuleset: Ruleset): void => {
+    ruleset = nextRuleset;
+    rulesetGroup.refresh(nextRuleset);
   };
 
   const focusTarget = (target: MenuFocusTarget): void => {
@@ -321,6 +360,7 @@ export function createMenu(
   return {
     setVisible: (visible) => setVisible(root, visible),
     syncChoices,
+    syncRuleset,
     focusTarget,
     dispose: () => root.remove(),
   };

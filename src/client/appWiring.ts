@@ -1,10 +1,19 @@
+import { activeSlowMoRemainingTicks, type PlayerPowerupSlot } from '@shared/items/powerups';
 import type {
   AudioContextStatus,
   CameraMode,
+  ItemId,
   PlayerIndex,
   ReadonlyVec3,
+  Ruleset,
   ShuttleType,
 } from '@shared/types';
+
+type MutableEffectSnapshot = {
+  item: ItemId;
+  remainingTicks: number;
+  charges: number;
+};
 import { isTextEntryTarget } from './input/keyboard';
 import { isTeleportPhase, type SimHost } from './simHost';
 import { installTestHooks } from './testHooks';
@@ -27,9 +36,11 @@ export interface MatchBridge {
 /** Optional settings and SFX callbacks passed to `createMatchBridge`. */
 export interface MatchBridgeOptions {
   initialSettings?: Readonly<GameSettings>;
+  initialRuleset?: Ruleset;
   initialCharacters?: Readonly<CharacterSelection>;
   initialEquipment?: Readonly<EquipmentSelection>;
   onSettingsChange?(next: GameSettings): void;
+  onRulesetChange?(ruleset: Ruleset): void;
   onCharacterSelectionChange?(next: CharacterSelection): void;
   onEquipmentSelectionChange?(next: EquipmentSelection): void;
   onCharactersApplied?(): void;
@@ -57,6 +68,48 @@ export function createMatchBridge(
     state.rally.players[0].stamina,
     state.rally.players[1].stamina,
   ];
+  const makeEffectPool = (): [
+    MutableEffectSnapshot,
+    MutableEffectSnapshot,
+    MutableEffectSnapshot,
+    MutableEffectSnapshot,
+  ] => [
+    { item: 'fireball', remainingTicks: 0, charges: 0 },
+    { item: 'slowmo', remainingTicks: 0, charges: 0 },
+    { item: 'net_shield', remainingTicks: 0, charges: 0 },
+    { item: 'magnet', remainingTicks: 0, charges: 0 },
+  ];
+  const p1EffectPool = makeEffectPool();
+  const p2EffectPool = makeEffectPool();
+  const p1EffectsOut: MutableEffectSnapshot[] = [];
+  const p2EffectsOut: MutableEffectSnapshot[] = [];
+  const syncEffects = (
+    slot: Readonly<PlayerPowerupSlot>,
+    pool: ReturnType<typeof makeEffectPool>,
+    out: MutableEffectSnapshot[],
+  ): void => {
+    out.length = 0;
+    if (slot.fireballCharges > 0) {
+      pool[0].charges = slot.fireballCharges;
+      pool[0].remainingTicks = 0;
+      out.push(pool[0]);
+    }
+    if (slot.slowmoTicks > 0) {
+      pool[1].charges = 0;
+      pool[1].remainingTicks = slot.slowmoTicks;
+      out.push(pool[1]);
+    }
+    if (slot.netShieldCharges > 0) {
+      pool[2].charges = slot.netShieldCharges;
+      pool[2].remainingTicks = 0;
+      out.push(pool[2]);
+    }
+    if (slot.magnetTicks > 0) {
+      pool[3].charges = 0;
+      pool[3].remainingTicks = slot.magnetTicks;
+      out.push(pool[3]);
+    }
+  };
   const view: MatchUiView = {
     mode: state.cfg.mode,
     difficulty: state.cfg.difficulty,
@@ -73,6 +126,10 @@ export function createMatchBridge(
     cameraMode: options.getCameraMode?.() ?? 'side',
     characters: state.cfg.characters,
     jerseys: state.cfg.jerseys,
+    ruleset: state.cfg.ruleset,
+    p1Effects: p1EffectsOut,
+    p2Effects: p2EffectsOut,
+    slowMoActive: false,
   };
   let lastPhase = state.phase;
 
@@ -96,12 +153,28 @@ export function createMatchBridge(
     view.cameraMode = options.getCameraMode?.() ?? 'side';
     view.characters = state.cfg.characters;
     view.jerseys = state.cfg.jerseys;
+    view.ruleset = state.cfg.ruleset;
+    if (state.cfg.ruleset === 'fun') {
+      syncEffects(state.powerups.players[0], p1EffectPool, p1EffectsOut);
+      syncEffects(state.powerups.players[1], p2EffectPool, p2EffectsOut);
+      view.slowMoActive = activeSlowMoRemainingTicks(state.powerups) > 0;
+    } else {
+      p1EffectsOut.length = 0;
+      p2EffectsOut.length = 0;
+      view.slowMoActive = false;
+    }
     options.onCharactersApplied?.();
     ui.sync(view);
   };
 
   const ui = createMatchUi(container, {
     ...(options.initialSettings !== undefined ? { initialSettings: options.initialSettings } : {}),
+    ...(options.initialRuleset !== undefined ? { initialRuleset: options.initialRuleset } : {}),
+    onRulesetChange: (ruleset) => {
+      host.setRuleset(ruleset);
+      options.onRulesetChange?.(ruleset);
+      refresh();
+    },
     ...(options.initialCharacters !== undefined
       ? { initialCharacters: options.initialCharacters }
       : {}),
@@ -130,6 +203,7 @@ export function createMatchBridge(
     onStartPve: (choice) => {
       host.startMatch({
         mode: 'pve',
+        ruleset: choice.ruleset,
         difficulty: choice.difficulty,
         pointsToWin: choice.pointsToWin,
         gamesToWin: choice.gamesToWin,
@@ -146,6 +220,7 @@ export function createMatchBridge(
     onStartLocal: (choice) => {
       host.startMatch({
         mode: 'local',
+        ruleset: choice.ruleset,
         pointsToWin: choice.pointsToWin,
         gamesToWin: choice.gamesToWin,
         ...(choice.characters !== undefined ? { characters: choice.characters } : {}),
@@ -284,6 +359,11 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
     setEquipment: (player, eq) => {
       host.setEquipment(player, eq);
       deps.afterControl();
+    },
+    spawnGiftBox: (x, z, item) => {
+      const ok = host.spawnGiftBox(x, z, item);
+      deps.afterControl();
+      return ok;
     },
     ...(deps.getAudioState !== undefined ? { getAudioState: deps.getAudioState } : {}),
     ...(deps.getCameraMode !== undefined ? { getCameraMode: deps.getCameraMode } : {}),

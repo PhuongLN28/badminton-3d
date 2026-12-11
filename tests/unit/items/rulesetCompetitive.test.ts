@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RULESET_STORAGE_KEY } from '@shared/config';
 import { createRng } from '@shared/math/rng';
 import { createMatchSim } from '@shared/match/matchSim';
 import { IDLE_INPUT_FRAME, type AimDirection, type InputFrame, type PressedSwingButton } from '@shared/types';
+import { loadRuleset, saveRuleset, sanitizeRuleset } from '../../../src/client/ui/rulesetStore';
 import { servePoint } from '../match/matchTestUtils';
 
 afterEach(() => {
@@ -75,4 +77,23 @@ describe('Chế độ Thi đấu tắt hoàn toàn vật phẩm (P11-U01)', () =
     expect(warn).toHaveBeenCalledTimes(1);
     expect(sim.state.giftBox.box.active).toBe(false);
   }, 30_000);
+
+  it('Lưu và đọc luật chơi qua rulesetStore giữ nguyên lựa chọn Vui / Thi đấu và chống dữ liệu hỏng', () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        map.set(key, value);
+      },
+    };
+    expect(loadRuleset(storage)).toBe('competitive');
+    saveRuleset('fun', storage);
+    expect(map.get(RULESET_STORAGE_KEY)).toBe('fun');
+    expect(loadRuleset(storage)).toBe('fun');
+
+    map.set(RULESET_STORAGE_KEY, 'corrupt_value');
+    expect(loadRuleset(storage)).toBe('competitive');
+    expect(sanitizeRuleset('fun')).toBe('fun');
+    expect(sanitizeRuleset('bad')).toBe('competitive');
+  });
 });

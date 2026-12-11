@@ -801,6 +801,90 @@
   font-size: 13px;
 }
 
+/* ---- Fun Mode Ruleset Badge, Effects & Slow-Mo Vignette ---- */
+
+.hud-ruleset-badge {
+  position: absolute;
+  top: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(120, 53, 15, 0.72);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.hud-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+  min-height: 0;
+}
+
+.hud-side--p2 .hud-effects {
+  justify-content: flex-end;
+}
+
+.hud-effect-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+}
+
+.hud-effect-chip--fireball {
+  border-color: rgba(249, 115, 22, 0.7);
+  background: rgba(154, 52, 18, 0.8);
+  color: #ffedd5;
+}
+
+.hud-effect-chip--slowmo {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(12, 74, 110, 0.8);
+  color: #e0f2fe;
+}
+
+.hud-effect-chip--net_shield {
+  border-color: rgba(168, 85, 247, 0.7);
+  background: rgba(88, 28, 135, 0.8);
+  color: #f3e8ff;
+}
+
+.hud-effect-chip--magnet {
+  border-color: rgba(34, 197, 94, 0.7);
+  background: rgba(20, 83, 45, 0.8);
+  color: #dcfce7;
+}
+
+.slowmo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 95px rgba(56, 189, 248, 0.34),
+    inset 0 0 28px rgba(14, 165, 233, 0.26);
+  background: radial-gradient(
+    circle at center,
+    transparent 58%,
+    rgba(14, 165, 233, 0.14) 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-rally--pop {
     animation: none;

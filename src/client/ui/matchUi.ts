@@ -1,6 +1,7 @@
 import './matchUi.css';
 import { getJerseyHudAccentHex } from '@shared/characters';
 import type {
+  ActiveEffectSnapshot,
   CameraMode,
   CharacterId,
   DifficultyPreset,
@@ -8,6 +9,7 @@ import type {
   MatchPhase,
   MatchStats,
   PlayerIndex,
+  Ruleset,
   ShuttleType,
   SimEvent,
 } from '@shared/types';
@@ -41,6 +43,7 @@ import { createOnlineScreen } from './onlineScreen';
 import { createPauseMenu } from './pauseMenu';
 import { createPracticeToolbar } from './practiceToolbar';
 import { createResultScreen } from './resultScreen';
+import { loadRuleset, saveRuleset } from './rulesetStore';
 import { createSettingsScreen } from './settingsScreen';
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from './settingsStore';
 
@@ -79,15 +82,25 @@ export interface MatchUiView {
   characters?: readonly [CharacterId, CharacterId] | undefined;
   /** Active jersey color indices `[P1, P2]` for HUD theme accents. */
   jerseys?: readonly [number, number] | undefined;
+  /** Active match ruleset (`'competitive'` | `'fun'`, Phase 11). */
+  ruleset?: Ruleset | undefined;
+  /** Active Fun-mode power-up effects on P1. */
+  p1Effects?: readonly ActiveEffectSnapshot[] | undefined;
+  /** Active Fun-mode power-up effects on P2. */
+  p2Effects?: readonly ActiveEffectSnapshot[] | undefined;
+  /** True while Slow-Mo is actively slowing time in Fun mode. */
+  slowMoActive?: boolean | undefined;
 }
 
 /** Actions the UI asks for; the caller maps each to a match control command or setting change. */
 export interface MatchUiCallbacks {
   initialSettings?: Readonly<GameSettings>;
+  initialRuleset?: Ruleset;
   initialCharacters?: Readonly<CharacterSelection>;
   initialEquipment?: Readonly<EquipmentSelection>;
   onStartPve?(choice: PveMatchChoice): void;
   onSelectDifficulty?(difficulty: DifficultyPreset): void;
+  onRulesetChange?(ruleset: Ruleset): void;
   onStartLocal(choice: LocalMatchChoice): void;
   onCharacterSelectionChange?(next: CharacterSelection): void;
   onEquipmentSelectionChange?(next: EquipmentSelection): void;
@@ -213,6 +226,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   const menu = createMenu(ui, {
     initialPointsToWin: currentSettings.pointsToWin,
     initialGamesToWin: currentSettings.gamesToWin,
+    initialRuleset: callbacks.initialRuleset ?? loadRuleset(),
     onStartLocal: (choice) => {
       pendingMode = 'local';
       pendingLocalChoice = choice;
@@ -228,6 +242,10 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       setSubScreen('characterSelect', 'pve');
     },
     onSelectDifficulty: (difficulty) => callbacks.onSelectDifficulty?.(difficulty),
+    onSelectRuleset: (ruleset) => {
+      saveRuleset(ruleset);
+      callbacks.onRulesetChange?.(ruleset);
+    },
     onChangeMatchRules: (choice) => {
       currentSettings = {
         ...currentSettings,

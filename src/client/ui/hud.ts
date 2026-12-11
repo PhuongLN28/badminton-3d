@@ -1,5 +1,13 @@
 import { RALLY_POPUP_DURATION_S, STAMINA_MAX, STAMINA_SPRINT_RESUME } from '@shared/config';
-import type { CameraMode, CharacterId, GameMode, PlayerIndex, RallyEndReason } from '@shared/types';
+import type {
+  ActiveEffectSnapshot,
+  CameraMode,
+  CharacterId,
+  GameMode,
+  PlayerIndex,
+  RallyEndReason,
+  Ruleset,
+} from '@shared/types';
 import {
   createEl,
   fillTemplate,
@@ -9,12 +17,17 @@ import {
   setText,
   setVisible,
 } from './domUtil';
+import { createHudEffects } from './hudEffects';
 import { VI } from './i18n/vi';
+
+const EMPTY_EFFECTS: readonly ActiveEffectSnapshot[] = [];
 
 /** Read-only match numbers the scoreboard shows. The HUD never computes scores. */
 export interface HudView {
   /** Active match mode (defaults to `'local'` when omitted). */
   mode?: GameMode | undefined;
+  /** Active match ruleset (`'competitive'` | `'fun'`, Phase 11). */
+  ruleset?: Ruleset | undefined;
   /** Points in the current game, [P1, P2]. */
   score: readonly [number, number];
   /** Games won so far, [P1, P2]. */
@@ -29,6 +42,12 @@ export interface HudView {
   cameraMode?: CameraMode | undefined;
   /** Active character ids `[P1, P2]`. */
   characters?: readonly [CharacterId, CharacterId] | undefined;
+  /** Active Fun-mode power-up effects on P1. */
+  p1Effects?: readonly ActiveEffectSnapshot[] | undefined;
+  /** Active Fun-mode power-up effects on P2. */
+  p2Effects?: readonly ActiveEffectSnapshot[] | undefined;
+  /** True while Slow-Mo is actively slowing time in Fun mode. */
+  slowMoActive?: boolean | undefined;
 }
 
 /** In-match HUD: scoreboard, server marker, rally end popup and phase banner (GAME_SPEC §7.2, §11). */
@@ -128,6 +147,7 @@ export function createHud(parent: HTMLElement): Hud {
   cameraBadge.textContent = VI.hud.cameraSideLocked;
 
   root.append(board, cameraBadge, rally, banner);
+  const hudEffects = createHudEffects(root, sides[0].root, sides[1].root);
   parent.appendChild(root);
 
   // Last written values, compared before each write so a per-step sync stays cheap.
@@ -234,6 +254,12 @@ export function createHud(parent: HTMLElement): Hud {
             : VI.hud.cameraSide,
       );
     }
+    hudEffects.update(
+      view.ruleset ?? 'competitive',
+      view.p1Effects ?? EMPTY_EFFECTS,
+      view.p2Effects ?? EMPTY_EFFECTS,
+      view.slowMoActive ?? false,
+    );
   };
 
   const hideRallyEnd = (): void => {
