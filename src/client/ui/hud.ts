@@ -142,12 +142,14 @@ export function createHud(parent: HTMLElement): Hud {
   const banner = createEl('div', 'hud-banner', 'phase-banner');
   banner.hidden = true;
 
+  const metaRow = createEl('div', 'hud-meta-row');
   const cameraBadge = createEl('div', 'hud-camera-badge', 'hud-camera-mode');
   cameraBadge.setAttribute('data-camera-mode', 'side');
   cameraBadge.textContent = VI.hud.cameraSideLocked;
+  metaRow.appendChild(cameraBadge);
 
-  root.append(board, cameraBadge, rally, banner);
-  const hudEffects = createHudEffects(root, sides[0].root, sides[1].root);
+  root.append(board, metaRow, rally, banner);
+  const hudEffects = createHudEffects(root, metaRow);
   parent.appendChild(root);
 
   // Last written values, compared before each write so a per-step sync stays cheap.

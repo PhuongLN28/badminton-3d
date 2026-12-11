@@ -50,11 +50,11 @@
 .match-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   width: min(92vw, 420px);
-  max-height: 92vh;
+  max-height: 94vh;
   overflow-y: auto;
-  padding: 22px 24px;
+  padding: 16px 22px;
   border: 1px solid var(--panel-border);
   border-radius: 14px;
   background: var(--panel-bg);
@@ -65,23 +65,23 @@
 }
 
 .match-title {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   text-align: center;
-  font-size: clamp(26px, 4vw, 38px);
+  font-size: clamp(24px, 3.8vw, 34px);
   font-weight: 900;
   letter-spacing: 0.05em;
   color: #f8fafc;
 }
 
 .match-btn {
-  min-height: 44px;
-  padding: 10px 16px;
+  min-height: 40px;
+  padding: 8px 14px;
   border: 1px solid var(--panel-border);
   border-radius: 10px;
   background: rgba(51, 65, 85, 0.7);
   color: #f8fafc;
   font: inherit;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -106,8 +106,9 @@
 
 .match-btn--choice {
   flex: 1;
-  min-height: 40px;
-  font-size: 15px;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 14.5px;
 }
 
 .match-btn--choice[aria-pressed='true'] {
@@ -118,7 +119,7 @@
 .menu-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .menu-caption {
@@ -135,15 +136,15 @@
 .menu-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   margin-top: 2px;
 }
 
 .match-hint {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   text-align: center;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 11.5px;
+  line-height: 1.4;
   color: var(--muted);
 }
 
@@ -219,11 +220,19 @@
   background: #facc15;
 }
 
-.hud-camera-badge {
+.hud-meta-row {
   position: absolute;
   top: 76px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.hud-camera-badge {
   padding: 2px 10px;
   border: 1px solid var(--panel-border);
   border-radius: 999px;
@@ -804,14 +813,10 @@
 /* ---- Fun Mode Ruleset Badge, Effects & Slow-Mo Vignette ---- */
 
 .hud-ruleset-badge {
-  position: absolute;
-  top: 100px;
-  left: 50%;
-  transform: translateX(-50%);
   padding: 2px 11px;
   border-radius: 999px;
   border: 1px solid rgba(251, 191, 36, 0.55);
-  background: rgba(120, 53, 15, 0.72);
+  background: rgba(120, 53, 15, 0.78);
   font-size: 11.5px;
   font-weight: 800;
   color: #fde68a;
@@ -820,15 +825,23 @@
 }
 
 .hud-effects {
+  position: absolute;
+  top: 76px;
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  margin-top: 2px;
-  min-height: 0;
+  max-width: min(32vw, 320px);
+  pointer-events: none;
 }
 
-.hud-side--p2 .hud-effects {
+.hud-effects--p1 {
+  right: calc(50% + 132px);
   justify-content: flex-end;
+}
+
+.hud-effects--p2 {
+  left: calc(50% + 132px);
+  justify-content: flex-start;
 }
 
 .hud-effect-chip {

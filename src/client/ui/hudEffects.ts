@@ -10,9 +10,9 @@ interface PlayerEffectSlots {
   readonly lastTexts: Record<ItemId, string>;
 }
 
-function createSideSlots(player: PlayerIndex, sideRoot: HTMLElement): PlayerEffectSlots {
+function createSideSlots(player: PlayerIndex, hudRoot: HTMLElement): PlayerEffectSlots {
   const n = player + 1;
-  const container = createEl('div', 'hud-effects', `hud-effects-p${n}`);
+  const container = createEl('div', `hud-effects hud-effects--p${n}`, `hud-effects-p${n}`);
   const chips: Partial<Record<ItemId, HTMLSpanElement>> = {};
   const lastTexts: Partial<Record<ItemId, string>> = {};
 
@@ -26,7 +26,7 @@ function createSideSlots(player: PlayerIndex, sideRoot: HTMLElement): PlayerEffe
     lastTexts[id] = '';
   }
 
-  sideRoot.appendChild(container);
+  hudRoot.appendChild(container);
   return {
     container,
     chips: chips as Record<ItemId, HTMLSpanElement>,
@@ -58,22 +58,22 @@ export interface HudEffectsController {
  */
 export function createHudEffects(
   hudRoot: HTMLElement,
-  p1Side: HTMLElement,
-  p2Side: HTMLElement,
+  metaRow: HTMLElement,
 ): HudEffectsController {
   const badge = createEl('div', 'hud-ruleset-badge', 'hud-ruleset-badge');
   badge.textContent = VI.hud.rulesetFunBadge;
   badge.hidden = true;
+  metaRow.appendChild(badge);
 
   const slowMoOverlay = createEl('div', 'slowmo-overlay', 'slowmo-overlay');
   slowMoOverlay.setAttribute('aria-hidden', 'true');
   slowMoOverlay.hidden = true;
 
-  hudRoot.append(badge, slowMoOverlay);
+  hudRoot.append(slowMoOverlay);
 
   const sideSlots: readonly [PlayerEffectSlots, PlayerEffectSlots] = [
-    createSideSlots(0, p1Side),
-    createSideSlots(1, p2Side),
+    createSideSlots(0, hudRoot),
+    createSideSlots(1, hudRoot),
   ];
 
   // Reusable lookup map updated in place so update() never allocates objects/arrays.
