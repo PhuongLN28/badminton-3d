@@ -7,7 +7,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (đã xong Phase 10, chờ duyệt sang Phase 11 — Chế độ Vui và vật phẩm trong trận) |
+| Phase đang làm | — (đã xong Phase 10 + nâng cấp sau nghiệm thu, chờ duyệt sang Phase 11 — Chế độ Vui và vật phẩm trong trận) |
 | Phase đã xong | 10 |
 | Tag gần nhất | `phase-10-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
@@ -26,11 +26,60 @@
 | 7 Mô phỏng 3D, 2 nút đánh | ✅ | 20/20 | 3/3 | 2026-12-09 |
 | 8 Camera sau lưng, điều khiển | ✅ (đã nghiệm thu) | 11/11 (+1 đối chứng P8-U11) | 3/3 | 2026-12-09 |
 | 9 Nhân vật Minh, Lan | ✅ | 8/8 | 2/2 | 2026-12-10 |
-| 10 Chỉ số, trang bị, cầu | ✅ | 9/9 (+3 mở rộng) | 2/2 | 2026-12-10 |
+| 10 Chỉ số, trang bị, cầu | ✅ (đã nâng cấp sau nghiệm thu) | 9/9 (+4 hồi quy/siết test) | 2/2 | 2026-12-11 |
 | 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Nâng cấp sau nghiệm thu Phase 10 — 2026-12-11
+
+Tag `phase-10-done` (`f9aef9c`) giữ nguyên, mọi sửa đổi nằm trên các commit sau tag; không thêm tính năng mới, chưa chuyển sang Phase 11.
+
+| # | Mục | Trạng thái & commit | Chi tiết |
+|---|---|---|---|
+| B1 | Xóa biến module `activePredictLeadS` | ✅ `7cd31d8` | Xóa `activePredictLeadS` ở `src/shared/player/hitbox.ts`; dùng `reachesDefaultSwingLead` mặc định và closure cục bộ theo `leadS`. Kết quả mô phỏng giữ nguyên từng bit. |
+| B2 | Số cứng `60` trong `stats.ts` | ✅ `4db7321` | Thêm `SMASH_BASE_SPEED = 60` vào `src/shared/config.ts`; `SHOT_PARAMS.SMASH` và `src/shared/player/stats.ts` cùng đọc từ `config.ts`. |
+| B3 | `headScale` / `soleHeightScale` ngoài `config.ts` | ✅ `4db7321` | Chuyển 4 hằng số vào `src/shared/config.ts` (`EQUIP_RACKET_*_HEAD_SCALE`, `EQUIP_*_SOLE_HEIGHT_SCALE`, có comment đơn vị/ý nghĩa), `src/shared/items/equipment.ts` đọc từ config. |
+| B4 | Số hiển thị cầu ngoài `config.ts` | ✅ `4db7321` | Chuyển `0.14`, `0.94`, `0.22`, `0.85`, `0xffffff`, `0xf8fafc` sang `src/shared/config.ts` (`SHUTTLE_FEATHER_SKIRT_*`, `SHUTTLE_PLASTIC_SKIRT_*`); `src/client/render/shuttleMesh.ts` đọc từ config. |
+| B5 | `main.ts` ghi thẳng `match.cfg.characters[0]` | ✅ `4db7321` | Thêm `sandboxSetCharacter` (`src/shared/match/matchControl.ts`), `setCharacter` (`MatchSim`, `SimHost`); `src/client/main.ts` gọi `host.setCharacter(0, ch0)` (chỉ cho phép ở `MENU`). |
+| B6 | Dòng gán thừa sau `setShuttleType` | ✅ `4db7321` | Xóa 2 dòng ghi trực tiếp thừa lên `rally.shuttle.type` và `rally.physicsCfg.vt` trong `src/client/simHost.ts`. |
+| B7 | Tách file > 300 dòng (`main.ts`, `predictor.ts`) | ⏸ Chuyển nợ | Chưa tách trong đợt nâng cấp theo phạm vi chốt; chuyển vào **Đề xuất refactor** trước Phase 12. |
+| A1 | Siết `P10-U07` chứng minh `swingWindupS` 0.06 s | ✅ `dd9bc5c` | Cập nhật `tests/unit/ai/aiStatsAndShuttle.test.ts`: mô phỏng bay thực tế với `stepShuttle` (seed `1234`) và assert tick bấm vung của bot cầm `Vợt Sấm Sét` lệch đúng `1` tick so với mặc định (`pressTickDefault - pressTickThunder === 1`). |
+| A2 | Thêm ca `mode: 'local'` cho `P10-U06` | ✅ `dd9bc5c` | `tests/unit/match/shuttleTypeMode.test.ts` kiểm tra `local` + `plastic` bị ép về `feather` (`VT = 6.8 m/s`) kèm `console.warn`. |
+| A3 | Biên cân bằng `P10-U08` Minh vs Lan | ✅ (giữ ngưỡng) | Giữ nguyên `[30%, 70%]` và không chỉnh hệ số cân bằng. Kết quả khớp từng bit: Minh `10/30` (**33.3%**), Lan `20/30` (**66.7%**). Xem cảnh báo rủi ro bên dưới. |
+| A4 | Ca `ruleset: 'fun'` cho `P10-U06` | ⏸ Phase 11 | Bổ sung khi triển khai Chế độ Vui ở Phase 11. |
+| D1 | Chuẩn hóa tên `"Luyện tập"` theo spec | ✅ `b213a87` | Đổi nhãn hiển thị `"Tập luyện"`/`"TẬP LUYỆN"` → `"Luyện tập"`/`"LUYỆN TẬP"` trong `src/client/ui/i18n/vi.ts`, `menu.ts`, `tests/e2e/phase10.spec.ts` (giữ nguyên `data-testid="menu-practice"`, `practice-*`). |
+| D2 | Ghi quyết định `D-074` (Luyện tập) | ✅ `47ca390` | Thêm `D-074` vào `docs/DECISIONS.md` (`Trạng thái: Đề xuất, chờ người dùng duyệt`). |
+| D3 | Cập nhật nhật ký nâng cấp `PROGRESS.md` | ✅ (commit D3) | Ghi nhận bảng trạng thái, kiểm chứng đột biến, nợ B7, rủi ro A3 và số liệu cổng cuối. |
+
+**Kiểm chứng hồi quy / đột biến tạm (đã hoàn nguyên sạch)**
+- **B1 (`tests/unit/player/hitbox.test.ts`)**: viết test gọi xen kẽ và lồng nhau `predictSwingKind` với `predictLeadS` khác nhau trước khi sửa → ĐỎ đúng lỗi biến module (`AssertionError: expected 'overhead' to be 'underhand'`); sau khi bỏ `activePredictLeadS` → XANH (`7cd31d8`).
+- **A1 (`src/shared/ai/bot.ts`)**: đột biến tạm ép `swingLeadS = SWING_PREDICT_LEAD_S` → `P10-U07` ĐỎ (`AssertionError: expected +0 to be 1`), hoàn nguyên sạch bằng `git checkout`.
+- **A2 (`src/shared/match/matchState.ts`)**: đột biến tạm chỉ kiểm tra `mode === 'pve'` → `P10-U06` ĐỎ (`AssertionError: expected "warn" to be called 1 times, but got 0 times`), hoàn nguyên sạch bằng `git checkout`.
+
+**Rủi ro cân bằng (`A3` — `P10-U08`, chờ người dùng quyết định)**
+- Kết quả giữ nguyên tuyệt đối: `Rallies = 237`, `TotalHits = 973`, `AvgHitsPerRally = 4.11`; **Minh `10/30` (`33.3%`, P1 `6/15`, P2 `4/15`)**, **Lan `20/30` (`66.7%`, P1 `11/15`, P2 `9/15`)**.
+- Dù nằm trong `[30%, 70%]`, Minh chỉ hơn biên dưới đúng `1` ván nên nhạy cảm nếu các phase sau tinh chỉnh AI/solver. **Cần người dùng quyết định**: giữ nguyên, tăng cỡ mẫu kiểm (vd. 60 ván), hoặc chỉnh hệ số cân bằng.
+
+**Đề xuất refactor**
+- **B7**: tách `src/client/main.ts` và `src/shared/ai/predictor.ts` (đưa về quanh ngưỡng `~300` dòng) trước Phase 12.
+- **A4**: bổ sung ca `ruleset: 'fun'` cho `P10-U06` ở Phase 11.
+
+**Kết quả cổng kiểm tra cuối (chạy tuần tự sau toàn bộ chỉnh sửa code/test)**
+- `npm run check`: ✅ `tsc --noEmit` & `eslint src tests` 0 lỗi; **74/74** file, **223/223** test xanh (`20.79 s`; `P3-U20 median ms: FIXED_ELEV=1.283 FIXED_SPEED=1.616 TWO_POINT=2.509`; `P10-U08`: Minh `10/30` = `33.3%`, Lan `20/30` = `66.7%`).
+- `npm run test:e2e`: ✅ **29/29** Chromium xanh (`3.4 m`, `0 console.error`).
+- `npm run build`: ✅ `dist/assets/index-C7x6HtO0.js` `829.41 kB` raw / `223.22 kB` gzip; `dist/assets/index-CzUSRWEt.css` `13.02 kB` raw / `3.26 kB` gzip (`431 ms`).
+- `git diff phase-10-done -- tests/fixtures`: rỗng (fixture vật lý không đổi).
+- Trình duyệt trực tiếp (`http://localhost:5173/?debug=1&test=1` và `/?test=1`, `0 console.error`, `0 pageerror`):
+  - **Luyện tập**: nút menu `"Luyện tập"`, thanh `"LUYỆN TẬP"`, chọn `Cầu Nhựa Vàng` + bấm phím `T` thật → `shuttle.type === 'plastic'`, `shuttle.state === 'flying'`.
+  - **PvE**: Minh + `Vợt Sấm Sét` + `Giày Bật Cao` + `Băng Đầu Bền Bỉ` → `players[0].stats` = `{ power: 10, speed: 6, jump: 8, control: 5 }`, cầu chuẩn hóa `'feather'`.
+  - **Draw call thực tế** (đo WebGL `drawArrays + drawElements` mỗi frame rAF và `debug-render-info`):
+    - Tắt debug (`/?test=1`): MENU **68**, Luyện tập **75**, trận PvE đủ trang bị **74** calls/frame (**< 80** ngân sách).
+    - Bật `?debug=1`: MENU `74 calls · 12.3k tris` (`74` GL), Luyện tập `85 calls · 13.4k tris` (`84` GL, do lưới hitbox/quỹ đạo debug), trận PvE `80 calls · 12.9k tris` (`80` GL).
+- **Chưa xác minh được tự động**: `FPS ≥ 55` trên GPU thật (tab foreground) và cảm nhận cân bằng Minh vs Lan khi chơi tay thực tế (cần người dùng tự chơi thử).
 
 ---
 
