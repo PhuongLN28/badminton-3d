@@ -182,69 +182,81 @@ describe('AI Stats & Plastic Shuttle Prediction (P10-U07)', () => {
     // For Minh, overhead is infeasible before borderlineContact so selectCandidate chooses mid (later contact).
     expect(minhChoice?.kind).toBe('mid');
 
-    // Verify bot controller applies thunder racket swingWindupS (0.06 s = 0.05 + 0.01 s penalty).
+    // Verify bot controller applies thunder racket swingWindupS (0.06 s = 0.05 + 0.01 s penalty)
+    // by advancing two identical hard bots tick-by-tick over the same real stepShuttle flight:
+    // thunder bot must press swing 1 tick earlier than default racket bot.
     const thunderParams = resolveCharacterPlayerParams('minh', { ...DEFAULT_EQUIPMENT, racket: 'thunder' });
     expect(thunderParams.swingWindupS).toBeCloseTo(SWING_WINDUP + STAT_SWING_WINDUP_PENALTY_S, 6);
 
     const botDefault = createBotController(1, 'hard', 1234);
     const botThunder = createBotController(1, 'hard', 1234);
-    const shuttle: ShuttleSnapshot = {
-      x: -2.5,
-      y: 2.1,
-      z: 0.4,
-      vx: 14,
-      vy: 6,
-      vz: 0.5,
-      state: 'flying',
-      type: 'feather',
-    };
-    const baseObs: BotObservation = {
-      tick: 100,
-      stepDtS: DT,
-      phase: 'RALLY',
-      server: 0,
-      self: makeSnapshot('minh', 3.5, 0),
-      opponent: makeSnapshot('lan', -2.5, 0),
-      shuttle,
-      selfParams: minhParams,
-      score: { points: [0, 0], games: [0, 0] },
-      events: [
-        {
-          type: 'hit',
-          tick: 100,
-          hitter: 0,
-          shot: 'CLEAR',
-          swing: 'overhead',
-          timing: 'PERFECT',
-          contact: { x: -2.5, y: 2.1, z: 0.4 },
-          v0: { x: 14, y: 6, z: 0.5 },
-          speedKmh: 55,
-          targetDepth: 5.0,
-          adjusted: false,
-          timingOffsetS: 0,
-        },
-      ],
-    };
-    const obsThunder: BotObservation = { ...baseObs, selfParams: thunderParams };
+    const liveShuttle = createShuttleState();
+    spawnShuttleState(liveShuttle, { x: -2.5, y: 2.1, z: 0 }, { x: 14, y: 6, z: 0 }, DEFAULT_PHYSICS_CONFIG);
+    const stepScratch = createShuttleScratch();
+    const hitEvent = [
+      {
+        type: 'hit' as const,
+        tick: 100,
+        hitter: 0 as const,
+        shot: 'CLEAR' as const,
+        swing: 'overhead' as const,
+        timing: 'PERFECT' as const,
+        contact: { x: -2.5, y: 2.1, z: 0 },
+        v0: { x: 14, y: 6, z: 0 },
+        speedKmh: 55,
+        targetDepth: 3.5,
+        adjusted: false,
+        timingOffsetS: 0,
+      },
+    ];
 
-    let inputDefault = botDefault.update(baseObs);
-    let inputThunder = botThunder.update(obsThunder);
-    // Advance until reaction delay ticks expire so both bots lock a plan.
-    let tick = 101;
-    for (let i = 0; i < 30; i += 1) {
-      const nextBase: BotObservation = { ...baseObs, tick, events: [] };
-      const nextThunder: BotObservation = { ...obsThunder, tick, events: [] };
-      inputDefault = botDefault.update(nextBase);
-      inputThunder = botThunder.update(nextThunder);
-      if (botDefault.getDebugPlan().state === 'INTERCEPT' && botThunder.getDebugPlan().state === 'INTERCEPT') {
+    let pressTickDefault: number | null = null;
+    let pressTickThunder: number | null = null;
+    for (let i = 0; i < 240; i += 1) {
+      const tick = 100 + i;
+      const snapShuttle: ShuttleSnapshot = {
+        x: liveShuttle.pos.x,
+        y: liveShuttle.pos.y,
+        z: liveShuttle.pos.z,
+        vx: liveShuttle.vel.x,
+        vy: liveShuttle.vel.y,
+        vz: liveShuttle.vel.z,
+        state: liveShuttle.state,
+        type: 'feather',
+      };
+      const obsBase: BotObservation = {
+        tick,
+        stepDtS: DT,
+        phase: 'RALLY',
+        server: 0,
+        self: makeSnapshot('minh', 3.5, 0),
+        opponent: makeSnapshot('lan', -2.5, 0),
+        shuttle: snapShuttle,
+        selfParams: minhParams,
+        score: { points: [0, 0], games: [0, 0] },
+        events: i === 0 ? hitEvent : [],
+      };
+      const inDef = botDefault.update(obsBase);
+      const inTh = botThunder.update({ ...obsBase, selfParams: thunderParams });
+      if (pressTickDefault === null && inDef.swing !== null) {
+        pressTickDefault = tick;
+      }
+      if (pressTickThunder === null && inTh.swing !== null) {
+        pressTickThunder = tick;
+      }
+      if (pressTickDefault !== null && pressTickThunder !== null) {
         break;
       }
-      tick += 1;
+      stepShuttle(liveShuttle, DT, DEFAULT_PHYSICS_CONFIG, stepScratch, tick + 1);
+      if (liveShuttle.state !== 'flying') {
+        break;
+      }
     }
-    expect(inputDefault).toBeDefined();
-    expect(inputThunder).toBeDefined();
     expect(botDefault.getDebugPlan().state).toBe('INTERCEPT');
     expect(botThunder.getDebugPlan().state).toBe('INTERCEPT');
+    expect(pressTickDefault).not.toBeNull();
+    expect(pressTickThunder).not.toBeNull();
+    expect(pressTickDefault! - pressTickThunder!).toBe(1);
   });
 
   it('P10-U07: 50 cú ngẫu nhiên có seed và đích z != 0 trên Cầu Nhựa Vàng (VT = 6.12 m/s): dự đoán khớp thực tế <= 2 cm', () => {

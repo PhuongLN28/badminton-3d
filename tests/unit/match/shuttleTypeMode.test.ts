@@ -38,8 +38,19 @@ describe('Loại cầu theo chế độ & hook MENU (D-063, P10-U06)', () => {
     expect(sim.state.rally.physicsCfg.vt).toBe(SHUTTLE_VT_FEATHER);
     expect(warn).not.toHaveBeenCalled();
 
-    // 2. Competitive match: requesting plastic warns and normalizes to feather
+    // 2. Competitive match (PvE & Local): requesting plastic warns and normalizes to feather
     expect(sim.startMatch({ mode: 'pve', shuttleType: 'plastic', pointsToWin: 5, seed: 42 })).toBe(
+      true,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(sim.state.cfg.shuttleType).toBe('feather');
+    expect(sim.state.rally.shuttle.type).toBe('feather');
+    expect(sim.state.rally.physicsCfg.vt).toBe(SHUTTLE_VT_FEATHER);
+
+    sim.pause();
+    sim.quitToMenu();
+    warn.mockClear();
+    expect(sim.startMatch({ mode: 'local', shuttleType: 'plastic', pointsToWin: 5, seed: 43 })).toBe(
       true,
     );
     expect(warn).toHaveBeenCalledTimes(1);
