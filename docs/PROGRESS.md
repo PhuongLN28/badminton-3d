@@ -7,9 +7,9 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phase đang làm | — (đã xong Phase 10 + nâng cấp sau nghiệm thu, chờ duyệt sang Phase 11 — Chế độ Vui và vật phẩm trong trận) |
-| Phase đã xong | 10 |
-| Tag gần nhất | `phase-10-done` |
+| Phase đang làm | — (đã xong Phase 11, chờ duyệt sang Phase 12 — PvP online) |
+| Phase đã xong | 11 |
+| Tag gần nhất | `phase-11-done` |
 | Lệnh chạy thử | `npm install && npm run dev` rồi mở http://localhost:5173/?debug=1 |
 
 ## Mục lục phase
@@ -27,10 +27,62 @@
 | 8 Camera sau lưng, điều khiển | ✅ (đã nghiệm thu) | 11/11 (+1 đối chứng P8-U11) | 3/3 | 2026-12-09 |
 | 9 Nhân vật Minh, Lan | ✅ | 8/8 | 2/2 | 2026-12-10 |
 | 10 Chỉ số, trang bị, cầu | ✅ (đã nâng cấp sau nghiệm thu) | 9/9 (+4 hồi quy/siết test) | 2/2 | 2026-12-11 |
-| 11 Chế độ Vui, vật phẩm | ⬜ | – | – | – |
+| 11 Chế độ Vui, vật phẩm | ✅ | 9/9 (+5 mở rộng/ngân sách/store) | 2/2 | 2026-12-11 |
 | 12 Online (Phase 7 cũ) | ⬜ | – | – | – |
 
 <!-- Ký hiệu: ⬜ chưa làm · 🟨 đang làm · ✅ xong · ⚠️ xong nhưng còn lỗi đã biết -->
+
+---
+
+### Phase 11 — Chế độ Vui và vật phẩm trong trận — 2026-12-11
+
+**Đã làm**
+- **Lõi vật phẩm & luật chơi (`WP1–WP2`, `9027136`)**: bổ sung `Ruleset` (`'competitive' | 'fun'`, mặc định `'competitive'`), `ItemId` (`'fireball' | 'slowmo' | 'net_shield' | 'magnet'`), `GiftBoxSnapshot`, `ActiveEffectSnapshot`, các sự kiện `itemSpawn`/`itemPickup`/`itemUse`/`itemExpire` và hook `spawnGiftBox` (`src/shared/types.ts`), toàn bộ hằng số §15.17 trong `src/shared/config.ts`, máy trạng thái hiệu ứng `src/shared/items/powerups.ts` (`slowmo` xả tại `SERVE_SETUP`, các hiệu ứng còn lại giữ trong ván và làm mới không cộng dồn), bộ sinh hộp quà dùng RNG seed riêng `src/shared/items/giftBox.ts` (rơi `1.0 s`, vòng nhặt 2D `0.6 m`, tồn tại `8.0 s`, tối đa 1 hộp), mở rộng `collision.ts`/`shuttle.ts` (`Khiên Lưới`), `resolveShot.ts` (`Cầu Lửa`), tích hợp `matchSim`/Luật `A4` (`Cầu Nhựa Vàng` cho phép trong `'fun'`) và `simHost.ts`.
+- **AI nhận thức vật phẩm (`WP3`, `3d8fb33`)**: cập nhật `src/shared/ai/` (`types.ts`, `predictor.ts`, `bot.ts`) giữ nguyên cách ly `P5-U08`: bot Thường/Khó nhặt hộp khi đang chờ (`PICKUP_ITEM`) và không bỏ đón cầu để chạy nhặt hộp; bot Dễ bỏ qua; dự đoán quỹ đạo và kích thước hitbox tính đúng theo `Đồng Hồ Chậm` và `Nam Châm Vợt`.
+- **Âm thanh & Hình ảnh 3D tối ưu (`WP4`, `f79b9f7`)**: bổ sung SFX tổng hợp `item_spawn`, `item_pickup`, `item_use` (`soundMap.ts`, `synth.ts`), bộ hiệu ứng 3D `src/client/render/itemVisuals.ts` (hộp quà + vòng sàn + màn chắn `Khiên Lưới` + 2 vòng `InstancedMesh` cho `Nam Châm Vợt`), vệt lửa + hạt than cho `Cầu Lửa` (`trail.ts`, `vfx.ts`), `getRacketHeadWorldPose` (`playerMesh.ts`), và gộp 9 nan lưới dọc trong `net.ts` thành `1` `THREE.InstancedMesh` để tổng draw call cảnh Vui giữ `< 80` (`74` call worst-case).
+- **UI, Lưu bền & Test Hooks (`WP5`, `eff0a86`, `4df95e2`)**: tạo `rulesetStore.ts` (`badminton3d.ruleset.v1`), chọn luật `Thi đấu` / `Vui` trên menu (`menu.ts`), thanh HUD badge `"Chế độ Vui"`, chip hiệu ứng hai bên không đè badge trung tâm + viền xanh băng `slowmo-overlay` (`hud.ts`, `hudEffects.ts`, `matchUi.css`), mục hướng dẫn Chế độ Vui (`guideScreen.ts`, `i18n/vi.ts`), nối `testHooks.ts`, `appWiring.ts`, `main.ts`, và E2E `tests/e2e/phase11.spec.ts` (`5e3e10a`).
+
+**Kết quả test Phase 11**
+
+| ID | Kiểm tra | Kết quả | Ghi chú (số đo thực tế) |
+|---|---|---|---|
+| P11-U01 | Thi đấu tắt vật phẩm (`tests/unit/items/rulesetCompetitive.test.ts`) | ✅ | `competitive` `20 000` tick: `0` item event; từ chối `spawnGiftBox` (`false`); `P4-U15` & `P7-U20` không đổi, xanh 100%; kèm test `rulesetStore` |
+| P11-U02 | Sinh hộp tất định (`tests/unit/items/giftBox.test.ts`) | ✅ | Cùng seed → cùng tick/vị trí/loại; mọi hộp trong sân đơn `|x| ∈ [1.0, 6.4]`, `|z| ≤ 2.29`; tối đa 1 hộp đang mở |
+| P11-U03 | Nhặt, hết hạn & làm mới (`tests/unit/items/giftBox.test.ts`) | ✅ | Rơi `1.0 s` (120 tick), nhặt trong bán kính `≤ 0.6 m` phát đúng 1 `itemPickup`; hết hạn sau `8.0 s` phát `itemExpire`; nhặt trùng loại chỉ làm mới thời hạn |
+| P11-U04 | Cầu Lửa (`tests/unit/items/powerups.test.ts`) | ✅ | `SMASH` kế tiếp nhanh hơn đúng `×1.20` (sau mọi hệ số khác), tiêu hao và phát `itemUse`; cú `CLEAR`/`DROP` không tiêu hao |
+| P11-U05 | Đồng Hồ Chậm (`tests/unit/items/powerups.test.ts`) | ✅ | `240` tick (`2.0 s`) cầu chạy `dt × 0.6`, người chơi giữ nguyên tốc độ; điểm rơi khớp bay thường trong `≤ 1 cm`; hết `240` tick về `1×` |
+| P11-U06 | Khiên Lưới (`tests/unit/items/powerups.test.ts`) | ✅ | Chạm lưới bên giữ khiên: phát `netHit` + `itemUse`, cầu sang sân đối thủ (`x · facing > 0`), tiêu hao sau 1 lần; chạm lần sau xử như thường |
+| P11-U07 | Nam Châm Vợt (`tests/unit/items/powerups.test.ts`) | ✅ | Hitbox `×1.25` suốt `960` tick (`8.0 s`) rồi trở lại `1×`; cộng dồn nhân đúng với `Vợt Lông Vũ` (`×1.15 × 1.25`) |
+| P11-U08 | Bất biến Vui `20 000` tick (`tests/unit/match/matchFunRandom.test.ts`) | ✅ | `0` exception, điểm không giảm, `score` khớp `rallyEnd`, chuỗi sự kiện & state tất định theo seed |
+| P11-U09 | AI nhặt hộp (`tests/unit/ai/botItems.test.ts`) | ✅ | Bot Thường/Khó nhặt kịp hộp khi rảnh; bot Dễ bỏ qua; không bỏ đón cầu để đi nhặt hộp; dự đoán khớp khi `Đồng Hồ Chậm` bật |
+| P10-U06 / P6-U03 / Ngân sách | Mở rộng theo Phase 11 (`shuttleTypeMode.test.ts`, `soundMap.test.ts`, `characterBudget.test.ts`) | ✅ | `fun` cho phép Cầu Nhựa Vàng; 3 SFX `item_*` đầy đủ; cảnh Vui `2× Lan` đủ trang bị + cả 4 hiệu ứng = `61 + 13 = 74 < 80` draw call (`12 170` tris) |
+| P11-E01 | Chế độ Vui E2E (`tests/e2e/phase11.spec.ts`) | ✅ | `startMatch({ ruleset: 'fun' })` + `spawnGiftBox(-3, 1, 'magnet')` → `hud-effect-p1-magnet` & `slowmo-overlay` hiện rõ; `0 console.error` (`6.2 s`) |
+| P11-E02 | Chọn luật trên menu E2E (`tests/e2e/phase11.spec.ts`) | ✅ | Chọn `Vui` → `getState().ruleset === 'fun'`, `reload()` giữ nguyên; `Thi đấu` ẩn badge và từ chối `spawnGiftBox`; `0 console.error` (`11.2 s`) |
+
+Tổng: `npm run check` **79/79** file (**234/234** test) xanh · `npm run test:e2e` **31/31** xanh · `npm run build` xanh (`849.26 kB` / `229.48 kB` gzip) · `console.error: 0`
+
+**Kiểm tra trên trình duyệt** (`http://localhost:5173/?test=1` và `/?debug=1&test=1`, Playwright Chromium, `AudioContext === 'running'`, `0 console.error`, `0 pageerror`)
+- [x] **Menu chọn luật (`p11_menu_ruleset.png`)**: nút `Thi đấu` / `Vui` rõ nét, không cắt chữ ở độ phân giải `1280×720`, lưu bền qua `localStorage`.
+- [x] **Ván 5 điểm chế độ Vui & đủ 4 vật phẩm (`p11_fun_giftbox.png`, `p11_fun_fireball.png`, `p11_fun_slowmo.png`, `p11_fun_netshield_magnet.png`)**: hộp quà rơi cùng vòng nhặt trên sân, chip hiệu ứng P1/P2 nằm hai bên thanh điểm không đè badge `Chế độ Vui`, viền xanh băng `Đồng Hồ Chậm`, màn `Khiên Lưới` tím trên lưới và vòng `Nam Châm Vợt` hiển thị rõ; đo `?debug=1` trực tiếp trên WebGL đạt `74 calls · 12.8k tris` (tắt debug `< 74`).
+- [x] **Chế độ Thi đấu (`p11_competitive_clean.png`)**: không hiện badge Vui, không sinh hộp quà, từ chối hook `spawnGiftBox`.
+
+**3 nhận xét cảm giác chơi Chế độ Vui (giữ nguyên số liệu khởi đầu §15.17, chờ người dùng quyết định)**
+1. **Tần suất xuất hiện & tỷ lệ nhặt hộp quà**: trong 20 ván 5 điểm bot Thường (`155` pha cầu, trung bình `4.86 s`/pha), tỷ lệ pha có hộp xuất hiện thực tế đạt **`27.1%`** (`42/155` — thấp hơn mức cấu hình `40%` do các pha kết thúc sớm trước độ trễ `1.0–3.0 s`), trong đó **`69.0%`** (`29/42`) được nhặt và **`31.0%`** (`13/42`) hết hạn khi pha kết thúc trong thời gian rơi `1.0 s` + chạy tới vòng `0.6 m`.
+2. **Độ mạnh & cơ hội dùng `Cầu Lửa` / `Khiên Lưới`**: `SMASH` thường (`72` cú) đạt trung bình **`249.6 km/h`** (tỷ lệ ăn điểm trực tiếp **`68.1%`**), còn `SMASH` mang `Cầu Lửa` (`2/7` lần nhặt kịp tung smash) đạt **`309.9 km/h`** (**`100%`** ăn điểm trực tiếp — rất uy lực nhưng nhiều pha nhặt xong chưa kịp gặp cầu bổng để đập); `Khiên Lưới` cứu thành công **`3/8`** lần nhặt khi cầu chạm mép lưới.
+3. **Khả năng quan sát `Đồng Hồ Chậm` (`2.0 s`) & `Nam Châm Vợt`**: `2.0 s` của `Đồng Hồ Chậm` kết thúc khá nhanh so với 1 nhịp phông/lốp (`~1.5–1.8 s`), nhưng viền xanh băng và chip đếm ngược giúp nhận ra tức thì; với `Nam Châm Vợt` (`+25%` trong `8.0 s`), khi camera sau lưng bám sau Minh, vòng hào quang quanh đầu vợt bị thân gấu che một phần lúc thủ thế, bù lại chip HUD (`🧲 Nam châm`) luôn hiển thị rõ ràng.
+
+**Người dùng nên tự thử**
+- Mở http://localhost:5173/ chọn **Luật chơi: Vui** → **Chơi với máy (Thường, 5 điểm)**, thử rẽ sang nhặt hộp quà khi giao/trả cầu sâu, nhảy đập với **Cầu Lửa**, cảm nhận nhịp cầu chậm **0.6×** của **Đồng Hồ Chậm**, và đối chiếu 3 nhận xét trên để quyết định có cần tinh chỉnh thông số §15.17 hay giữ nguyên trước khi qua Phase 12.
+
+**Lỗi đã biết / nợ kỹ thuật**
+- Tiếp tục ghi nhận nợ **B7** từ Phase 10 (tách `src/client/main.ts` và `src/shared/ai/predictor.ts` cho gọn trước Phase 12).
+- Chưa tinh chỉnh hằng số §15.17 theo chủ ý để chờ người dùng playtest và duyệt.
+
+**Lệch so với spec** (chi tiết trong DECISIONS.md)
+- `D-075`: làm rõ xả `slowmo` tại `SERVE_SETUP`, tách `rulesetStore.ts`, gộp nan lưới `InstancedMesh` giữ `< 80` draw call, và giữ nguyên thông số §15.17 chờ người dùng quyết định.
+
+**Chuyển sang phase sau**
+- Phase 12: PvP online (`NetTransport`, Colyseus `MatchRoom`, reconciliation/interpolation, lobby online, test `P12-U01`..`P12-E01`).
 
 ---
 

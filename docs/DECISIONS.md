@@ -550,3 +550,16 @@
 - **Hệ quả**: `src/client/ui/i18n/vi.ts`, `src/client/ui/practiceToolbar.ts`, `src/client/appWiring.ts`, `src/client/render/chaseCamera.ts`, `src/client/main.ts`, `src/client/simHost.ts`, `docs/GAME_SPEC.md` (§15.19).
 - **Người duyệt**: người dùng (chat 2026-12-11).
 
+### D-075 — Vòng đời hiệu ứng Chế độ Vui, lưu luật tách biệt và gộp nan lưới giữ ngân sách < 80 draw call — 2026-12-11 — Trạng thái: Đã duyệt (theo kế hoạch Phase 11)
+
+- **Bối cảnh**:
+  1. `GAME_SPEC §15.17` và `ROADMAP` Phase 11 chưa nêu chi tiết việc giữ hay xóa các hiệu ứng còn dư qua ranh giới giữa hai pha cầu (`SERVE_SETUP`) trong cùng một ván, cũng như nơi lưu lựa chọn `ruleset` mà không làm đổi cấu trúc `settingsStore.ts` (`P6-U06`).
+  2. Khi dựng đủ trang bị Phase 10 (`2× Lan`) kèm cả 4 hiệu ứng đồ họa Phase 11 (`itemVisuals`: hộp quà, vòng sàn, màn `Khiên Lưới`, 2 vòng `Nam Châm Vợt` `InstancedMesh`) cùng vệt cầu lửa + 3 loại hạt VFX, tổng lệnh vẽ (`drawCalls + shadowPassCalls`) chạm đúng ngưỡng `80` (`67 + 13 = 80`), vi phạm điều kiện `< 80` của `GAME_SPEC §14`.
+- **Quyết định**:
+  - **Vòng đời hiệu ứng theo pha/ván**: `slowmo` xóa ngay tại `SERVE_SETUP` để không làm chậm lượt giao cầu kế tiếp; `fireball`, `net_shield` và phần thời gian `magnet` còn lại giữ qua các pha trong cùng 1 ván và xóa toàn bộ khi `startNextGame`, `MATCH_INTRO` hoặc về `MENU`.
+  - **Lưu bền tách biệt**: tạo `src/client/ui/rulesetStore.ts` (`badminton3d.ruleset.v1`) tách khỏi `GameSettings` (`settingsStore.ts`, giữ nguyên `P6-U06`).
+  - **Gộp nan lưới bằng `InstancedMesh`**: chuyển `NET_MESH_RIB_COUNT` (`9` mesh riêng lẻ) trong `src/client/render/net.ts` sang `1` `THREE.InstancedMesh` (`castShadow = false`), giảm `8` draw call trên toàn bộ cảnh để cảnh Vui đầy đủ hiệu ứng đạt `61 + 13 = 74 < 80` call.
+  - **Giữ nguyên hằng số §15.17**: chưa sửa các giá trị khởi đầu của 4 vật phẩm; ghi nhận 3 quan sát đo được trong `docs/PROGRESS.md` để người dùng quyết định tinh chỉnh sau khi thử tay.
+- **Hệ quả**: `src/shared/items/powerups.ts`, `src/shared/match/matchFlow.ts`, `src/client/ui/rulesetStore.ts`, `src/client/render/net.ts`, `tests/unit/render/characterBudget.test.ts`. Chế độ `competitive` giữ nguyên từng bit (`P4-U15`, `P7-U20` không đổi).
+- **Người duyệt**: người dùng (duyệt Implementation Plan Phase 11 trong chat 2026-12-11).
+
