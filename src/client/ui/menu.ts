@@ -51,7 +51,7 @@ export interface MenuCallbacks {
   onChangeMatchRules?(choice: LocalMatchChoice): void;
   /** Called when "Chơi online" is clicked. */
   onOpenOnline?(): void;
-  /** Called when "Tập luyện" is clicked (Phase 10 Practice mode). */
+  /** Called when "Luyện tập" is clicked (Phase 10 Practice mode). */
   onOpenPractice?(): void;
   /** Called when "Cài đặt" is clicked. */
   onOpenSettings?(): void;

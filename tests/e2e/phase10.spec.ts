@@ -83,7 +83,7 @@ test.describe('Phase 10 E2E: Trang bị, chỉ số & Cầu Nhựa Vàng', () =>
     expect(watch.pageErrors).toEqual([]);
   });
 
-  test('P10-E02 Chế độ Tập luyện: chuyển Cầu Nhựa Vàng, tung cầu → shuttle.type === plastic, 0 console.error', async ({
+  test('P10-E02 Chế độ Luyện tập: chuyển Cầu Nhựa Vàng, tung cầu → shuttle.type === plastic, 0 console.error', async ({
     page,
   }) => {
     const watch = watchConsole(page);
@@ -91,6 +91,7 @@ test.describe('Phase 10 E2E: Trang bị, chỉ số & Cầu Nhựa Vàng', () =>
 
     await page.getByTestId('menu-practice').click();
     await expect(page.getByTestId('practice-toolbar')).toBeVisible();
+    await expect(page.getByTestId('practice-toolbar')).toContainText('LUYỆN TẬP');
     await expect(page.getByTestId('menu')).toBeHidden();
 
     await page.getByTestId('practice-shuttle-plastic').click();

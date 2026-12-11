@@ -78,7 +78,7 @@ export const VI = {
     title: 'Cầu Lông 3D',
     pve: 'Chơi với máy',
     local: '2 người 1 máy',
-    practice: 'Tập luyện',
+    practice: 'Luyện tập',
     online: 'Chơi online',
     settings: 'Cài đặt',
     guide: 'Hướng dẫn',
@@ -165,7 +165,7 @@ export const VI = {
     aimTip: 'Điều hướng: Giữ phím tiến/lùi để chỉnh độ sâu và trái/phải để đánh chéo sân (theo hướng nhìn về lưới).',
     equipmentTitle: 'Chỉ số, Trang bị, Thể lực & 2 Loại Cầu',
     staminaTip: 'Thể lực: Giữ Shift để chạy nhanh; thả Shift thể lực tự hồi (nhanh hơn 20% khi đeo Băng Đầu Bền Bỉ) và hồi đầy trước mỗi lượt giao.',
-    shuttleTip: 'Hai loại cầu: Cầu Lông Vũ là chuẩn thi đấu (bắt buộc ở PvE / 2 người). Trong Tập luyện có thể chuyển sang Cầu Nhựa Vàng bay chậm và ít tụt tầm hơn (-10% VT).',
+    shuttleTip: 'Hai loại cầu: Cầu Lông Vũ là chuẩn thi đấu (bắt buộc ở PvE / 2 người). Trong Luyện tập có thể chuyển sang Cầu Nhựa Vàng bay chậm và ít tụt tầm hơn (-10% VT).',
     equipmentTips: {
       light_breeze: 'Vợt Gió Nhẹ: +1 Kiểm soát (chuẩn thi đấu cân bằng).',
       thunder: 'Vợt Sấm Sét: +2 Lực đập, -1 Tốc độ vung (đập mạnh hơn nhưng vung lấy đà chậm hơn).',
@@ -245,7 +245,7 @@ export const VI = {
     start: 'Bắt đầu trận',
   },
   practice: {
-    title: 'TẬP LUYỆN',
+    title: 'LUYỆN TẬP',
     shuttleFeather: 'Cầu Lông Vũ',
     shuttlePlastic: 'Cầu Nhựa Vàng',
     toss: 'Tung cầu (T)',
