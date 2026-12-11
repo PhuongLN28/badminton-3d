@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sanitizeJerseyIndex } from '@shared/characters';
+import { RACKET_HANDLE_LENGTH_M, RACKET_HEAD_HEIGHT_M } from '@shared/config';
 import { cloneEquipment, equipmentEquals } from '@shared/items/equipment';
 import type {
   CharacterId,
@@ -13,7 +14,7 @@ import { createAnimController, type AnimController } from '../anim/animControlle
 import { resolveEarAnimState, resolvePlayerAnimState } from '../anim/stateMachine';
 import { createBearRig } from './characters/bear';
 import { createRabbitRig } from './characters/rabbit';
-import type { CharacterRigHandle } from './characters/rigTypes';
+import { RIG_BONE_NAMES, type CharacterRigHandle } from './characters/rigTypes';
 
 /** Read-only player simulation fields used to evaluate character animation each frame. */
 export interface PlayerVisualInput {
@@ -55,6 +56,8 @@ export interface PlayerMeshHandle {
   ): void;
   /** Snap animation immediately back to idle (e.g. teleport/reset). */
   resetAnimation(): void;
+  /** Populate world-space center and orientation of the racket head (zero allocations). */
+  getRacketHeadWorldPose(outPos: THREE.Vector3, outQuat: THREE.Quaternion): boolean;
   dispose(): void;
 }
 
@@ -98,6 +101,7 @@ export function createPlayerMesh(
     activeJersey,
     activeEquipment ?? undefined,
   );
+  let racketObj: THREE.Object3D | null = rig.group.getObjectByName(RIG_BONE_NAMES.racket) ?? null;
   let anim: AnimController = createAnimController(activeChar);
   outerGroup.add(rig.group);
   rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
@@ -168,6 +172,7 @@ export function createPlayerMesh(
     activeJersey = cleanJersey;
     activeEquipment = resolvedEquipment;
     rig = buildRig(activeChar, facing, activeJersey, activeEquipment ?? undefined);
+    racketObj = rig.group.getObjectByName(RIG_BONE_NAMES.racket) ?? null;
     anim = createAnimController(activeChar);
     outerGroup.add(rig.group);
     prevSwingPhase = 'READY';
@@ -239,12 +244,24 @@ export function createPlayerMesh(
     rig.applyPose(anim.update('idle', 0, 0, null, 'ears_idle'));
   };
 
+  const getRacketHeadWorldPose = (outPos: THREE.Vector3, outQuat: THREE.Quaternion): boolean => {
+    if (racketObj === null) {
+      return false;
+    }
+    outerGroup.updateWorldMatrix(true, true);
+    outPos.set(0, -(RACKET_HANDLE_LENGTH_M + RACKET_HEAD_HEIGHT_M * 0.5), 0);
+    outPos.applyMatrix4(racketObj.matrixWorld);
+    racketObj.getWorldQuaternion(outQuat);
+    return true;
+  };
+
   return {
     group: outerGroup,
     setPosition,
     setAppearance,
     updateAnimation,
     resetAnimation,
+    getRacketHeadWorldPose,
     dispose: () => rig.dispose(),
   };
 }

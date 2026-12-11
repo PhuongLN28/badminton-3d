@@ -83,6 +83,42 @@ describe('Ánh xạ sự kiện -> âm thanh (soundMap)', () => {
       mapSimEventToSound({ type: 'serve', tick: 81, server: 0, shot: 'HIGH_SERVE' }),
     ).toBeNull();
 
+    // 4b. Sự kiện vật phẩm Chế độ Vui (GAME_SPEC §15.20)
+    const spawnSfx = mapSimEventToSound({
+      type: 'itemSpawn',
+      tick: 82,
+      x: 3.35,
+      z: 0.5,
+      item: 'fireball',
+    });
+    expect(spawnSfx?.id).toBe('item_spawn');
+    expect(spawnSfx?.pan).toBeCloseTo(0.3, 5);
+
+    const pickupSfx = mapSimEventToSound(
+      { type: 'itemPickup', tick: 83, player: 0, item: 'magnet' },
+      [-3.35, 3.35],
+    );
+    expect(pickupSfx?.id).toBe('item_pickup');
+    expect(pickupSfx?.pan).toBeCloseTo(-0.3, 5);
+
+    const useFireball = mapSimEventToSound(
+      { type: 'itemUse', tick: 84, player: 1, item: 'fireball' },
+      [-3.35, 3.35],
+    );
+    expect(useFireball?.id).toBe('item_use');
+    expect(useFireball?.pan).toBeCloseTo(0.3, 5);
+
+    const useShield = mapSimEventToSound(
+      { type: 'itemUse', tick: 85, player: 0, item: 'net_shield' },
+      [-3.35, 3.35],
+    );
+    expect(useShield?.id).toBe('item_use');
+    expect(useShield?.pan).toBe(0);
+
+    expect(
+      mapSimEventToSound({ type: 'itemExpire', tick: 86, x: 2.0, z: 0, item: 'slowmo' }),
+    ).toBeNull();
+
     // 5. Pan stereo x = ±6.7 <-> ±0.6 (kẹp trong [-0.6, +0.6])
     expect(panForX(-COURT_HALF_LENGTH)).toBeCloseTo(-AUDIO_MAX_PAN, 6);
     expect(panForX(0)).toBe(0);

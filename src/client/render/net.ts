@@ -164,13 +164,19 @@ export function createNetGroup(maxAnisotropy: number): NetGroupHandle {
   geometries.push(ribGeometry);
   materials.push(ribMaterial);
 
+  const ribInstancedMesh = new THREE.InstancedMesh(ribGeometry, ribMaterial, NET_MESH_RIB_COUNT);
+  ribInstancedMesh.name = 'NetMeshRibs';
+  ribInstancedMesh.castShadow = false;
+  ribInstancedMesh.receiveShadow = false;
+  const ribMatrix = new THREE.Matrix4();
   for (let i = 1; i <= NET_MESH_RIB_COUNT; i += 1) {
     const t = i / (NET_MESH_RIB_COUNT + 1);
     const z = -spec.postOffsetZ + t * spec.widthZ;
-    const rib = new THREE.Mesh(ribGeometry, ribMaterial);
-    rib.position.set(0, netBodyCenterY, z);
-    group.add(rib);
+    ribMatrix.makeTranslation(0, netBodyCenterY, z);
+    ribInstancedMesh.setMatrixAt(i - 1, ribMatrix);
   }
+  ribInstancedMesh.instanceMatrix.needsUpdate = true;
+  group.add(ribInstancedMesh);
 
   const cordGeometry = new THREE.BoxGeometry(
     NET_TAPE_THICKNESS * 0.65,
@@ -220,6 +226,7 @@ export function createNetGroup(maxAnisotropy: number): NetGroupHandle {
   group.add(postLeftMesh, postRightMesh);
 
   const dispose = (): void => {
+    ribInstancedMesh.dispose();
     for (const g of geometries) {
       g.dispose();
     }

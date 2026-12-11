@@ -1,4 +1,7 @@
 import {
+  AUDIO_ITEM_PICKUP_GAIN,
+  AUDIO_ITEM_SPAWN_GAIN,
+  AUDIO_ITEM_USE_GAIN,
   AUDIO_MAX_PAN,
   AUDIO_SWING_GAIN_BY_BUTTON,
   COURT_HALF_LENGTH,
@@ -6,7 +9,7 @@ import {
 } from '@shared/config';
 import type { ShotType, SimEvent } from '@shared/types';
 
-/** Synthesized SFX identifiers, per GAME_SPEC §12. */
+/** Synthesized SFX identifiers, per GAME_SPEC §12 and §15.20. */
 export type SoundId =
   | 'swing'
   | 'hit_smash'
@@ -17,7 +20,10 @@ export type SoundId =
   | 'land'
   | 'whistle'
   | 'applause'
-  | 'ui_click';
+  | 'ui_click'
+  | 'item_spawn'
+  | 'item_pickup'
+  | 'item_use';
 
 /** Scheduled audio trigger emitted by `mapSimEventToSound`. */
 export interface SoundTrigger {
@@ -118,6 +124,28 @@ export function mapSimEventToSound(
         gain: 0.75,
         delayS: 0,
       };
+    case 'itemSpawn':
+      return {
+        id: 'item_spawn',
+        pan: panForX(ev.x),
+        gain: AUDIO_ITEM_SPAWN_GAIN,
+        delayS: 0,
+      };
+    case 'itemPickup':
+      return {
+        id: 'item_pickup',
+        pan: panForX(playerPositionsX ? playerPositionsX[ev.player] : 0),
+        gain: AUDIO_ITEM_PICKUP_GAIN,
+        delayS: 0,
+      };
+    case 'itemUse':
+      return {
+        id: 'item_use',
+        pan: panForX(ev.item === 'net_shield' ? 0 : playerPositionsX ? playerPositionsX[ev.player] : 0),
+        gain: AUDIO_ITEM_USE_GAIN,
+        delayS: 0,
+      };
+    case 'itemExpire':
     case 'score':
     case 'serve':
     default:

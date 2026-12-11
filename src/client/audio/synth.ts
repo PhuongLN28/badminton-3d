@@ -258,6 +258,19 @@ const SOUND_DISPATCH: Record<
   whistle: (ctx, _res, out, t0) => playWhistle(ctx, out, t0),
   applause: playApplause,
   ui_click: (ctx, _res, out, t0) => playTone(ctx, out, t0, 0.018, 'sine', 1000, 780, 0.24),
+  item_spawn: (ctx, _res, out, t0) => {
+    playTone(ctx, out, t0, 0.075, 'sine', 600, 600, 0.28);
+    playTone(ctx, out, t0 + 0.075, 0.075, 'sine', 900, 900, 0.32);
+  },
+  item_pickup: (ctx, _res, out, t0) => {
+    playTone(ctx, out, t0, 0.065, 'sine', 800, 800, 0.28);
+    playTone(ctx, out, t0 + 0.065, 0.065, 'sine', 1000, 1000, 0.3);
+    playTone(ctx, out, t0 + 0.13, 0.07, 'sine', 1300, 1300, 0.34);
+  },
+  item_use: (ctx, res, out, t0) => {
+    playNoiseBurst(ctx, res, out, t0, 0.25, 'bandpass', 300, 1500, 1.8, 0.65);
+    playTone(ctx, out, t0, 0.2, 'sine', 420, 1100, 0.22);
+  },
 };
 
 /** Schedule one synthesized SFX onto `destination` at `ctx.currentTime + trigger.delayS`. */

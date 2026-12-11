@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { SHUTTLE_TRAIL_DURATION_S } from '@shared/config';
+import {
+  SHUTTLE_TRAIL_DURATION_S,
+  TRAIL_FIREBALL_HEAD_COLOR_HEX,
+  TRAIL_FIREBALL_MID_COLOR_HEX,
+} from '@shared/config';
 import type { ReadonlyVec3 } from '@shared/types';
 
 const MAX_TRAIL_SAMPLES = 96;
@@ -21,6 +25,8 @@ export interface ShuttleTrailHandle {
   recordSample(pos: ReadonlyVec3, timeS: number): void;
   /** Highlight trail in crisp white-gold after a SMASH hit, per GAME_SPEC §10.6. */
   setSmashHighlight(active: boolean): void;
+  /** Highlight trail in blazing orange-white during a Fun-mode Cầu Lửa SMASH (GAME_SPEC §15.17). */
+  setFireballHighlight(active: boolean): void;
   /** Reset all recorded trail samples immediately. */
   clear(): void;
   /** Release GPU buffer geometry and material resources. */
@@ -45,10 +51,30 @@ export function createShuttleTrail(): ShuttleTrailHandle {
 
   const headColor = new THREE.Color(TRAIL_HEAD_COLOR_HEX);
   const midColor = new THREE.Color(TRAIL_MID_COLOR_HEX);
+  let smashActive = false;
+  let fireballActive = false;
+
+  const syncColors = (): void => {
+    if (fireballActive) {
+      headColor.setHex(TRAIL_FIREBALL_HEAD_COLOR_HEX);
+      midColor.setHex(TRAIL_FIREBALL_MID_COLOR_HEX);
+    } else if (smashActive) {
+      headColor.setHex(TRAIL_SMASH_HEAD_COLOR_HEX);
+      midColor.setHex(TRAIL_SMASH_MID_COLOR_HEX);
+    } else {
+      headColor.setHex(TRAIL_HEAD_COLOR_HEX);
+      midColor.setHex(TRAIL_MID_COLOR_HEX);
+    }
+  };
 
   const setSmashHighlight = (active: boolean): void => {
-    headColor.setHex(active ? TRAIL_SMASH_HEAD_COLOR_HEX : TRAIL_HEAD_COLOR_HEX);
-    midColor.setHex(active ? TRAIL_SMASH_MID_COLOR_HEX : TRAIL_MID_COLOR_HEX);
+    smashActive = active;
+    syncColors();
+  };
+
+  const setFireballHighlight = (active: boolean): void => {
+    fireballActive = active;
+    syncColors();
   };
 
   const geometry = new THREE.BufferGeometry();
@@ -78,7 +104,9 @@ export function createShuttleTrail(): ShuttleTrailHandle {
     head = 0;
     count = 0;
     lastSampleTimeS = Number.NaN;
-    setSmashHighlight(false);
+    smashActive = false;
+    fireballActive = false;
+    syncColors();
     geometry.setDrawRange(0, 0);
     line.visible = false;
   };
@@ -159,6 +187,7 @@ export function createShuttleTrail(): ShuttleTrailHandle {
     line,
     recordSample,
     setSmashHighlight,
+    setFireballHighlight,
     clear,
     dispose,
   };

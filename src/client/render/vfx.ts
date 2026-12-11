@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   COURT_SURFACE_Y,
+  ITEM_COLOR_FIREBALL,
   VFX_HIT_SPARK_COUNT,
   VFX_HIT_SPARK_DURATION_S,
   VFX_LAND_DUST_COUNT,
@@ -13,6 +14,7 @@ import type { ReadonlyVec3 } from '@shared/types';
 export interface VfxSystem {
   readonly group: THREE.Group;
   spawnHitSparks(pos: ReadonlyVec3, isSmash: boolean, isPerfect: boolean): void;
+  spawnFireEmber(pos: ReadonlyVec3): void;
   spawnSmashStreak(origin: ReadonlyVec3, vel: ReadonlyVec3): void;
   spawnLandingDust(x: number, z: number): void;
   update(dtS: number): void;
@@ -140,6 +142,28 @@ export function createVfxSystem(): VfxSystem {
       slot.vy = Math.sin(angle) * speed + 0.8;
       slot.vz = zSpread * speed;
       slot.baseScale = scaleBase;
+    }
+  };
+
+  const spawnFireEmber = (pos: ReadonlyVec3): void => {
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) {
+      return;
+    }
+    sparkMat.color.setHex(ITEM_COLOR_FIREBALL);
+    for (let i = 0; i < 2; i += 1) {
+      const slot = sparks[sparkCursor]!;
+      sparkCursor = (sparkCursor + 1) % SPARK_POOL_SIZE;
+      const sign = i === 0 ? 1 : -1;
+      slot.active = true;
+      slot.ageS = 0;
+      slot.durationS = VFX_HIT_SPARK_DURATION_S * 1.4;
+      slot.x = pos.x;
+      slot.y = pos.y;
+      slot.z = pos.z;
+      slot.vx = sign * 0.35;
+      slot.vy = 0.75 + i * 0.3;
+      slot.vz = -sign * 0.35;
+      slot.baseScale = 1.15;
     }
   };
 
@@ -289,6 +313,7 @@ export function createVfxSystem(): VfxSystem {
   return {
     group,
     spawnHitSparks,
+    spawnFireEmber,
     spawnSmashStreak,
     spawnLandingDust,
     update,

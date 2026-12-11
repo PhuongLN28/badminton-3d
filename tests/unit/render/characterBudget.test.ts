@@ -14,6 +14,7 @@ import { measureRigGeometryStats } from '../../../src/client/render/characters/g
 import { createRabbitRig } from '../../../src/client/render/characters/rabbit';
 import { createCourtGroup } from '../../../src/client/render/court';
 import { createDebugDraw } from '../../../src/client/render/debugDraw';
+import { createItemVisuals } from '../../../src/client/render/itemVisuals';
 import { createLandingIndicator } from '../../../src/client/render/landingIndicator';
 import { createNetGroup } from '../../../src/client/render/net';
 import { createShuttleMesh } from '../../../src/client/render/shuttleMesh';
@@ -170,6 +171,90 @@ describe('Ngân sách hình học nhân vật và cảnh trận đấu (GAME_SPE
       lan2.dispose();
       lan1.dispose();
       minh.dispose();
+    }
+  });
+
+  it('Ngân sách hình học Chế độ Vui (đầy đủ trang bị + hộp quà + khiên lưới + 2x nam châm vợt) vẫn < 80 draw call', () => {
+    const fullLanEq = {
+      racket: 'feather_light' as const,
+      shoe: 'speed_shoes' as const,
+      headband: 'endurance_band' as const,
+    };
+    const lan1 = createRabbitRig(1, 0, fullLanEq);
+    const lan2 = createRabbitRig(-1, 1, fullLanEq);
+    const floorGeom = new THREE.PlaneGeometry(OUTER_FLOOR_WIDTH, OUTER_FLOOR_DEPTH);
+    const floorMat = new THREE.MeshStandardMaterial({ color: OUTER_FLOOR_COLOR });
+    const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+    const court = createCourtGroup(1);
+    const net = createNetGroup(1);
+    const shuttle = createShuttleMesh();
+    shuttle.setShuttleType('plastic');
+    const trail = createShuttleTrail();
+    const vfx = createVfxSystem();
+    const landingIndicator = createLandingIndicator();
+    const itemVisuals = createItemVisuals();
+
+    try {
+      const scene = new THREE.Scene();
+      shuttle.updateTransform({ x: -1, y: 2, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+      landingIndicator.update('flying', 1.5, -2.0, { x: 4.0, z: 0.5 });
+      trail.setFireballHighlight(true);
+      trail.recordSample({ x: -2, y: 2, z: 0 }, 0);
+      trail.recordSample({ x: -1, y: 2.1, z: 0 }, 0.05);
+      vfx.spawnFireEmber({ x: -1, y: 2.1, z: 0 });
+      vfx.spawnLandingDust(3.2, 0.4);
+      vfx.spawnSmashStreak({ x: -1, y: 2.1, z: 0 }, { x: 1, y: -0.25, z: 0 });
+      vfx.update(0.016);
+      itemVisuals.update({
+        box: { x: -3.0, y: 0, z: 0.8, item: 'fireball', state: 'grounded', ttlTicks: 600 },
+        netShield: [true, false],
+        magnet: [true, true],
+        stepDtS: 1 / 120,
+        renderDtS: 0.016,
+        getP1RacketPose: (p, q) => {
+          p.set(-3, 1.2, 0.3);
+          q.identity();
+          return true;
+        },
+        getP2RacketPose: (p, q) => {
+          p.set(3, 1.2, -0.3);
+          q.identity();
+          return true;
+        },
+      });
+
+      scene.add(
+        floorMesh,
+        court.group,
+        net.group,
+        lan1.group,
+        lan2.group,
+        shuttle.group,
+        shuttle.shadowMesh,
+        trail.line,
+        vfx.group,
+        landingIndicator.group,
+        itemVisuals.group,
+      );
+
+      const funStats = measureRigGeometryStats(scene);
+      console.log(
+        `P11 Fun Mode Budget (2x Lan equipped + items): meshes=${funStats.meshCount} tris=${funStats.triangleCount} drawCalls=${funStats.drawCalls} shadowPass=${funStats.shadowPassCalls}`,
+      );
+      expect(funStats.drawCalls + funStats.shadowPassCalls).toBeLessThan(SCENE_MAX_DRAW_CALLS);
+      expect(funStats.triangleCount).toBeLessThan(SCENE_MAX_TRIANGLES);
+    } finally {
+      itemVisuals.dispose();
+      landingIndicator.dispose();
+      vfx.dispose();
+      trail.dispose();
+      shuttle.dispose();
+      net.dispose();
+      court.dispose();
+      floorGeom.dispose();
+      floorMat.dispose();
+      lan2.dispose();
+      lan1.dispose();
     }
   });
 });
