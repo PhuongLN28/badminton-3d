@@ -8,6 +8,7 @@ import {
   STAMINA_SPRINT_RESUME, SWING_ACTIVE, SWING_PREDICT_LEAD_S, SWING_WINDUP, TIME_EPSILON_S,
 } from '../config';
 import { createRng, type SeededRng } from '../math/rng';
+import { slowMoRemainingTicksFromEffects } from '../items/powerups';
 import { serviceCourtSide } from '../rules/serve';
 import { gaussIrwinHall } from '../shots/timing';
 import type {
@@ -15,10 +16,12 @@ import type {
 } from '../types';
 import { chooseAim2D, chooseShotType, shotToSwingButton } from './difficulty';
 import {
+  clampBotStandX,
   clampBotStandZ,
   predictIntercepts,
   resolveAiParamsOut,
   selectCandidate,
+  selectChasableGiftBox,
   standXForCandidate,
   type AiMovementParams,
 } from './predictor';
@@ -191,8 +194,16 @@ export function createBotController(
     dtS: number,
     shuttleOnBotSide: boolean,
     aiParams: Readonly<AiMovementParams>,
+    slowMoTicks: number,
   ): void => {
-    const prediction = predictIntercepts(obs.shuttle, botFacing, dtS, obs.self.character, aiParams);
+    const prediction = predictIntercepts(
+      obs.shuttle,
+      botFacing,
+      dtS,
+      obs.self.character,
+      aiParams,
+      slowMoTicks,
+    );
     const noiseScale = shuttleOnBotSide ? AI_REPLAN_NOISE_MULT : 1.0;
     plan.stage = shuttleOnBotSide ? 2 : 1;
     debugPlan.planStage = plan.stage;
@@ -347,11 +358,18 @@ export function createBotController(
 
     let oppHit = false;
     let ownHit = false;
+    let slowMoPickedUp = false;
+    let netShieldUsed = false;
     for (let i = 0; i < obs.events.length; i += 1) {
       const ev = obs.events[i];
-      if (ev !== undefined && ev.type === 'hit') {
+      if (ev === undefined) continue;
+      if (ev.type === 'hit') {
         if (ev.hitter === player) ownHit = true;
         else oppHit = true;
+      } else if (ev.type === 'itemPickup' && ev.item === 'slowmo') {
+        slowMoPickedUp = true;
+      } else if (ev.type === 'itemUse' && ev.item === 'net_shield' && ev.player !== player) {
+        netShieldUsed = true;
       }
     }
 
@@ -370,6 +388,9 @@ export function createBotController(
     } else if (!plan.awaitingOppHit && !plan.active && (obs.shuttle.vx * botFacing < 0 || obs.shuttle.x * botFacing <= 0)) {
       beginReaction(dtS, debugPlan.state === 'RETURN_BASE');
     }
+    if (netShieldUsed && !ownHit && plan.active && !plan.swung && !plan.jumped) {
+      plan.stage = 0;
+    }
 
     if (plan.reactionTicks > 0) {
       plan.reactionTicks -= 1;
@@ -380,6 +401,25 @@ export function createBotController(
       return output;
     }
     if (plan.awaitingOppHit) {
+      const box = selectChasableGiftBox(
+        obs.items,
+        obs.self.x,
+        obs.self.z,
+        botFacing,
+        dtS,
+        params,
+        obs.self.stamina,
+        aiParams,
+      );
+      if (box !== null) {
+        const tx = clampBotStandX(box.x, botFacing);
+        const tz = clampBotStandZ(box.z);
+        debugPlan.state = 'PICKUP_ITEM';
+        debugPlan.standX = tx;
+        debugPlan.standZ = tz;
+        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, tx, tz, params.speedFactor, output, aiParams.decel);
+        return output;
+      }
       debugPlan.state = 'RETURN_BASE';
       debugPlan.standX = baseX;
       debugPlan.standZ = AI_BASE_Z;
@@ -387,9 +427,16 @@ export function createBotController(
       return output;
     }
 
+    const slowMoTicks = slowMoRemainingTicksFromEffects(obs.self.effects, obs.opponent.effects);
     const shuttleOnBotSide = obs.shuttle.x * botFacing <= 0;
-    if (obs.shuttle.state === 'flying' && plan.active && !plan.swung && !plan.jumped && (plan.stage === 0 || (plan.stage === 1 && shuttleOnBotSide))) {
-      runPlan(obs, dtS, shuttleOnBotSide, aiParams);
+    if (
+      obs.shuttle.state === 'flying' &&
+      plan.active &&
+      !plan.swung &&
+      !plan.jumped &&
+      (plan.stage === 0 || (plan.stage === 1 && shuttleOnBotSide) || slowMoPickedUp)
+    ) {
+      runPlan(obs, dtS, shuttleOnBotSide, aiParams, slowMoTicks);
     }
 
     if (debugPlan.state === 'INTERCEPT' && debugPlan.standX !== null && debugPlan.standZ !== null) {
@@ -450,7 +497,26 @@ export function createBotController(
         plan.swung = true;
       }
     } else if (debugPlan.state === 'RETURN_BASE' || debugPlan.state === 'LEAVE') {
-      steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output, aiParams.decel);
+      const box = selectChasableGiftBox(
+        obs.items,
+        obs.self.x,
+        obs.self.z,
+        botFacing,
+        dtS,
+        params,
+        obs.self.stamina,
+        aiParams,
+      );
+      if (box !== null) {
+        const tx = clampBotStandX(box.x, botFacing);
+        const tz = clampBotStandZ(box.z);
+        debugPlan.state = 'PICKUP_ITEM';
+        debugPlan.standX = tx;
+        debugPlan.standZ = tz;
+        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, tx, tz, params.speedFactor, output, aiParams.decel);
+      } else {
+        steerMove2D(obs.self.x, obs.self.z, obs.self.vx, obs.self.vz, baseX, AI_BASE_Z, params.speedFactor, output, aiParams.decel);
+      }
     }
     return output;
   };

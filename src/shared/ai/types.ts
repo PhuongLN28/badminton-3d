@@ -1,5 +1,6 @@
 import type {
   DifficultyPreset,
+  GiftBoxSnapshot,
   InputFrame,
   MatchPhase,
   PlayerIndex,
@@ -73,10 +74,19 @@ export interface BotObservation {
   };
   /** Simulation events emitted on the previous tick. */
   readonly events: readonly SimEvent[];
+  /** Active Fun-mode gift boxes visible on court (Phase 11). */
+  readonly items?: readonly GiftBoxSnapshot[] | undefined;
 }
 
 /** High-level AI state machine mode exposed for debug overlays and tests. */
-export type BotBehaviorState = 'IDLE' | 'SERVING' | 'REACTING' | 'INTERCEPT' | 'LEAVE' | 'RETURN_BASE';
+export type BotBehaviorState =
+  | 'IDLE'
+  | 'SERVING'
+  | 'REACTING'
+  | 'INTERCEPT'
+  | 'LEAVE'
+  | 'RETURN_BASE'
+  | 'PICKUP_ITEM';
 
 /** Diagnostic snapshot of the bot's current decision and targets. */
 export interface BotDebugPlan {

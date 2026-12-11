@@ -1,6 +1,7 @@
 import { CHARACTER_SPECS, isCharacterId, overheadOffsetYForCharacter } from '../characters';
 import {
   AI_EMERGENCY_MIN_Y,
+  AI_GIFT_PICKUP_BUFFER_S,
   AI_JUMP_APEX_HEIGHT_M,
   AI_JUMP_APEX_TIME_S,
   AI_KIND_HEIGHT_MARGIN_M,
@@ -8,10 +9,13 @@ import {
   AI_PREDICT_MAX_TIME_S,
   AI_REACH_RADIUS_FACTOR,
   DT,
+  GIFT_PICKUP_RADIUS_M,
   HITBOX_LATERAL_HALF_LEN,
   HITBOX_MID,
   HITBOX_OVERHEAD,
   HITBOX_UNDERHAND,
+  ITEM_MAGNET_HITBOX_MULT,
+  ITEM_SLOWMO_TIME_SCALE,
   JUMP_V0,
   PLAYER_ACCEL,
   PLAYER_BACK_LIMIT,
@@ -44,15 +48,19 @@ import {
   isRacketId,
   isShoeId,
 } from '../items/equipment';
+import { hasMagnetInEffects } from '../items/powerups';
 import { predictUntil } from '../physics/flight';
 import {
   DEFAULT_PHYSICS_CONFIG,
+  createShuttleScratch,
   createShuttleState,
   shuttleVtForType,
+  stepShuttle,
 } from '../physics/shuttle';
 import type {
   AiDifficultyParams,
   CharacterId,
+  GiftBoxSnapshot,
   HitboxSpec,
   PlayerParams,
   PlayerSnapshot,
@@ -99,7 +107,9 @@ export function resolveAiParamsOut(
     out.decel = selfParams.decel;
     out.jumpV0 = selfParams.jumpV0;
     out.swingWindupS = selfParams.swingWindupS;
-    out.hitboxScale = selfParams.hitboxScale;
+    out.hitboxScale = hasMagnetInEffects(self.effects)
+      ? selfParams.hitboxScale * ITEM_MAGNET_HITBOX_MULT
+      : selfParams.hitboxScale;
     return out;
   }
   const hasChar = isCharacterId(self.character);
@@ -109,7 +119,9 @@ export function resolveAiParamsOut(
     out.decel = NEUTRAL_AI_PARAMS.decel;
     out.jumpV0 = NEUTRAL_AI_PARAMS.jumpV0;
     out.swingWindupS = NEUTRAL_AI_PARAMS.swingWindupS;
-    out.hitboxScale = NEUTRAL_AI_PARAMS.hitboxScale;
+    out.hitboxScale = hasMagnetInEffects(self.effects)
+      ? NEUTRAL_AI_PARAMS.hitboxScale * ITEM_MAGNET_HITBOX_MULT
+      : NEUTRAL_AI_PARAMS.hitboxScale;
     return out;
   }
   let speedStat =
@@ -162,7 +174,10 @@ export function resolveAiParamsOut(
   out.jumpV0 = jumpMult === 1 ? JUMP_V0 : JUMP_V0 * jumpMult;
   out.swingWindupS =
     swingDelta < 0 ? SWING_WINDUP + -swingDelta * STAT_SWING_WINDUP_PENALTY_S : SWING_WINDUP;
-  out.hitboxScale = reachBonus === 0 ? 1 : 1 + reachBonus;
+  const baseScale = reachBonus === 0 ? 1 : 1 + reachBonus;
+  out.hitboxScale = hasMagnetInEffects(self.effects)
+    ? baseScale * ITEM_MAGNET_HITBOX_MULT
+    : baseScale;
   return out;
 }
 
@@ -409,10 +424,12 @@ function findEarliestHitboxEntry(
 }
 
 const PREDICT_PHYSICS_CFG = { ...DEFAULT_PHYSICS_CONFIG };
+const PREDICT_SCRATCH = createShuttleScratch();
 
 /**
  * Predict downward intercept candidates and floor landing in one RK4 pass (`collideNet: true`).
- * Uses active shuttle `vt` (`6.8` for feather, `6.12` for plastic) and bot `jumpV0` / `hitboxScale`.
+ * Uses active shuttle `vt` (`6.8` for feather, `6.12` for plastic), bot `jumpV0`/`hitboxScale`,
+ * and any remaining Fun-mode Slow-Mo ticks (`dt * 0.6`).
  */
 export function predictIntercepts(
   shuttle: Readonly<ShuttleSnapshot>,
@@ -420,6 +437,7 @@ export function predictIntercepts(
   dtS: number = DT,
   character?: CharacterId | null,
   aiParams?: Readonly<AiMovementParams>,
+  slowMoRemainingTicks = 0,
 ): FlightPrediction {
   const { x, y, z, vx, vy, vz } = shuttle;
   if (shuttle.state !== 'flying' || ![x, y, z, vx, vy, vz].every(Number.isFinite)) {
@@ -462,54 +480,74 @@ export function predictIntercepts(
   let landZ: number | null = null;
   let tLand: number | null = null;
 
-  predictUntil(
-    state,
-    (p, v, t) => {
-      samples.push({ t, x: p.x, y: p.y, z: p.z });
-      if (p.x * botFacing <= 0) crossesToBot = true;
-      if ((prevVx > 0 && v.x < 0) || (prevVx < 0 && v.x > 0)) hitsNet = true;
+  const recordStep = (
+    p: { x: number; y: number; z: number },
+    v: { x: number; y: number; z: number },
+    t: number,
+    landFraction?: number,
+  ): boolean => {
+    samples.push({ t, x: p.x, y: p.y, z: p.z });
+    if (p.x * botFacing <= 0) crossesToBot = true;
+    if ((prevVx > 0 && v.x < 0) || (prevVx < 0 && v.x > 0)) hitsNet = true;
 
-      if (p.x * botFacing <= 0 && v.y <= 0) {
-        for (const tgt of targets) {
-          if (!tgt.found && prevY >= tgt.h && p.y < tgt.h) {
-            const denom = prevY - p.y;
-            const f = denom > 0 ? (prevY - tgt.h) / denom : 0;
-            const xCross = prevX + (p.x - prevX) * f;
-            if (xCross * botFacing <= 0) {
-              const tCross = prevT + (t - prevT) * f;
-              const zCross = prevZ + (p.z - prevZ) * f;
-              tgt.found = true;
-              candidates.push({
-                kind: tgt.kind,
-                t: tCross,
-                x: xCross,
-                y: tgt.h,
-                z: zCross,
-                tContact: tCross,
-                jump: tgt.jump,
-              });
-            }
+    if (p.x * botFacing <= 0 && v.y <= 0) {
+      for (const tgt of targets) {
+        if (!tgt.found && prevY >= tgt.h && p.y < tgt.h) {
+          const denom = prevY - p.y;
+          const f = denom > 0 ? (prevY - tgt.h) / denom : 0;
+          const xCross = prevX + (p.x - prevX) * f;
+          if (xCross * botFacing <= 0) {
+            const tCross = prevT + (t - prevT) * f;
+            const zCross = prevZ + (p.z - prevZ) * f;
+            tgt.found = true;
+            candidates.push({
+              kind: tgt.kind,
+              t: tCross,
+              x: xCross,
+              y: tgt.h,
+              z: zCross,
+              tContact: tCross,
+              jump: tgt.jump,
+            });
           }
         }
       }
+    }
 
-      if (p.y <= 0) {
-        landX = p.x;
-        landZ = p.z;
-        tLand = t;
-        return true;
+    if (p.y <= 0) {
+      landX = p.x;
+      landZ = p.z;
+      tLand = landFraction !== undefined ? prevT + (t - prevT) * landFraction : t;
+      return true;
+    }
+    prevX = p.x;
+    prevY = p.y;
+    prevZ = p.z;
+    prevT = t;
+    prevVx = v.x;
+    return false;
+  };
+
+  if (slowMoRemainingTicks > 0) {
+    const stepDt = Number.isFinite(dtS) && dtS > 0 ? dtS : DT;
+    const maxSteps = Math.max(1, Math.ceil(AI_PREDICT_MAX_TIME_S / stepDt));
+    for (let stepIdx = 0; stepIdx < maxSteps && state.state === 'flying'; stepIdx += 1) {
+      const physDt = stepIdx < slowMoRemainingTicks ? stepDt * ITEM_SLOWMO_TIME_SCALE : stepDt;
+      const res = stepShuttle(state, physDt, PREDICT_PHYSICS_CFG, PREDICT_SCRATCH, stepIdx + 1);
+      const tGame = (stepIdx + 1) * stepDt;
+      if (recordStep(state.pos, state.vel, tGame, res.landEvent?.subTickFraction)) {
+        break;
       }
-      prevX = p.x;
-      prevY = p.y;
-      prevZ = p.z;
-      prevT = t;
-      prevVx = v.x;
-      return false;
-    },
-    AI_PREDICT_MAX_TIME_S,
-    dtS,
-    PREDICT_PHYSICS_CFG,
-  );
+    }
+  } else {
+    predictUntil(
+      state,
+      (p, v, t) => recordStep(p, v, t),
+      AI_PREDICT_MAX_TIME_S,
+      dtS,
+      PREDICT_PHYSICS_CFG,
+    );
+  }
 
   const emergencyOk =
     !targets[3]!.found &&
@@ -632,4 +670,65 @@ export function selectCandidate(
       (c.tContact === best.tContact && !c.jump && best.jump);
     return better ? c : best;
   }, null);
+}
+
+/**
+ * Select a reachable Fun-mode gift box on the bot's own half-court that the bot can collect before expiry.
+ * Returns `null` when `params.chasesItems` is false or no box qualifies.
+ */
+export function selectChasableGiftBox(
+  items: readonly GiftBoxSnapshot[] | undefined,
+  botX: number,
+  botZ: number,
+  botFacing: 1 | -1,
+  dtS: number,
+  params: Readonly<AiDifficultyParams>,
+  selfStamina: number,
+  aiParams: Readonly<AiMovementParams>,
+): GiftBoxSnapshot | null {
+  if (!params.chasesItems || items === undefined || items.length === 0) {
+    return null;
+  }
+  const stepDt = Number.isFinite(dtS) && dtS > 0 ? dtS : DT;
+  const maxRadiusSq = GIFT_PICKUP_RADIUS_M * GIFT_PICKUP_RADIUS_M;
+  for (let i = 0; i < items.length; i += 1) {
+    const box = items[i]!;
+    if (box.x * botFacing >= 0) {
+      continue;
+    }
+    const standX = clampBotStandX(box.x, botFacing);
+    const standZ = clampBotStandZ(box.z);
+    const dx = standX - box.x;
+    const dz = standZ - box.z;
+    if (dx * dx + dz * dz > maxRadiusSq) {
+      continue;
+    }
+    const canTrySprint = params.canSprint && selfStamina >= STAMINA_SPRINT_RESUME;
+    const travelS = canTrySprint
+      ? estimateTravelTimeWithSprintS(
+          botX,
+          standX,
+          params.speedFactor,
+          botZ,
+          standZ,
+          selfStamina,
+          true,
+          aiParams.maxSpeed,
+          aiParams.accel,
+        )
+      : estimateTravelTimeS(
+          botX,
+          standX,
+          params.speedFactor,
+          botZ,
+          standZ,
+          aiParams.maxSpeed,
+          aiParams.accel,
+        );
+    const remainingS = (box.fallRemainingTicks + box.ttlTicks) * stepDt;
+    if (travelS <= remainingS - AI_GIFT_PICKUP_BUFFER_S) {
+      return box;
+    }
+  }
+  return null;
 }

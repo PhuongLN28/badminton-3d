@@ -51,6 +51,7 @@ export const VI = {
       INTERCEPT: 'Đón cầu',
       LEAVE: 'Bỏ cầu',
       RETURN_BASE: 'Về giữa',
+      PICKUP_ITEM: 'Nhặt quà',
     },
     pausedBadge: 'TẠM DỪNG',
     runningBadge: 'ĐANG CHẠY',
