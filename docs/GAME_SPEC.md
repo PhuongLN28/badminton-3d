@@ -919,6 +919,7 @@ Chỉ số nguyên trong [1, 10]. **Chỉ số trung tính** `S_REF = 6` cho ra 
 ### 15.19 Giao diện bổ sung (bổ sung §11)
 
 - **Menu chính**: Chơi với máy · 2 người 1 máy · **Luyện tập** · Chơi online · Cài đặt · Hướng dẫn. Chọn luật **Thi đấu / Vui** cạnh chọn điểm và số ván.
+- **Luyện tập** (D-074): chạy trên sandbox `MENU` cùng thanh điều khiển nổi `LUYỆN TẬP`; ánh xạ bộ phím và camera như `pve` (mặc định camera sau lưng, `C` đổi góc nhìn), phím `T` hoặc nút `Tung cầu (T)` để tung cầu, cho phép đổi qua lại giữa `Cầu Lông Vũ` và `Cầu Nhựa Vàng`, và tự đặt lại về `Cầu Lông Vũ` khi thoát về menu hoặc bắt đầu trận thi đấu.
 - Luồng vào trận: chọn chế độ → **Chọn nhân vật** (Minh/Lan, xem trước 3D xoay mặt trước/bên/sau, chọn 1 trong 4 màu áo) → **Trang bị** (vợt, giày, băng đầu; thanh chỉ số gốc và sau trang bị như bản vẽ) → trận. PvE: bot nhận nhân vật còn lại. Lựa chọn lưu `localStorage`.
 - **HUD**: thêm thanh thể lực mỗi bên (`stamina-p1`, `stamina-p2`), biểu tượng vật phẩm đang có (chế độ Vui), biểu tượng chế độ camera.
 - **Hướng dẫn**: bảng phím §15.11 (cả bộ chính và Local 2P), mô tả 2 nút đánh, trang bị, vật phẩm, lưu ý ghosting.

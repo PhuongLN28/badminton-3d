@@ -49,10 +49,10 @@ Tag `phase-10-done` (`f9aef9c`) giữ nguyên, mọi sửa đổi nằm trên c�
 | B7 | Tách file > 300 dòng (`main.ts`, `predictor.ts`) | ⏸ Chuyển nợ | Chưa tách trong đợt nâng cấp theo phạm vi chốt; chuyển vào **Đề xuất refactor** trước Phase 12. |
 | A1 | Siết `P10-U07` chứng minh `swingWindupS` 0.06 s | ✅ `dd9bc5c` | Cập nhật `tests/unit/ai/aiStatsAndShuttle.test.ts`: mô phỏng bay thực tế với `stepShuttle` (seed `1234`) và assert tick bấm vung của bot cầm `Vợt Sấm Sét` lệch đúng `1` tick so với mặc định (`pressTickDefault - pressTickThunder === 1`). |
 | A2 | Thêm ca `mode: 'local'` cho `P10-U06` | ✅ `dd9bc5c` | `tests/unit/match/shuttleTypeMode.test.ts` kiểm tra `local` + `plastic` bị ép về `feather` (`VT = 6.8 m/s`) kèm `console.warn`. |
-| A3 | Biên cân bằng `P10-U08` Minh vs Lan | ✅ (giữ ngưỡng) | Giữ nguyên `[30%, 70%]` và không chỉnh hệ số cân bằng. Kết quả khớp từng bit: Minh `10/30` (**33.3%**), Lan `20/30` (**66.7%**). Xem cảnh báo rủi ro bên dưới. |
+| A3 | Biên cân bằng `P10-U08` Minh vs Lan | ✅ (đã duyệt giữ nguyên) | Giữ nguyên `[30%, 70%]` và không chỉnh hệ số cân bằng (`Minh 10/30` = **33.3%**, `Lan 20/30` = **66.7%**); người dùng đã duyệt giữ nguyên trong chat 2026-12-11. |
 | A4 | Ca `ruleset: 'fun'` cho `P10-U06` | ⏸ Phase 11 | Bổ sung khi triển khai Chế độ Vui ở Phase 11. |
 | D1 | Chuẩn hóa tên `"Luyện tập"` theo spec | ✅ `b213a87` | Đổi nhãn hiển thị `"Tập luyện"`/`"TẬP LUYỆN"` → `"Luyện tập"`/`"LUYỆN TẬP"` trong `src/client/ui/i18n/vi.ts`, `menu.ts`, `tests/e2e/phase10.spec.ts` (giữ nguyên `data-testid="menu-practice"`, `practice-*`). |
-| D2 | Ghi quyết định `D-074` (Luyện tập) | ✅ `47ca390` | Thêm `D-074` vào `docs/DECISIONS.md` (`Trạng thái: Đề xuất, chờ người dùng duyệt`). |
+| D2 | Ghi quyết định `D-074` (Luyện tập) | ✅ `47ca390` | Thêm `D-074` vào `docs/DECISIONS.md`; đã duyệt (2026-12-11) và đồng bộ vào `docs/GAME_SPEC.md` §15.19. |
 | D3 | Cập nhật nhật ký nâng cấp `PROGRESS.md` | ✅ (commit D3) | Ghi nhận bảng trạng thái, kiểm chứng đột biến, nợ B7, rủi ro A3 và số liệu cổng cuối. |
 
 **Kiểm chứng hồi quy / đột biến tạm (đã hoàn nguyên sạch)**
@@ -60,9 +60,9 @@ Tag `phase-10-done` (`f9aef9c`) giữ nguyên, mọi sửa đổi nằm trên c�
 - **A1 (`src/shared/ai/bot.ts`)**: đột biến tạm ép `swingLeadS = SWING_PREDICT_LEAD_S` → `P10-U07` ĐỎ (`AssertionError: expected +0 to be 1`), hoàn nguyên sạch bằng `git checkout`.
 - **A2 (`src/shared/match/matchState.ts`)**: đột biến tạm chỉ kiểm tra `mode === 'pve'` → `P10-U06` ĐỎ (`AssertionError: expected "warn" to be called 1 times, but got 0 times`), hoàn nguyên sạch bằng `git checkout`.
 
-**Rủi ro cân bằng (`A3` — `P10-U08`, chờ người dùng quyết định)**
+**Rủi ro cân bằng (`A3` — `P10-U08`, đã duyệt giữ nguyên 2026-12-11)**
 - Kết quả giữ nguyên tuyệt đối: `Rallies = 237`, `TotalHits = 973`, `AvgHitsPerRally = 4.11`; **Minh `10/30` (`33.3%`, P1 `6/15`, P2 `4/15`)**, **Lan `20/30` (`66.7%`, P1 `11/15`, P2 `9/15`)**.
-- Dù nằm trong `[30%, 70%]`, Minh chỉ hơn biên dưới đúng `1` ván nên nhạy cảm nếu các phase sau tinh chỉnh AI/solver. **Cần người dùng quyết định**: giữ nguyên, tăng cỡ mẫu kiểm (vd. 60 ván), hoặc chỉnh hệ số cân bằng.
+- Dù Minh chỉ hơn biên dưới `30%` đúng `1` ván (nhạy cảm nếu các phase sau tinh chỉnh AI/solver), người dùng đã duyệt giữ nguyên ngưỡng `[30%, 70%]` và hệ số cân bằng hiện tại (chat 2026-12-11).
 
 **Đề xuất refactor**
 - **B7**: tách `src/client/main.ts` và `src/shared/ai/predictor.ts` (đưa về quanh ngưỡng `~300` dòng) trước Phase 12.

@@ -539,7 +539,7 @@
 - **Hệ quả**: `src/client/ui/characterSelectView.ts`, `equipmentView.ts`, `equipmentScreen.ts`, `matchUi.ts`, `main.ts`, và 6 file E2E (`phase4.spec.ts`, `phase5.spec.ts`, `phase6.spec.ts`, `phase7.spec.ts`, `phase9.spec.ts`). Không đổi hành vi vật lý hay luật chơi.
 - **Người duyệt**: người dùng (duyệt Implementation Plan Phase 10 trong chat 2026-12-10).
 
-### D-074 — Chế độ Luyện tập: phím T tung cầu, camera sau lưng / phím C, ánh xạ 'pve' và chọn loại cầu — 2026-12-11 — Trạng thái: Đề xuất, chờ người dùng duyệt
+### D-074 — Chế độ Luyện tập: phím T tung cầu, camera sau lưng / phím C, ánh xạ 'pve' và chọn loại cầu — 2026-12-11 — Trạng thái: Đã duyệt
 
 - **Bối cảnh**: Phase 10 bổ sung chế độ **Luyện tập** (`ROADMAP` Phase 10, `GAME_SPEC §15.19`, nút `data-testid="menu-practice"`) để người chơi thử cảm giác bay của hai loại cầu và nhân vật/trang bị mà không vào trận đấu tính điểm. Các chi tiết điều khiển và camera của chế độ này (phím `T`, kích hoạt camera sau lưng và phím `C` khi `practiceActive`, ánh xạ điều khiển `'pve'`, tự đặt lại loại cầu khi thoát) chưa được ghi thành mục `D-xxx`.
 - **Quyết định**:
@@ -547,6 +547,6 @@
   - Phím `T` (`KeyT` trong `src/client/appWiring.ts`) hoặc nút `Tung cầu (T)` gọi hành động tung cầu khi `practiceActive && match.phase === 'MENU'`.
   - Khi `practiceActive` là `true`: bật camera sau lưng (`rear`) mặc định và cho phép chuyển đổi camera bằng phím `C` (`canToggleCameraMode`, `effectiveCameraMode`, `toggleCameraMode` trong `src/client/render/chaseCamera.ts`), đồng thời ánh xạ điều khiển bàn phím và camera theo chế độ `'pve'` (`src/client/main.ts`).
   - Cho phép chuyển đổi `'feather'` (Cầu Lông Vũ) và `'plastic'` (Cầu Nhựa Vàng) qua `host.setShuttleType` khi đang ở `Luyện tập`; tự động đặt lại `'feather'` khi rời `Luyện tập` về menu chính hoặc khi bắt đầu chế độ thi đấu (`pve` / `local`).
-- **Hệ quả**: `src/client/ui/i18n/vi.ts`, `src/client/ui/practiceToolbar.ts`, `src/client/appWiring.ts`, `src/client/render/chaseCamera.ts`, `src/client/main.ts`, `src/client/simHost.ts`. Cần người dùng duyệt để chốt đưa vào `GAME_SPEC §15.19`.
-- **Trạng thái / Người duyệt**: Đề xuất, chờ người dùng duyệt (ghi trong đợt nâng cấp sau nghiệm thu Phase 10, 2026-12-11).
+- **Hệ quả**: `src/client/ui/i18n/vi.ts`, `src/client/ui/practiceToolbar.ts`, `src/client/appWiring.ts`, `src/client/render/chaseCamera.ts`, `src/client/main.ts`, `src/client/simHost.ts`, `docs/GAME_SPEC.md` (§15.19).
+- **Người duyệt**: người dùng (chat 2026-12-11).
 
