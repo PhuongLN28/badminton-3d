@@ -61,16 +61,14 @@ export function classifySwingKind(heightAboveFeetM: number): HitKind {
   return 'underhand';
 }
 
-let activePredictLeadS = SWING_PREDICT_LEAD_S;
-
-function reachesSwingLead(p: ReadonlyVec3, _v: ReadonlyVec3, tS: number): boolean {
-  return tS >= activePredictLeadS - TIME_EPSILON_S || p.y <= 0;
+function reachesDefaultSwingLead(p: ReadonlyVec3, _v: ReadonlyVec3, tS: number): boolean {
+  return tS >= SWING_PREDICT_LEAD_S - TIME_EPSILON_S || p.y <= 0;
 }
 
 /**
  * Predict the swing kind at the moment a swing button is pressed: simulate the shuttle forward by
  * `predictLeadS` (default `SWING_PREDICT_LEAD_S` = 0.15 s, or until it lands) and classify its height above the player feet.
- * Runs once per button press, so it may allocate inside `predictUntil`.
+ * Pure and re-entrant (no mutable module state); runs once per button press.
  *
  * @param shuttle Current shuttle state (not modified).
  * @param player Swinging player; `player.y` is the feet height (m), including jump height.
@@ -89,12 +87,17 @@ export function predictSwingKind(
   if (shuttle.state !== 'flying') {
     return SWING_FALLBACK_KIND;
   }
-  activePredictLeadS =
+  const leadS =
     Number.isFinite(predictLeadS) && predictLeadS > 0 ? predictLeadS : SWING_PREDICT_LEAD_S;
+  const predicate =
+    leadS === SWING_PREDICT_LEAD_S
+      ? reachesDefaultSwingLead
+      : (p: ReadonlyVec3, _v: ReadonlyVec3, tS: number): boolean =>
+          tS >= leadS - TIME_EPSILON_S || p.y <= 0;
   const result = predictUntil(
     shuttle,
-    reachesSwingLead,
-    activePredictLeadS + SWING_PREDICT_SLACK_TICKS * dtS,
+    predicate,
+    leadS + SWING_PREDICT_SLACK_TICKS * dtS,
     dtS,
     cfg,
   );

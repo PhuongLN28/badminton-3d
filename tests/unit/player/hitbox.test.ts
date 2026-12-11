@@ -411,4 +411,36 @@ describe('Hitbox và phát hiện chạm cầu', () => {
       ),
     ).toBeNull();
   });
+
+  it('B1 hồi quy: predictSwingKind không dùng trạng thái module — gọi xen kẽ và lồng nhau với predictLeadS khác nhau vẫn độc lập', () => {
+    const player = createPlayerState(0);
+    // Cầu rơi thẳng đứng từ y = 1.95 m, vy = -1.5 m/s:
+    // sau 0.05 s vẫn > 1.8 m (overhead), sau 0.15 s trong [1.0, 1.8) m (mid), sau 0.35 s < 1.0 m (underhand).
+    const falling = createShuttleState();
+    spawnShuttleState(falling, vec3(-2.4, 1.95, 0), vec3(0, -1.5, 0));
+    const innerShuttle = restingShuttleAt(2.5);
+
+    expect(predictSwingKind(falling, player, DT, DEFAULT_PHYSICS_CONFIG, 0.05)).toBe('overhead');
+    expect(predictSwingKind(falling, player, DT, DEFAULT_PHYSICS_CONFIG, 0.35)).toBe('underhand');
+    expect(predictSwingKind(falling, player, DT, DEFAULT_PHYSICS_CONFIG, 0.15)).toBe('mid');
+
+    // Gọi lồng nhau (re-entrant): bước đầu của lời gọi ngoài (lead = 0.35 s) kích hoạt lời gọi trong (lead = 0.05 s).
+    let reentered = false;
+    let innerKind: HitKind | null = null;
+    const nestedCfg = {
+      ...DEFAULT_PHYSICS_CONFIG,
+      get vt(): number {
+        if (!reentered) {
+          reentered = true;
+          innerKind = predictSwingKind(innerShuttle, player, DT, DEFAULT_PHYSICS_CONFIG, 0.05);
+        }
+        return DEFAULT_PHYSICS_CONFIG.vt;
+      },
+    };
+
+    const outerKind = predictSwingKind(falling, player, DT, nestedCfg, 0.35);
+    expect(reentered).toBe(true);
+    expect(innerKind).toBe('overhead');
+    expect(outerKind).toBe('underhand');
+  });
 });
