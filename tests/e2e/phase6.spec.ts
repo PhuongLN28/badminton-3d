@@ -172,9 +172,9 @@ test.describe('Phase 6 — Nhân vật, animation, âm thanh, giao diện (e2e)'
     await page.getByTestId('menu-online').click();
     await expect(page.getByTestId('online-screen')).toBeVisible();
     await expect(page.getByTestId('online-screen')).toContainText('CHƠI ONLINE');
-    await expect(page.getByTestId('online-create-room')).toBeDisabled();
-    await expect(page.getByTestId('online-join-code')).toBeDisabled();
-    await expect(page.getByTestId('online-quick-match')).toBeDisabled();
+    await expect(page.getByTestId('online-create-room')).toBeEnabled();
+    await expect(page.getByTestId('online-join-code')).toBeEnabled();
+    await expect(page.getByTestId('online-quick-match')).toBeEnabled();
     await page.getByTestId('online-back').click();
     await expect(page.getByTestId('menu')).toBeVisible();
 

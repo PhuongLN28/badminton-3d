@@ -1,5 +1,6 @@
 import './matchUi.css';
 import { getJerseyHudAccentHex } from '@shared/characters';
+import type { ClientLobbyMsg } from '@shared/net/protocol';
 import type {
   ActiveEffectSnapshot,
   CameraMode,
@@ -13,6 +14,7 @@ import type {
   ShuttleType,
   SimEvent,
 } from '@shared/types';
+import type { OnlineConnectErrorCode } from '../net/colyseusTransport';
 import { createCharacterPreview } from './characterPreview';
 import { createCharacterSelectScreen } from './characterSelectScreen';
 import {
@@ -39,7 +41,7 @@ import {
   type MenuFocusTarget,
   type PveMatchChoice,
 } from './menu';
-import { createOnlineScreen } from './onlineScreen';
+import { createOnlineScreen, type OnlineLobbyViewState } from './onlineScreen';
 import { createPauseMenu } from './pauseMenu';
 import { createPracticeToolbar } from './practiceToolbar';
 import { createResultScreen } from './resultScreen';
@@ -90,6 +92,20 @@ export interface MatchUiView {
   p2Effects?: readonly ActiveEffectSnapshot[] | undefined;
   /** True while Slow-Mo is actively slowing time in Fun mode. */
   slowMoActive?: boolean | undefined;
+  /** Online local player seat (`0` or `1`). */
+  localSeat?: PlayerIndex | undefined;
+  /** Measured RTT ping in ms for online mode. */
+  pingMs?: number | undefined;
+  /** True when RTT exceeds `NET_HIGH_PING_WARN_MS`. */
+  highPing?: boolean | undefined;
+  /** Reason the online match paused (`'disconnect'`). */
+  pauseReason?: '' | 'disconnect' | undefined;
+  /** Remaining reconnect grace period (seconds). */
+  reconnectRemainingS?: number | undefined;
+  /** True when local client temporarily lost connection and is reconnecting. */
+  onlineDisconnected?: boolean | undefined;
+  /** True after local player clicked Rematch in online result screen. */
+  rematchRequested?: boolean | undefined;
 }
 
 /** Actions the UI asks for; the caller maps each to a match control command or setting change. */
@@ -111,6 +127,12 @@ export interface MatchUiCallbacks {
   onRestart(): void;
   onQuitToMenu(): void;
   onRematch(): void;
+  onOnlineCreateRoom?(): void;
+  onOnlineJoinCode?(code: string): void;
+  onOnlineQuickMatch?(): void;
+  onOnlineLobbyChange?(patch: ClientLobbyMsg): void;
+  onOnlineToggleReady?(nextReady: boolean): void;
+  onOnlineLeaveRoom?(): void;
   onSettingsChange?(next: GameSettings): void;
   onUiClick?(): void;
 }
@@ -132,6 +154,10 @@ export interface MatchUi {
   closeSubScreenOnEscape(): boolean;
   /** Whether a full-screen MENU modal dialog currently covers the viewport. */
   hasModalOverlay(): boolean;
+  openOnlineScreen(): void;
+  setOnlineConnecting(connecting: boolean): void;
+  setOnlineError(code: OnlineConnectErrorCode | null): void;
+  setOnlineLobby(view: OnlineLobbyViewState | null): void;
   onEvents(events: readonly SimEvent[]): void;
   update(dtS: number): void;
   dispose(): void;
@@ -279,8 +305,35 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
   const onlineScreen = createOnlineScreen(ui, {
     onBack: () => setSubScreen('main'),
+    ...(callbacks.onOnlineCreateRoom ? { onCreateRoom: callbacks.onOnlineCreateRoom } : {}),
+    ...(callbacks.onOnlineJoinCode ? { onJoinByCode: callbacks.onOnlineJoinCode } : {}),
+    ...(callbacks.onOnlineQuickMatch ? { onQuickMatch: callbacks.onOnlineQuickMatch } : {}),
+    ...(callbacks.onOnlineLobbyChange ? { onLobbyChange: callbacks.onOnlineLobbyChange } : {}),
+    ...(callbacks.onOnlineToggleReady ? { onToggleReady: callbacks.onOnlineToggleReady } : {}),
+    ...(callbacks.onOnlineLeaveRoom ? { onLeaveRoom: callbacks.onOnlineLeaveRoom } : {}),
     onUiClick: clickSfx,
   });
+
+  const disconnectOverlay = createEl('div', 'match-overlay', 'online-disconnect-pause');
+  disconnectOverlay.hidden = true;
+  const disconnectPanel = createEl('div', 'match-panel');
+  const disconnectTitle = createEl('h2', 'match-title');
+  disconnectTitle.textContent = VI.online.disconnectPauseTitle;
+  const disconnectMsg = createEl('p', 'online-notice');
+  const disconnectLeaveBtn = createEl('button', 'match-btn', 'online-disconnect-leave');
+  disconnectLeaveBtn.type = 'button';
+  disconnectLeaveBtn.textContent = VI.online.leaveRoom;
+  disconnectLeaveBtn.addEventListener('click', () => {
+    clickSfx();
+    callbacks.onOnlineLeaveRoom?.();
+  });
+  disconnectPanel.append(disconnectTitle, disconnectMsg, disconnectLeaveBtn);
+  disconnectOverlay.appendChild(disconnectPanel);
+  ui.appendChild(disconnectOverlay);
+
+  const reconnectingBanner = createEl('div', 'online-reconnecting-banner', 'online-reconnecting');
+  reconnectingBanner.hidden = true;
+  ui.appendChild(reconnectingBanner);
 
   const sharedPreview = createCharacterPreview();
 
@@ -384,10 +437,12 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
   let gameEnd: GameEndInfo | null = null;
   let bannerPhase: MatchPhase | null = null;
   let bannerServer: PlayerIndex = 0;
+  let bannerLocalSeat: PlayerIndex = 0;
   let bannerGame = 0;
   let bannerStamp = -1;
   let bannerMode: GameMode = 'local';
   let gameEndStamp = 0;
+  let lastRematchRequested = false;
 
   const bannerText = (shown: MatchPhase | null, view: Readonly<MatchUiView>): string | null => {
     const mode = view.mode ?? 'local';
@@ -395,6 +450,10 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       return fillTemplate(VI.banner.intro, { n: view.gameNumber });
     }
     if (shown === 'AWAIT_SERVE') {
+      if (mode === 'online') {
+        const selfSeat = view.localSeat ?? 0;
+        return view.server === selfSeat ? VI.online.serveHintSelf : VI.online.serveHintOpponent;
+      }
       if (view.server === 0) {
         return mode === 'pve' ? VI.banner.serveHintP1Pve : VI.banner.serveHintP1;
       }
@@ -412,9 +471,11 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
   const syncBanner = (shown: MatchPhase | null, view: Readonly<MatchUiView>): void => {
     const mode = view.mode ?? 'local';
+    const localSeat = view.localSeat ?? 0;
     if (
       shown === bannerPhase &&
       view.server === bannerServer &&
+      localSeat === bannerLocalSeat &&
       view.gameNumber === bannerGame &&
       gameEndStamp === bannerStamp &&
       mode === bannerMode
@@ -423,6 +484,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     }
     bannerPhase = shown;
     bannerServer = view.server;
+    bannerLocalSeat = localSeat;
     bannerGame = view.gameNumber;
     bannerStamp = gameEndStamp;
     bannerMode = mode;
@@ -431,6 +493,7 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
   const sync = (view: Readonly<MatchUiView>): void => {
     const phase = view.phase;
+    const mode = view.mode ?? 'local';
     latestPhase = phase;
     if (phase !== 'MENU' && subScreen !== 'main') {
       subScreen = 'main';
@@ -439,8 +502,30 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
 
     syncSubScreens();
     hud.setVisible(phase !== 'MENU');
-    pauseMenu.setVisible(phase === 'PAUSED');
-    if (phase === 'MATCH_END' && prevPhase !== 'MATCH_END') {
+    pauseMenu.setVisible(phase === 'PAUSED' && mode !== 'online');
+
+    const showDisconnectPause =
+      mode === 'online' && phase === 'PAUSED' && view.pauseReason === 'disconnect';
+    if (disconnectOverlay.hidden === showDisconnectPause) {
+      disconnectOverlay.hidden = !showDisconnectPause;
+    }
+    if (showDisconnectPause) {
+      const rem = Math.max(0, Math.round(view.reconnectRemainingS ?? 0));
+      disconnectMsg.textContent = fillTemplate(VI.online.disconnectPauseBody, { s: rem });
+    }
+
+    const showReconnecting = mode === 'online' && Boolean(view.onlineDisconnected);
+    if (reconnectingBanner.hidden === showReconnecting) {
+      reconnectingBanner.hidden = !showReconnecting;
+    }
+    if (showReconnecting) {
+      const rem = Math.max(0, Math.round(view.reconnectRemainingS ?? 20));
+      reconnectingBanner.textContent = fillTemplate(VI.online.reconnectingText, { s: rem });
+    }
+
+    const rematchReq = Boolean(view.rematchRequested);
+    if (phase === 'MATCH_END' && (prevPhase !== 'MATCH_END' || rematchReq !== lastRematchRequested)) {
+      lastRematchRequested = rematchReq;
       result.render(view);
     }
     result.setVisible(phase === 'MATCH_END');
@@ -495,6 +580,10 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
     syncSettings,
     closeSubScreenOnEscape,
     hasModalOverlay: () => latestPhase === 'MENU' && subScreen !== 'main' && subScreen !== 'practice',
+    openOnlineScreen: () => setSubScreen('online', 'online'),
+    setOnlineConnecting: (connecting) => onlineScreen.setConnecting(connecting),
+    setOnlineError: (code) => onlineScreen.setError(code),
+    setOnlineLobby: (lobby) => onlineScreen.setLobby(lobby),
     onEvents,
     update: (dtS) => hud.tick(dtS),
     dispose: () => {
@@ -509,6 +598,8 @@ export function createMatchUi(root: HTMLElement, callbacks: MatchUiCallbacks): M
       hud.dispose();
       pauseMenu.dispose();
       result.dispose();
+      disconnectOverlay.remove();
+      reconnectingBanner.remove();
       ui.remove();
     },
   };

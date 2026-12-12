@@ -29,10 +29,11 @@ import type {
   SwingPhase,
   Vec3,
 } from '@shared/types';
-import { attachGlobalInput, createMatchBridge, wireTestHooks } from './appWiring';
+import { attachGlobalInput, createMatchBridge, wireTestHooks, type MatchBridge } from './appWiring';
 import { attachAudioUnlock, createAudioManager } from './audio/audioManager';
 import { KeyboardInputController, attachKeyboardListeners } from './input/keyboard';
 import { GameLoop } from './loop';
+import { createOnlineController, type OnlineController } from './onlineController';
 import { createAiDebug } from './render/aiDebug';
 import { createSideCamera } from './render/camera';
 import {
@@ -174,21 +175,44 @@ function bootstrap(): void {
   const p1Mesh = createPlayerMesh(0, 1, appliedChars[0], appliedJerseys[0], appliedEquipments[0]);
   const p2Mesh = createPlayerMesh(1, -1, appliedChars[1], appliedJerseys[1], appliedEquipments[1]);
 
+  const bridgeRef: { current?: MatchBridge } = {};
+  let refreshMatch: () => void = () => {};
+  let resetFlightVisualsRef: () => void = () => {};
+  const onlineController: OnlineController = createOnlineController({
+    onStateChanged: () => refreshMatch(),
+    onLobbyChanged: (lobby) => bridgeRef.current?.ui.setOnlineLobby(lobby),
+    onConnectingChanged: (connecting) => bridgeRef.current?.ui.setOnlineConnecting(connecting),
+    onError: (code) => bridgeRef.current?.ui.setOnlineError(code),
+    onEnterOnlineScreen: () => bridgeRef.current?.ui.openOnlineScreen(),
+    onTeleportPhase: () => resetFlightVisualsRef(),
+  });
+
   const syncPlayerAppearances = (): void => {
+    const onlineState = onlineController.isInMatch() ? onlineController.getRenderState(performance.now()) : null;
     const desired =
-      match.phase === 'MENU'
-        ? selectionToMatchConfig(currentCharacters, practiceActive ? 'pve' : 'local')
-        : { characters: match.cfg.characters, jerseys: match.cfg.jerseys };
+      onlineState !== null
+        ? { characters: onlineState.characters, jerseys: onlineState.jerseys }
+        : match.phase === 'MENU'
+          ? selectionToMatchConfig(currentCharacters, practiceActive ? 'pve' : 'local')
+          : { characters: match.cfg.characters, jerseys: match.cfg.jerseys };
     const storeEq =
-      match.phase === 'MENU'
-        ? equipmentSelectionToMatchConfig(
-            currentEquipment,
-            desired.characters,
-            practiceActive ? 'pve' : 'local',
-          )
-        : match.cfg.equipment;
-    const eq0 = match.phase === 'MENU' && rally.players[0].equipment !== null ? rally.players[0].equipment : storeEq[0];
-    const eq1 = match.phase === 'MENU' && rally.players[1].equipment !== null ? rally.players[1].equipment : storeEq[1];
+      onlineState !== null
+        ? onlineState.equipment
+        : match.phase === 'MENU'
+          ? equipmentSelectionToMatchConfig(
+              currentEquipment,
+              desired.characters,
+              practiceActive ? 'pve' : 'local',
+            )
+          : match.cfg.equipment;
+    const eq0 =
+      onlineState === null && match.phase === 'MENU' && rally.players[0].equipment !== null
+        ? rally.players[0].equipment
+        : storeEq[0];
+    const eq1 =
+      onlineState === null && match.phase === 'MENU' && rally.players[1].equipment !== null
+        ? rally.players[1].equipment
+        : storeEq[1];
 
     if (
       appliedChars[0] !== desired.characters[0] ||
@@ -264,18 +288,41 @@ function bootstrap(): void {
   };
   let chaseSnapPending = true;
 
-  const getActiveCameraMode = (): CameraMode =>
-    resolveEffectiveCameraMode(
+  const getActiveCameraMode = (): CameraMode => {
+    const onlineState = onlineController.isInMatch() ? onlineController.getRenderState(performance.now()) : null;
+    if (onlineState !== null) {
+      return resolveEffectiveCameraMode(currentSettings.cameraMode, onlineState.phase, 'online', false);
+    }
+    return resolveEffectiveCameraMode(
       currentSettings.cameraMode,
       match.phase,
       match.cfg.mode,
       practiceActive,
     );
+  };
 
   const updateCameraImmediately = (snap: boolean): void => {
     const mode = getActiveCameraMode();
     sideCamera.setGameplayMode(mode, snap);
     keyboard.setCameraMode(mode);
+    const onlineState = onlineController.isInMatch() ? onlineController.getRenderState(performance.now()) : null;
+    if (onlineState !== null) {
+      const targetPlayer = onlineState.localSeat === 0 ? onlineState.p1 : onlineState.p2;
+      chaseTargetScratch.playerPos.x = targetPlayer.x;
+      chaseTargetScratch.playerPos.y = targetPlayer.y;
+      chaseTargetScratch.playerPos.z = targetPlayer.z;
+      chaseTargetScratch.facing = targetPlayer.facing;
+      chaseTargetScratch.yawIntent = keyboard.getCameraYawIntent();
+      chaseTargetScratch.snap = snap;
+      sideCamera.update(
+        onlineState.shuttle.pos,
+        onlineState.shuttle.state === 'flying',
+        1.0,
+        chaseTargetScratch,
+      );
+      chaseTargetScratch.snap = false;
+      return;
+    }
     chaseTargetScratch.playerPos.x = rally.players[0].x;
     chaseTargetScratch.playerPos.y = rally.players[0].y;
     chaseTargetScratch.playerPos.z = rally.players[0].z;
@@ -302,10 +349,14 @@ function bootstrap(): void {
   };
 
   /** Restart the trail, the debug path and the predicted landing ring from the current shuttle. */
-  const beginTrackedFlight = (startPos: ReadonlyVec3): void => {
+  const beginTrackedFlight = (
+    startPos: ReadonlyVec3,
+    targetShuttle: Parameters<typeof predictShuttleLanding>[0] = shuttle,
+    targetPhysicsCfg: PhysicsConfig = rally.physicsCfg,
+  ): void => {
     flightElapsedS = 0;
     flightLaunchX = startPos.x;
-    const predicted = predictShuttleLanding(shuttle, rally.physicsCfg);
+    const predicted = predictShuttleLanding(targetShuttle, targetPhysicsCfg);
     if (predicted !== null) {
       predictedLandScratch.x = predicted.x;
       predictedLandScratch.z = predicted.z;
@@ -356,6 +407,7 @@ function bootstrap(): void {
     p2Mesh.resetAnimation();
     chaseSnapPending = true;
   };
+  resetFlightVisualsRef = resetFlightVisuals;
 
   const shuttleLabGui = createShuttleLabGui(initialDebugVisible, {
     onLaunch: (req) => {
@@ -405,6 +457,18 @@ function bootstrap(): void {
     initialCharacters: currentCharacters,
     initialEquipment: currentEquipment,
     getCameraMode: getActiveCameraMode,
+    getExternalUiPatch: () => onlineController.getUiPatch(),
+    onOnlineCreateRoom: () => void onlineController.createRoom(),
+    onOnlineJoinCode: (code) => void onlineController.joinByCode(code),
+    onOnlineQuickMatch: () => void onlineController.quickMatch(),
+    onOnlineLobbyChange: (patch) => onlineController.sendLobby(patch),
+    onOnlineToggleReady: (ready) => onlineController.sendReady(ready),
+    onOnlineLeaveRoom: () => {
+      onlineController.leaveRoom();
+      resetFlightVisuals();
+      refreshMatch();
+    },
+    onOnlineRematch: () => onlineController.sendRematch(),
     onRulesetChange: (next) => {
       currentRuleset = next;
       saveRuleset(next);
@@ -463,11 +527,19 @@ function bootstrap(): void {
       updateCameraImmediately(true);
     },
   });
+  bridgeRef.current = bridge;
   let lastSyncedCamMode: CameraMode = getActiveCameraMode();
   const syncCameraAndControls = (): void => {
-    const profile =
-      practiceActive || (match.phase !== 'MENU' && match.cfg.mode === 'pve') ? 'pve' : 'local';
-    keyboard.setProfile(profile);
+    const onlineState = onlineController.isInMatch() ? onlineController.getRenderState(performance.now()) : null;
+    if (onlineState !== null) {
+      keyboard.setProfile('pve');
+      keyboard.setPrimaryPlayer(onlineState.localSeat);
+    } else {
+      keyboard.setPrimaryPlayer(0);
+      const profile =
+        practiceActive || (match.phase !== 'MENU' && match.cfg.mode === 'pve') ? 'pve' : 'local';
+      keyboard.setProfile(profile);
+    }
     const activeCam = getActiveCameraMode();
     keyboard.setCameraMode(activeCam);
     if (activeCam !== lastSyncedCamMode) {
@@ -478,7 +550,7 @@ function bootstrap(): void {
       sideCamera.setGameplayMode(activeCam, false);
     }
   };
-  const refreshMatch = (): void => {
+  refreshMatch = (): void => {
     syncCameraAndControls();
     syncPlayerAppearances();
     bridge.refresh();
@@ -506,21 +578,32 @@ function bootstrap(): void {
     },
     onEscapeMenu: () => bridge.ui.closeSubScreenOnEscape(),
     onTogglePause: () => {
+      if (onlineController.isInMatch()) {
+        return;
+      }
       host.togglePause();
       refreshMatch();
     },
     onTabHidden: () => {
+      if (onlineController.isInMatch()) {
+        return;
+      }
       host.pause();
       refreshMatch();
     },
     onToggleCamera: () => {
-      if (!canToggleCameraMode(match.phase, match.cfg.mode, practiceActive)) {
+      const onlineState = onlineController.isInMatch()
+        ? onlineController.getRenderState(performance.now())
+        : null;
+      const camPhase = onlineState ? onlineState.phase : match.phase;
+      const camMode = onlineState ? 'online' : match.cfg.mode;
+      if (!canToggleCameraMode(camPhase, camMode, practiceActive)) {
         return;
       }
       const nextPreferred = togglePreferredCameraMode(
         currentSettings.cameraMode,
-        match.phase,
-        match.cfg.mode,
+        camPhase,
+        camMode,
         practiceActive,
       );
       if (nextPreferred !== currentSettings.cameraMode) {
@@ -616,6 +699,88 @@ function bootstrap(): void {
     getP2RacketPose: p2Mesh.getRacketHeadWorldPose,
   };
 
+  const onlineShuttleScratch: {
+    pos: Vec3;
+    vel: Vec3;
+    quat: Quat;
+    state: 'idle' | 'flying' | 'grounded';
+    type: 'feather' | 'plastic';
+  } = {
+    pos: vec3(0, 0, 0),
+    vel: vec3(0, 0, 0),
+    quat: quatIdentity(),
+    state: 'idle',
+    type: 'feather',
+  };
+  const onlineSwingsScratch: [
+    { phase: SwingPhase; elapsedTicks: number; kind: SwingKind | null; aim: 0; aimSide: 0; button: null; hasHit: false },
+    { phase: SwingPhase; elapsedTicks: number; kind: SwingKind | null; aim: 0; aimSide: 0; button: null; hasHit: false },
+  ] = [
+    { phase: 'READY', elapsedTicks: 0, kind: null, aim: 0, aimSide: 0, button: null, hasHit: false },
+    { phase: 'READY', elapsedTicks: 0, kind: null, aim: 0, aimSide: 0, button: null, hasHit: false },
+  ];
+  const onlineHitboxScratch = { players: hitboxPlayersScratch, swings: onlineSwingsScratch };
+  let onlinePrevShuttleState: 'idle' | 'flying' | 'grounded' = 'idle';
+
+  const handleStepEvents = (
+    events: readonly import('@shared/types').SimEvent[],
+    activeShuttle: Parameters<typeof predictShuttleLanding>[0],
+    activePhysicsCfg: PhysicsConfig,
+    wasFlying: boolean,
+    stepDtS: number,
+  ): void => {
+    audio.handleEvents(events, playerXPair, windupPairScratch);
+    shuttleMesh.setShuttleType(activeShuttle.type);
+
+    let rallyEndIsIn: boolean | null = null;
+    for (const ev of events) {
+      if (ev.type === 'rallyEnd') {
+        rallyEndIsIn = ev.reason === 'IN';
+      }
+    }
+
+    let flightRestarted = false;
+    let landed = false;
+    for (const ev of events) {
+      if (ev.type === 'hit') {
+        const isSmash = ev.shot === 'SMASH';
+        shotPopup.show(ev);
+        beginTrackedFlight(ev.contact, activeShuttle, activePhysicsCfg);
+        shuttleTrail.setSmashHighlight(isSmash);
+        vfx.spawnHitSparks(ev.contact, isSmash, ev.timing === 'PERFECT');
+        if (isSmash) {
+          vfx.spawnSmashStreak(ev.contact, ev.v0);
+          const shakeS =
+            getActiveCameraMode() === 'chase' ? CHASE_CAM_SHAKE_S : CAMERA_SHAKE_SMASH_DURATION_S;
+          sideCamera.triggerShake(shakeS, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
+        }
+        flightRestarted = true;
+      } else if (ev.type === 'netHit') {
+        setTrackedPredictedLand(predictShuttleLanding(activeShuttle, activePhysicsCfg));
+      } else if (ev.type === 'land') {
+        flightElapsedS += ev.subTickFraction * stepDtS;
+        hasPredictedLand = false;
+        landingIndicator.hide();
+        // Use the authoritative rallyEnd reason during matches; fall back to pure isInBounds in MENU sandbox.
+        const markIn = rallyEndIsIn !== null ? rallyEndIsIn : isInBounds(ev.x, ev.z);
+        debugDraw.markLanding(ev.x, ev.z, markIn);
+        shuttleTrail.setSmashHighlight(false);
+        vfx.spawnLandingDust(ev.x, ev.z);
+        landed = true;
+      }
+    }
+    if (wasFlying && !flightRestarted) {
+      if (!landed) {
+        flightElapsedS += stepDtS;
+      }
+      shuttleTrail.recordSample(activeShuttle.pos, flightElapsedS);
+      debugDraw.recordFlightStep(activeShuttle.pos, flightElapsedS);
+    }
+    bridge.ui.onEvents(events);
+    bridge.ui.update(stepDtS);
+    refreshMatch();
+  };
+
   const loop = new GameLoop({
     // The match pauses itself when the tab is hidden (D-039); the loop must not pause on its own.
     autoPauseOnHide: false,
@@ -623,6 +788,31 @@ function bootstrap(): void {
       syncCameraAndControls();
       keyboard.setCameraYawDeg(sideCamera.getCurrentYawDeg());
       const frames = keyboard.consumeFrames();
+
+      if (onlineController.isInMatch()) {
+        const seat = onlineController.getLocalSeat();
+        const wasFlying = onlinePrevShuttleState === 'flying';
+        const events = onlineController.onStep(frames[seat], DT);
+        const after = onlineController.getRenderState(performance.now());
+        if (after !== null) {
+          playerXPair[0] = after.p1.x;
+          playerXPair[1] = after.p2.x;
+          windupPairScratch[0] = after.p1.swingWindupS;
+          windupPairScratch[1] = after.p2.swingWindupS;
+          copyOut(after.shuttle.pos, onlineShuttleScratch.pos);
+          copyOut(after.shuttle.vel, onlineShuttleScratch.vel);
+          copyQuatOut(after.shuttle.quat, onlineShuttleScratch.quat);
+          onlineShuttleScratch.state = after.shuttle.state;
+          onlineShuttleScratch.type = after.shuttleType;
+          onlinePrevShuttleState = after.shuttle.state;
+          handleStepEvents(events, onlineShuttleScratch, after.physicsCfg, wasFlying, DT);
+        } else {
+          refreshMatch();
+        }
+        return;
+      }
+      onlinePrevShuttleState = 'idle';
+
       if (match.phase === 'PAUSED') {
         return;
       }
@@ -634,58 +824,170 @@ function bootstrap(): void {
       playerXPair[1] = rally.players[1].x;
       windupPairScratch[0] = rally.playerParams[0].swingWindupS;
       windupPairScratch[1] = rally.playerParams[1].swingWindupS;
-      audio.handleEvents(events, playerXPair, windupPairScratch);
-      shuttleMesh.setShuttleType(shuttle.type);
-
-      let rallyEndIsIn: boolean | null = null;
-      for (const ev of events) {
-        if (ev.type === 'rallyEnd') {
-          rallyEndIsIn = ev.reason === 'IN';
-        }
-      }
-
-      let flightRestarted = false;
-      let landed = false;
-      for (const ev of events) {
-        if (ev.type === 'hit') {
-          const isSmash = ev.shot === 'SMASH';
-          shotPopup.show(ev);
-          beginTrackedFlight(ev.contact);
-          shuttleTrail.setSmashHighlight(isSmash);
-          vfx.spawnHitSparks(ev.contact, isSmash, ev.timing === 'PERFECT');
-          if (isSmash) {
-            vfx.spawnSmashStreak(ev.contact, ev.v0);
-            const shakeS =
-              getActiveCameraMode() === 'chase' ? CHASE_CAM_SHAKE_S : CAMERA_SHAKE_SMASH_DURATION_S;
-            sideCamera.triggerShake(shakeS, CAMERA_SHAKE_SMASH_AMPLITUDE_M);
-          }
-          flightRestarted = true;
-        } else if (ev.type === 'netHit') {
-          setTrackedPredictedLand(predictShuttleLanding(shuttle, rally.physicsCfg));
-        } else if (ev.type === 'land') {
-          flightElapsedS += ev.subTickFraction * stepDtS;
-          hasPredictedLand = false;
-          landingIndicator.hide();
-          // Use the authoritative rallyEnd reason during matches; fall back to pure isInBounds in MENU sandbox.
-          const markIn = rallyEndIsIn !== null ? rallyEndIsIn : isInBounds(ev.x, ev.z);
-          debugDraw.markLanding(ev.x, ev.z, markIn);
-          shuttleTrail.setSmashHighlight(false);
-          vfx.spawnLandingDust(ev.x, ev.z);
-          landed = true;
-        }
-      }
-      if (wasFlying && !flightRestarted) {
-        if (!landed) {
-          flightElapsedS += stepDtS;
-        }
-        shuttleTrail.recordSample(shuttle.pos, flightElapsedS);
-        debugDraw.recordFlightStep(shuttle.pos, flightElapsedS);
-      }
-      bridge.ui.onEvents(events);
-      bridge.ui.update(stepDtS);
-      refreshMatch();
+      handleStepEvents(events, shuttle, rally.physicsCfg, wasFlying, stepDtS);
     },
     onRender: (alpha, stats) => {
+      const nowMs = performance.now();
+      const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
+      lastRenderNowMs = nowMs;
+      const clampedRenderDtS = Math.min(MAX_FRAME_DELTA, Math.max(0, rawRenderDtS));
+      const onlineState = onlineController.isInMatch() ? onlineController.getRenderState(nowMs) : null;
+
+      if (onlineState !== null) {
+        const { p1, p2, shuttle: sh } = onlineState;
+        p1InterpPos.x = p1.x;
+        p1InterpPos.y = p1.y;
+        p1InterpPos.z = p1.z;
+        p1Mesh.setPosition(p1.x, p1.y, p1.z);
+        p2Mesh.setPosition(p2.x, p2.y, p2.z);
+
+        copyOut(sh.pos, interpShuttlePos);
+        copyQuatOut(sh.quat, interpShuttleQuat);
+        const shuttleVisible = sh.state !== 'idle' || sh.shuttleHeld;
+        shuttleMesh.setShuttleType(onlineState.shuttleType);
+        shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
+
+        const matchPaused = onlineState.phase === 'PAUSED';
+        const fireballActive =
+          onlineState.ruleset === 'fun' && sh.fireball && sh.state === 'flying';
+        shuttleTrail.setFireballHighlight(fireballActive);
+        if (fireballActive && !matchPaused) {
+          emberAccumS += clampedRenderDtS;
+          while (emberAccumS >= 0.025) {
+            vfx.spawnFireEmber(interpShuttlePos);
+            emberAccumS -= 0.025;
+          }
+        } else {
+          emberAccumS = 0;
+        }
+
+        p1Vis.grounded = p1.grounded;
+        p1Vis.vx = p1.vx;
+        p1Vis.vz = p1.vz;
+        p1Vis.swingPhase = p1.swingPhase;
+        p1Vis.swingKind = p1.swingKind;
+        p1Vis.swingElapsedTicks = p1.swingElapsedTicks;
+        p1Vis.matchPhase = onlineState.phase;
+        p1Vis.outcome = outcomeForPlayer(0, null, onlineState.phase);
+        p1Vis.shuttleY = interpShuttlePos.y;
+        p1Vis.shuttleHorizDistM = Math.hypot(interpShuttlePos.x - p1.x, interpShuttlePos.z - p1.z);
+        p1Vis.shuttleRelRightM = (interpShuttlePos.z - p1.z) * p1.facing;
+        p1Vis.character = appliedChars[0];
+        p1Vis.swingWindupS = p1.swingWindupS;
+        p1Vis.maxSpeedMps = p1.maxSpeedMps;
+        p1Mesh.updateAnimation(p1Vis as PlayerVisualInput, clampedRenderDtS, DT, alpha, matchPaused);
+
+        p2Vis.grounded = p2.grounded;
+        p2Vis.vx = p2.vx;
+        p2Vis.vz = p2.vz;
+        p2Vis.swingPhase = p2.swingPhase;
+        p2Vis.swingKind = p2.swingKind;
+        p2Vis.swingElapsedTicks = p2.swingElapsedTicks;
+        p2Vis.matchPhase = onlineState.phase;
+        p2Vis.outcome = outcomeForPlayer(1, null, onlineState.phase);
+        p2Vis.shuttleY = interpShuttlePos.y;
+        p2Vis.shuttleHorizDistM = Math.hypot(interpShuttlePos.x - p2.x, interpShuttlePos.z - p2.z);
+        p2Vis.shuttleRelRightM = (interpShuttlePos.z - p2.z) * p2.facing;
+        p2Vis.character = appliedChars[1];
+        p2Vis.swingWindupS = p2.swingWindupS;
+        p2Vis.maxSpeedMps = p2.maxSpeedMps;
+        p2Mesh.updateAnimation(p2Vis as PlayerVisualInput, clampedRenderDtS, DT, alpha, matchPaused);
+
+        if (onlineState.ruleset === 'fun' && onlineState.giftBox !== null) {
+          const box = onlineState.giftBox;
+          itemVisualsBoxScratch.x = box.x;
+          itemVisualsBoxScratch.y = box.y;
+          itemVisualsBoxScratch.z = box.z;
+          itemVisualsBoxScratch.item = box.item;
+          itemVisualsBoxScratch.state = box.state;
+          itemVisualsBoxScratch.ttlTicks = box.ttlTicks;
+          itemVisualsInput.box = itemVisualsBoxScratch;
+        } else {
+          itemVisualsInput.box = null;
+        }
+        itemVisualsNetShieldScratch[0] = onlineState.netShield[0];
+        itemVisualsNetShieldScratch[1] = onlineState.netShield[1];
+        itemVisualsMagnetScratch[0] = onlineState.magnet[0];
+        itemVisualsMagnetScratch[1] = onlineState.magnet[1];
+        itemVisualsInput.stepDtS = DT;
+        itemVisualsInput.renderDtS = matchPaused ? 0 : clampedRenderDtS;
+        itemVisuals.update(itemVisualsInput);
+
+        const cameraDtS = stats.paused ? 1.0 : Math.min(MAX_FRAME_DELTA, Math.max(DT, rawRenderDtS));
+        const tracked = onlineState.localSeat === 0 ? p1 : p2;
+        chaseTargetScratch.playerPos.x = tracked.x;
+        chaseTargetScratch.playerPos.y = tracked.y;
+        chaseTargetScratch.playerPos.z = tracked.z;
+        chaseTargetScratch.facing = tracked.facing;
+        chaseTargetScratch.yawIntent = keyboard.getCameraYawIntent();
+        chaseTargetScratch.snap = chaseSnapPending;
+        chaseSnapPending = false;
+        sideCamera.update(interpShuttlePos, sh.state === 'flying', cameraDtS, chaseTargetScratch);
+
+        vfx.update(matchPaused ? 0 : clampedRenderDtS);
+        offscreenIndicator.update(interpShuttlePos, sh.state === 'flying', sideCamera.camera, viewportWidthPx);
+        const gameplayRingShown = landingIndicator.update(
+          sh.state,
+          interpShuttlePos.x,
+          flightLaunchX,
+          hasPredictedLand ? predictedLandScratch : null,
+        );
+        debugDraw.setPredictedRingSuppressed(gameplayRingShown);
+        aiDebug.update(null, p2.x, p2.z);
+        debugDraw.updateServeTargetBox(
+          onlineState.phase === 'SERVE_SETUP' || onlineState.phase === 'AWAIT_SERVE',
+          onlineState.server,
+          onlineState.serveServerSide,
+        );
+        hitboxPlayersScratch[0].x = p1.x;
+        hitboxPlayersScratch[0].y = p1.y;
+        hitboxPlayersScratch[0].z = p1.z;
+        hitboxPlayersScratch[0].facing = p1.facing;
+        hitboxPlayersScratch[0].hitboxScale = onlineState.hitboxMult[0];
+        hitboxPlayersScratch[1].x = p2.x;
+        hitboxPlayersScratch[1].y = p2.y;
+        hitboxPlayersScratch[1].z = p2.z;
+        hitboxPlayersScratch[1].facing = p2.facing;
+        hitboxPlayersScratch[1].hitboxScale = onlineState.hitboxMult[1];
+        onlineSwingsScratch[0].phase = p1.swingPhase;
+        onlineSwingsScratch[0].kind = p1.swingKind;
+        onlineSwingsScratch[0].elapsedTicks = p1.swingElapsedTicks;
+        onlineSwingsScratch[1].phase = p2.swingPhase;
+        onlineSwingsScratch[1].kind = p2.swingKind;
+        onlineSwingsScratch[1].elapsedTicks = p2.swingElapsedTicks;
+        hitboxDebug.update(onlineHitboxScratch);
+        if (!matchPaused) {
+          shotPopup.update(clampedRenderDtS);
+        }
+        shuttleLabGui.setAutoReturn(false);
+
+        if (!hasRenderedArenaOnce || !bridge.ui.hasModalOverlay()) {
+          arena.renderer.render(arena.scene, sideCamera.camera);
+          hasRenderedArenaOnce = true;
+        }
+
+        renderInfoScratch.calls = arena.renderer.info.render.calls;
+        renderInfoScratch.triangles = arena.renderer.info.render.triangles;
+        overlayData.tick = onlineController.getTestSnapshot()?.tick ?? 0;
+        overlayData.phase = onlineState.phase;
+        overlayData.stats = stats;
+        overlayData.p1.x = p1.x;
+        overlayData.p1.y = p1.y;
+        overlayData.p1.z = p1.z;
+        overlayData.p2.x = p2.x;
+        overlayData.p2.y = p2.y;
+        overlayData.p2.z = p2.z;
+        hudShuttleData.x = sh.pos.x;
+        hudShuttleData.y = sh.pos.y;
+        hudShuttleData.z = sh.pos.z;
+        hudShuttleData.speedMs = length(sh.vel);
+        hudShuttleData.state = sh.state;
+        overlayData.aiPlan = null;
+        overlayData.cameraMode = getActiveCameraMode();
+        debugOverlay.update(overlayData);
+        return;
+      }
+
       const prevPlayers = host.prevPlayers;
       const p1Prev = prevPlayers[0];
       const p1Curr = rally.players[0];
@@ -714,10 +1016,6 @@ function bootstrap(): void {
       shuttleMesh.setShuttleType(shuttle.type);
       shuttleMesh.updateTransform(interpShuttlePos, interpShuttleQuat, shuttleVisible);
 
-      const nowMs = performance.now();
-      const rawRenderDtS = lastRenderNowMs > 0 ? (nowMs - lastRenderNowMs) / 1000 : DT;
-      lastRenderNowMs = nowMs;
-      const clampedRenderDtS = Math.min(MAX_FRAME_DELTA, Math.max(0, rawRenderDtS));
       const matchPaused = match.phase === 'PAUSED';
       const fireballActive =
         match.cfg.ruleset === 'fun' && rally.shuttleFireball && shuttle.state === 'flying';
@@ -895,16 +1193,35 @@ function bootstrap(): void {
     afterControl: refreshMatch,
     getAudioState: () => audio.getState(),
     getCameraMode: getActiveCameraMode,
+    onlineHooks: {
+      isActive: () => onlineController.isActive(),
+      getSnapshot: () => onlineController.getTestSnapshot(),
+      getEvents: (sinceTick) => onlineController.getEvents(sinceTick),
+      forceLanding: (x, z) => onlineController.forceLanding(x, z),
+      spawnGiftBox: (x, z, item) => onlineController.spawnGiftBox(x, z, item),
+      setInput: (input, ticks) => onlineController.setInputOverride(input, ticks),
+    },
   });
+
+  const onPageUnload = (): void => {
+    onlineController.persistPendingReconnect();
+  };
+  window.addEventListener('pagehide', onPageUnload);
 
   window.addEventListener(
     'beforeunload',
     () => {
+      const keepSocketDrop = onlineController.isInMatch();
+      onlineController.persistPendingReconnect();
       loop.stop();
       detachKeyboard();
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('pagehide', onPageUnload);
       detachGlobalInput();
       detachAudioUnlock();
+      if (!keepSocketDrop) {
+        onlineController.dispose();
+      }
       audio.dispose();
       shuttleLabGui.dispose();
       offscreenIndicator.dispose();
@@ -927,6 +1244,7 @@ function bootstrap(): void {
   );
 
   loop.start();
+  void onlineController.tryAutoReconnect();
 }
 
 bootstrap();

@@ -48,6 +48,10 @@ export interface HudView {
   p2Effects?: readonly ActiveEffectSnapshot[] | undefined;
   /** True while Slow-Mo is actively slowing time in Fun mode. */
   slowMoActive?: boolean | undefined;
+  /** Measured RTT latency in ms for online mode. */
+  pingMs?: number | undefined;
+  /** True when RTT exceeds `NET_HIGH_PING_WARN_MS`. */
+  highPing?: boolean | undefined;
 }
 
 /** In-match HUD: scoreboard, server marker, rally end popup and phase banner (GAME_SPEC §7.2, §11). */
@@ -146,7 +150,9 @@ export function createHud(parent: HTMLElement): Hud {
   const cameraBadge = createEl('div', 'hud-camera-badge', 'hud-camera-mode');
   cameraBadge.setAttribute('data-camera-mode', 'side');
   cameraBadge.textContent = VI.hud.cameraSideLocked;
-  metaRow.appendChild(cameraBadge);
+  const pingBadge = createEl('div', 'hud-ping-badge', 'hud-ping');
+  pingBadge.hidden = true;
+  metaRow.append(cameraBadge, pingBadge);
 
   root.append(board, metaRow, rally, banner);
   const hudEffects = createHudEffects(root, metaRow);
@@ -166,6 +172,9 @@ export function createHud(parent: HTMLElement): Hud {
   let lastStamina1 = 1000;
   let lastCameraMode: CameraMode = 'side';
   let lastCameraModeTag = '';
+  let lastPingVisible = false;
+  let lastPingText = '';
+  let lastHighPing = false;
   let popupRemainingS = 0;
 
   const clampStamina = (rawValue: number): number =>
@@ -262,6 +271,24 @@ export function createHud(parent: HTMLElement): Hud {
       view.p2Effects ?? EMPTY_EFFECTS,
       view.slowMoActive ?? false,
     );
+    const showPing = mode === 'online';
+    if (showPing !== lastPingVisible) {
+      lastPingVisible = showPing;
+      setVisible(pingBadge, showPing);
+    }
+    if (showPing) {
+      const ms = Math.max(0, Math.round(view.pingMs ?? 0));
+      const pingText = fillTemplate(VI.online.pingUnit, { ms });
+      if (pingText !== lastPingText) {
+        lastPingText = pingText;
+        setText(pingBadge, pingText);
+      }
+      const hp = Boolean(view.highPing);
+      if (hp !== lastHighPing) {
+        lastHighPing = hp;
+        pingBadge.classList.toggle('hud-ping--warn', hp);
+      }
+    }
   };
 
   const hideRallyEnd = (): void => {

@@ -1,12 +1,16 @@
 import { activeSlowMoRemainingTicks, type PlayerPowerupSlot } from '@shared/items/powerups';
+import type { ClientLobbyMsg } from '@shared/net/protocol';
 import type {
   AudioContextStatus,
   CameraMode,
+  InputFrame,
   ItemId,
   PlayerIndex,
   ReadonlyVec3,
   Ruleset,
   ShuttleType,
+  SimEvent,
+  TestSnapshot,
 } from '@shared/types';
 
 type MutableEffectSnapshot = {
@@ -49,6 +53,14 @@ export interface MatchBridgeOptions {
   onPracticeToss?(): void;
   onUiClick?(): void;
   getCameraMode?(): CameraMode;
+  getExternalUiPatch?(): Partial<MatchUiView> | null;
+  onOnlineCreateRoom?(): void;
+  onOnlineJoinCode?(code: string): void;
+  onOnlineQuickMatch?(): void;
+  onOnlineLobbyChange?(patch: ClientLobbyMsg): void;
+  onOnlineToggleReady?(nextReady: boolean): void;
+  onOnlineLeaveRoom?(): void;
+  onOnlineRematch?(): void;
 }
 
 /**
@@ -134,6 +146,45 @@ export function createMatchBridge(
   let lastPhase = state.phase;
 
   const refresh = (): void => {
+    const ext = options.getExternalUiPatch?.() ?? null;
+    if (ext !== null) {
+      const extPhase = ext.phase ?? state.phase;
+      if (extPhase !== lastPhase) {
+        lastPhase = extPhase;
+        if (isTeleportPhase(lastPhase)) {
+          onTeleport();
+        }
+      }
+      view.mode = ext.mode ?? 'online';
+      view.phase = extPhase;
+      view.pausedFrom = ext.pausedFrom ?? null;
+      view.score = ext.score ?? state.score;
+      view.games = ext.games ?? state.games;
+      view.server = ext.server ?? 0;
+      view.gameNumber = ext.gameNumber ?? 1;
+      view.matchWinner = ext.matchWinner ?? null;
+      view.gameScores = ext.gameScores ?? state.gameScores;
+      view.stats = ext.stats ?? state.stats;
+      view.stamina = ext.stamina ?? staminaPair;
+      view.cameraMode = options.getCameraMode?.() ?? 'side';
+      view.characters = ext.characters ?? state.cfg.characters;
+      view.jerseys = ext.jerseys ?? state.cfg.jerseys;
+      view.ruleset = ext.ruleset ?? 'competitive';
+      view.p1Effects = ext.p1Effects ?? p1EffectsOut;
+      view.p2Effects = ext.p2Effects ?? p2EffectsOut;
+      view.slowMoActive = ext.slowMoActive ?? false;
+      view.localSeat = ext.localSeat;
+      view.pingMs = ext.pingMs;
+      view.highPing = ext.highPing;
+      view.pauseReason = ext.pauseReason;
+      view.reconnectRemainingS = ext.reconnectRemainingS;
+      view.onlineDisconnected = ext.onlineDisconnected;
+      view.rematchRequested = ext.rematchRequested;
+      options.onCharactersApplied?.();
+      ui.sync(view);
+      return;
+    }
+
     if (state.phase !== lastPhase) {
       lastPhase = state.phase;
       if (isTeleportPhase(lastPhase)) {
@@ -144,16 +195,29 @@ export function createMatchBridge(
     view.difficulty = state.cfg.difficulty;
     view.phase = state.phase;
     view.pausedFrom = state.pausedFrom;
+    view.score = state.score;
+    view.games = state.games;
     view.server = state.server;
     view.gameNumber = state.gameNumber;
     view.matchWinner = state.matchWinner;
+    view.gameScores = state.gameScores;
     view.stats = state.stats;
     staminaPair[0] = state.rally.players[0].stamina;
     staminaPair[1] = state.rally.players[1].stamina;
+    view.stamina = staminaPair;
     view.cameraMode = options.getCameraMode?.() ?? 'side';
     view.characters = state.cfg.characters;
     view.jerseys = state.cfg.jerseys;
     view.ruleset = state.cfg.ruleset;
+    view.p1Effects = p1EffectsOut;
+    view.p2Effects = p2EffectsOut;
+    view.localSeat = undefined;
+    view.pingMs = undefined;
+    view.highPing = undefined;
+    view.pauseReason = undefined;
+    view.reconnectRemainingS = undefined;
+    view.onlineDisconnected = undefined;
+    view.rematchRequested = undefined;
     if (state.cfg.ruleset === 'fun') {
       syncEffects(state.powerups.players[0], p1EffectPool, p1EffectsOut);
       syncEffects(state.powerups.players[1], p2EffectPool, p2EffectsOut);
@@ -200,6 +264,24 @@ export function createMatchBridge(
       ? { onPracticeToss: options.onPracticeToss }
       : {}),
     ...(options.onUiClick !== undefined ? { onUiClick: options.onUiClick } : {}),
+    ...(options.onOnlineCreateRoom !== undefined
+      ? { onOnlineCreateRoom: options.onOnlineCreateRoom }
+      : {}),
+    ...(options.onOnlineJoinCode !== undefined
+      ? { onOnlineJoinCode: options.onOnlineJoinCode }
+      : {}),
+    ...(options.onOnlineQuickMatch !== undefined
+      ? { onOnlineQuickMatch: options.onOnlineQuickMatch }
+      : {}),
+    ...(options.onOnlineLobbyChange !== undefined
+      ? { onOnlineLobbyChange: options.onOnlineLobbyChange }
+      : {}),
+    ...(options.onOnlineToggleReady !== undefined
+      ? { onOnlineToggleReady: options.onOnlineToggleReady }
+      : {}),
+    ...(options.onOnlineLeaveRoom !== undefined
+      ? { onOnlineLeaveRoom: options.onOnlineLeaveRoom }
+      : {}),
     onStartPve: (choice) => {
       host.startMatch({
         mode: 'pve',
@@ -238,10 +320,20 @@ export function createMatchBridge(
       refresh();
     },
     onQuitToMenu: () => {
+      if (options.getExternalUiPatch?.() !== null && options.getExternalUiPatch !== undefined) {
+        options.onOnlineLeaveRoom?.();
+        refresh();
+        return;
+      }
       host.quitToMenu();
       refresh();
     },
     onRematch: () => {
+      if (options.getExternalUiPatch?.() !== null && options.getExternalUiPatch !== undefined) {
+        options.onOnlineRematch?.();
+        refresh();
+        return;
+      }
       host.rematch();
       refresh();
     },
@@ -319,6 +411,15 @@ export interface TestHookDeps {
   getAudioState?(): AudioContextStatus;
   /** Read current gameplay camera mode (`'chase'` or `'side'`, GAME_SPEC §15.21). */
   getCameraMode?(): CameraMode;
+  /** Optional online override delegating test hooks when playing online. */
+  onlineHooks?: {
+    isActive(): boolean;
+    getSnapshot(): TestSnapshot | null;
+    getEvents(sinceTick?: number): SimEvent[];
+    forceLanding(x: number, z?: number): boolean;
+    spawnGiftBox(x: number, z: number, item: ItemId): boolean;
+    setInput(input: Partial<InputFrame>, ticks?: number): void;
+  };
 }
 
 /**
@@ -327,10 +428,21 @@ export interface TestHookDeps {
  * @returns `true` when the hooks were installed.
  */
 export function wireTestHooks(deps: TestHookDeps): boolean {
-  const { host, loop } = deps;
+  const { host, loop, onlineHooks } = deps;
   return installTestHooks({
-    getSnapshot: () => host.snapshot(),
-    getEvents: (sinceTick) => host.getEvents(sinceTick),
+    getSnapshot: () => {
+      if (onlineHooks?.isActive()) {
+        const snap = onlineHooks.getSnapshot();
+        if (snap) return snap;
+      }
+      return host.snapshot();
+    },
+    getEvents: (sinceTick) => {
+      if (onlineHooks?.isActive()) {
+        return onlineHooks.getEvents(sinceTick);
+      }
+      return host.getEvents(sinceTick);
+    },
     pause: () => loop.pause(),
     resume: () => loop.resume(),
     step: (ticks) => loop.stepManual(ticks),
@@ -352,15 +464,31 @@ export function wireTestHooks(deps: TestHookDeps): boolean {
       deps.afterControl();
     },
     forceLanding: (x, z) => {
+      if (onlineHooks?.isActive()) {
+        onlineHooks.forceLanding(x, z);
+        deps.afterControl();
+        return;
+      }
       host.forceLanding(x, z);
       deps.afterControl();
     },
-    setInput: (player, input, ticks) => host.setInput(player, input, ticks),
+    setInput: (player, input, ticks) => {
+      if (onlineHooks?.isActive()) {
+        onlineHooks.setInput(input, ticks);
+        return;
+      }
+      host.setInput(player, input, ticks);
+    },
     setEquipment: (player, eq) => {
       host.setEquipment(player, eq);
       deps.afterControl();
     },
     spawnGiftBox: (x, z, item) => {
+      if (onlineHooks?.isActive()) {
+        const ok = onlineHooks.spawnGiftBox(x, z, item);
+        deps.afterControl();
+        return ok;
+      }
       const ok = host.spawnGiftBox(x, z, item);
       deps.afterControl();
       return ok;

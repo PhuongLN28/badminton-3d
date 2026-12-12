@@ -903,3 +903,173 @@
     animation: none;
   }
 }
+
+.online-entry,
+.online-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.online-join-row,
+.online-code-row,
+.online-btn-row,
+.online-footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.online-code-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.online-code-value {
+  font-size: 20px;
+  letter-spacing: 0.18em;
+  color: #fbbf24;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.75);
+}
+
+.online-seats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.online-seat-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.online-seat-card--self {
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.online-seat-card--ready {
+  border-color: rgba(34, 197, 94, 0.8);
+}
+
+.online-seat-head {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.online-seat-status {
+  margin-top: 4px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.online-seat-card--ready .online-seat-status {
+  color: #4ade80;
+}
+
+.online-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.online-section-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.online-rules-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.online-select-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+
+.online-select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 12.5px;
+}
+
+.online-btn-sm,
+.online-btn-xs {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.online-chip--active {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.55);
+}
+
+.online-btn--ready-on {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+}
+
+.online-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.online-status {
+  margin: 0;
+  color: #7dd3fc;
+  font-size: 13px;
+}
+
+.hud-ping-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #86efac;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(134, 239, 172, 0.35);
+}
+
+.hud-ping-badge.hud-ping--warn {
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.75);
+}
+
+.online-reconnecting-banner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(127, 29, 29, 0.9);
+  border: 1px solid rgba(248, 113, 113, 0.8);
+  color: #fef2f2;
+  font-weight: 700;
+  font-size: 13px;
+  z-index: 40;
+}

@@ -21,6 +21,8 @@ export interface ResultView {
   gameScores: readonly (readonly [number, number])[];
   /** Whole-match statistics rendered in the stats table, per GAME_SPEC §11. */
   stats?: Readonly<MatchStats> | undefined;
+  /** Online rematch already requested by local player (`Đang chờ đối thủ…`). */
+  rematchRequested?: boolean | undefined;
 }
 
 /** Actions of the result screen. */
@@ -163,6 +165,9 @@ export function createResultScreen(
       score,
       view.gameScores.map((g) => formatScorePair(g[0], g[1])).join(GAME_SCORE_SEPARATOR),
     );
+    const waitingRematch = Boolean(view.rematchRequested);
+    rematch.disabled = waitingRematch;
+    setText(rematch, waitingRematch ? VI.online.rematchWaiting : VI.result.rematch);
     renderStats(view);
   };
 
