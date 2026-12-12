@@ -7,16 +7,22 @@
     "dev": "vite",
     "dev:server": "tsx watch src/server/index.ts",
     "dev:all": "concurrently \"npm:dev\" \"npm:dev:server\"",
+    "dev:lan": "concurrently \"vite --host\" \"npm:dev:server\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "build": "tsc --noEmit && vite build",
+    "build:server": "vite build --config vite.server.config.ts",
+    "build": "tsc --noEmit && vite build && npm run build:server",
     "ref:physics": "python3 tools/shuttle_reference.py"
   },
   "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
     "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },

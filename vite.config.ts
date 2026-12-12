@@ -17,5 +17,5 @@ export default defineConfig({
     warmup: { clientFiles: ['./src/client/main.ts'] },
   },
   // Pre-bundle heavy dependencies at startup instead of on first import.
-  optimizeDeps: { include: ['three', 'lil-gui'] },
+  optimizeDeps: { include: ['three', 'lil-gui', '@colyseus/sdk'] },
 });
