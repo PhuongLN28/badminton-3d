@@ -3,7 +3,8 @@ import { resolveCharacterPlayerParams } from '../player/stats';
 import { DT } from '../config';
 import { cloneEquipment, mergeEquipment } from '../items/equipment';
 import { spawnManualGiftBox } from '../items/giftBox';
-import { isItemId, isRuleset } from '../items/powerups';
+import { clearGiftBoxSilently } from '../items/giftBox';
+import { clearSlowMoPowerups, isItemId, isRuleset } from '../items/powerups';
 import { sanitizeShuttleTypeForMode } from '../physics/shuttle';
 import type {
   CharacterId,
@@ -15,9 +16,10 @@ import type {
   ReadonlyVec3,
   Ruleset,
   ShuttleType,
+  SimEvent,
 } from '../types';
 import { changePhase, resumeMatch } from './matchFlow';
-import { applyMatchConfig, type MatchState } from './matchState';
+import { applyMatchConfig, otherPlayer, type MatchState } from './matchState';
 import {
   setRallyPlayerParams,
   setRallyPlayerPos,
@@ -42,6 +44,59 @@ export function pauseMatch(m: MatchState): boolean {
     return false;
   }
   return changePhase(m, 'PAUSED');
+}
+
+/**
+ * Pause an authoritative online match when a player disconnects mid-match (GAME_SPEC §9.4).
+ * Unlike `pauseMatch`, this is invoked only by the server during an active pausable phase.
+ *
+ * @returns `true` when the match entered PAUSED.
+ */
+export function pauseForDisconnect(m: MatchState): boolean {
+  if (!PAUSABLE_PHASES.includes(m.phase)) {
+    return false;
+  }
+  return changePhase(m, 'PAUSED');
+}
+
+/**
+ * End an active online match due to opponent forfeit/disconnect timeout (GAME_SPEC §9.4).
+ * Awards the match to `otherPlayer(loser)`, emits `rallyEnd` (`FORFEIT`) + `matchEnd`, and moves to `MATCH_END`.
+ *
+ * @returns Reused `m.rally.events` containing the emitted forfeit events (empty if MENU/MATCH_END).
+ */
+export function forfeitMatch(m: MatchState, loser: PlayerIndex): readonly SimEvent[] {
+  const out = m.rally.events;
+  out.length = 0;
+  if (m.phase === 'MENU' || m.phase === 'MATCH_END') {
+    return out;
+  }
+  const winner = otherPlayer(loser);
+  const tick = m.rally.tick;
+  m.lastRallyWinner = winner;
+  m.matchWinner = winner;
+  if (m.games[winner] < m.rules.gamesToWin) {
+    m.games[winner] = m.rules.gamesToWin;
+  }
+  m.phase = 'MATCH_END';
+  m.pausedFrom = null;
+  m.phaseTicks = 0;
+  m.phaseDurationTicks = 0;
+  m.rally.hitsEnabled = false;
+  m.shuttleHeld = false;
+  m.serveInPlay = false;
+  m.pendingForcedLandX = null;
+  m.pendingForcedLandZ = 0;
+  clearGiftBoxSilently(m.giftBox);
+  clearSlowMoPowerups(m.powerups);
+  out.push({ type: 'rallyEnd', tick, winner, reason: 'FORFEIT' });
+  out.push({
+    type: 'matchEnd',
+    tick,
+    winner,
+    games: [m.games[0], m.games[1]],
+  });
+  return out;
 }
 
 /** Pause a running match or resume a paused one. @returns `true` when the phase changed. */

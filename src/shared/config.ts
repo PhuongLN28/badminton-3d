@@ -1398,3 +1398,94 @@ export const ITEM_NET_SHIELD_VEIL_OPACITY = 0.28;
 
 /** X offset from the net plane `x = 0` for single-sided Khiên Lưới veil placement (m). */
 export const ITEM_NET_SHIELD_VEIL_OFFSET_X_M = 0.03;
+
+// ---------------------------------------------------------------------------
+// Phase 12: PvP online networking, validation, rooms & sync (GAME_SPEC §9, §15.22)
+// ---------------------------------------------------------------------------
+
+/** Server simulation loop frequency (Hz), per GAME_SPEC §9.1. */
+export const NET_SERVER_TICK_HZ = 60;
+
+/** Number of 120 Hz physics sub-steps executed per server loop tick (count). */
+export const NET_SERVER_SUBSTEPS = PHYSICS_HZ / NET_SERVER_TICK_HZ;
+
+/** Server simulation loop interval (ms). */
+export const NET_SERVER_STEP_MS = 1000 / NET_SERVER_TICK_HZ;
+
+/** Authoritative snapshot broadcast rate from server to clients (Hz), per GAME_SPEC §9.2. */
+export const NET_SNAPSHOT_HZ = 30;
+
+/** Simulation ticks between consecutive authoritative `snap` broadcasts (ticks). */
+export const NET_SNAPSHOT_INTERVAL_TICKS = PHYSICS_HZ / NET_SNAPSHOT_HZ;
+
+/** Client input transmission frequency (Hz), per GAME_SPEC §9.2. */
+export const NET_CLIENT_INPUT_SEND_HZ = 60;
+
+/** Number of 120 Hz simulation ticks represented by one client input packet (ticks). */
+export const NET_CLIENT_INPUT_SUBSTEPS = PHYSICS_HZ / NET_CLIENT_INPUT_SEND_HZ;
+
+/** Interval between client `ping` messages (ms), per GAME_SPEC §9.2. */
+export const NET_PING_INTERVAL_MS = 2000;
+
+/** Ping threshold above which the HUD displays a yellow warning (ms), per GAME_SPEC §9.4. */
+export const NET_HIGH_PING_WARN_MS = 200;
+
+/** Maximum allowed incoming client message payload size (bytes), per GAME_SPEC §9.2. */
+export const NET_MAX_MESSAGE_BYTES = 256;
+
+/** Maximum accepted `input` packets per client within a 1-second window (count/s), per GAME_SPEC §9.2. */
+export const NET_MAX_INPUTS_PER_SEC = 120;
+
+/** Sliding window duration for per-client input rate limiting (ms). */
+export const NET_RATE_WINDOW_MS = 1000;
+
+/** Maximum buffered unacknowledged inputs retained for client-side reconciliation (count). */
+export const NET_MAX_PENDING_INPUTS = 256;
+
+/** Allowed 32-character room code alphabet excluding ambiguous 0/O/1/I, per GAME_SPEC §9.4. */
+export const NET_ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Length of generated private room codes (chars), per GAME_SPEC §9.4. */
+export const NET_ROOM_CODE_LENGTH = 5;
+
+/** Maximum concurrent players per online MatchRoom (count), per GAME_SPEC §9.1. */
+export const NET_ROOM_MAX_CLIENTS = 2;
+
+/** Reconnection grace period before forfeit when a player drops mid-match (s), per GAME_SPEC §9.4. */
+export const NET_RECONNECT_TIMEOUT_S = 20;
+
+/** Default WebSocket/HTTP port for the Colyseus game server (port). */
+export const NET_DEFAULT_SERVER_PORT = 2567;
+
+/** LocalStorage key storing per-tab reconnection tokens for 20 s tab-reopen recovery. */
+export const NET_RECONNECT_STORAGE_KEY = 'badminton3d.online.reconnect.v1';
+
+/** Maximum allowed per-client online network bandwidth budget (bytes/s), per GAME_SPEC §15.22. */
+export const NET_BANDWIDTH_BUDGET_BYTES_PER_S = 15000;
+
+/** Opponent interpolation render delay behind latest received snapshot clock (ms), per GAME_SPEC §9.3. */
+export const NET_INTERP_DELAY_MS = 100;
+
+/** Maximum opponent extrapolation window when snapshots stop arriving (ms), per GAME_SPEC §9.3. */
+export const NET_MAX_EXTRAP_MS = 250;
+
+/** Maximum retained opponent snapshots in the interpolation buffer (count). */
+export const NET_INTERP_BUFFER_SIZE = 32;
+
+/** Local player prediction discrepancy below which error is smoothed instead of snapped (m), per GAME_SPEC §9.3. */
+export const NET_RECONCILE_SMOOTH_MAX_M = 0.3;
+
+/** Visual smoothing window for small local reconciliation discrepancies (s), per GAME_SPEC §9.3. */
+export const NET_RECONCILE_SMOOTH_DURATION_S = 0.1;
+
+/** Minimum shuttle discrepancy threshold before applying smooth correction (m), per GAME_SPEC §9.3. */
+export const NET_SHUTTLE_CORRECTION_MIN_M = 0.05;
+
+/** Shuttle discrepancy above which client snaps directly to server position (m), per GAME_SPEC §9.3. */
+export const NET_SHUTTLE_SNAP_M = 1.0;
+
+/** Visual smoothing window for shuttle discrepancies in [0.05, 1.0] m (s), per GAME_SPEC §9.3. */
+export const NET_SHUTTLE_SMOOTH_DURATION_S = 0.1;
+
+/** Maximum forward ticks when fast-forwarding shuttle flight on `ev.hit` (ticks). */
+export const NET_SHUTTLE_MAX_FASTFORWARD_TICKS = 60;

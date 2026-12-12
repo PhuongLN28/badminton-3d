@@ -24,7 +24,9 @@ import type {
   SimEvent,
 } from '../types';
 import {
+  forfeitMatch,
   forceLanding,
+  pauseForDisconnect,
   pauseMatch,
   quitToMenu,
   rematch,
@@ -83,6 +85,10 @@ export interface MatchSim {
   startMatch(cfg?: Readonly<Partial<MatchConfig>>): boolean;
   /** Pause from MATCH_INTRO..GAME_END (not `online`); silent `false` otherwise. */
   pause(): boolean;
+  /** Server-only pause on player disconnect in an active online match. */
+  pauseForDisconnect(): boolean;
+  /** Server-only forfeit ending an active online match in favor of `otherPlayer(loser)`. */
+  forfeit(loser: PlayerIndex): readonly SimEvent[];
   /** PAUSED -> the phase it was paused from; silent `false` when not paused. */
   resume(): boolean;
   /** Pause a running match or resume a paused one. */
@@ -309,6 +315,8 @@ export function createMatchSim(cfg?: Readonly<Partial<MatchConfig>>, seed?: numb
     step: (inputs) => stepMatch(m, inputs),
     startMatch: (next) => startMatch(m, next),
     pause: () => pauseMatch(m),
+    pauseForDisconnect: () => pauseForDisconnect(m),
+    forfeit: (loser) => forfeitMatch(m, loser),
     resume: () => resumeMatch(m),
     togglePause: () => togglePause(m),
     restart: (next) => restartMatch(m, next),
